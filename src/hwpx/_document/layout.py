@@ -1357,3 +1357,16 @@ def _int_attr(element: Any, name: str) -> int:
         return int(element.get(name, "0"))
     except ValueError:
         return 0
+
+
+def tables_cut_at_page_end(doc: "HwpxDocument", sections: Any = None) -> list[tuple[Any, Any]]:
+    """``(table element, TABLE_TALLER_THAN_PAGE finding)`` for each body table of *sections* (all of
+    the document's by default) Hancom cuts at a page end: set as a character or set not to split
+    (``NONE``) and taller than the page body, or set to split only between rows (``TABLE``) with a row
+    taller than it. It reads the live sections, so nothing is serialized."""
+
+    from ..layout.lint import tables_cut_at_page_end as _cut
+
+    headers = doc.parts.headers
+    roots = [(section.part_name, section.element) for section in (doc.sections if sections is None else sections)]
+    return list(_cut(roots, headers[0].element if headers else None))

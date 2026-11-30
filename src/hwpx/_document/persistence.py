@@ -170,6 +170,29 @@ def _warn_about_target_format(path: str | PathLike[str], format: SaveFormat, *, 
         )
 
 
+def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
+    """Warn when an edited section holds a table Hancom will cut at a page end (``table-taller-than-page``):
+    it is not changed here; ``doc.tables.fix_page_overflow()`` lets it run across pages."""
+
+    import warnings
+
+    from . import layout as _layout
+
+    edited = [section for section in doc.sections if section.dirty]
+    if not edited:
+        return
+    for table, finding in _layout.tables_cut_at_page_end(doc, edited):
+        detail = finding.detail or {}
+        warnings.warn(
+            f"table {table.get('id')!r} in {finding.part} (paragraph {finding.paragraph}) is at least "
+            f"{detail.get('min_height', 0) / 7200 * 25.4:.0f} mm tall; Hancom does not split it across pages and "
+            f"cuts what does not fit the {detail.get('page_body', 0) / 7200 * 25.4:.0f} mm page body. "
+            "Call doc.tables.fix_page_overflow() before saving to let it run across pages (table-taller-than-page)",
+            UserWarning,
+            stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
+        )
+
+
 def _summarize_validation_issues(issues: Sequence[Any], *, limit: int = 5) -> str:
     selected = [str(issue) for issue in issues[:limit]]
     remaining = len(issues) - len(selected)
@@ -706,6 +729,7 @@ def save(
     moved = _move_section_properties_to_first(doc)
     try:
         _run_pre_save_validation(doc)
+        _warn_about_tables_cut_at_page_end(doc)
         archive_bytes, measurement, open_safety = _build_measured(doc, reset_dirty=False)
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
         if path is not None:

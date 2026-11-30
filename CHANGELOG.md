@@ -6,6 +6,14 @@
 
 ### 더함
 
+- `doc.tables.fix_page_overflow()`: 한/글이 쪽 끝에서 잘라 그릴 본문 표(글자처럼 취급하거나 나누지 않는 표가 쪽 본문보다
+  높을 때, 행 사이에서만 나누는 표의 한 행이 쪽보다 높을 때)를 `treat_as_char = False`, `page_split = "CELL"`로 고쳐 쪽을
+  넘어 흐르게 하고, 고친 표를 돌려준다. 잘릴 표가 없으면 아무것도 바꾸지 않는다.
+- `doc.save()`가 이번에 고친 구역에 그런 표가 있으면 `UserWarning`으로 알린다(`table-taller-than-page`). 표는 바꾸지 않는다.
+  고치지 않은 구역은 재지 않는다.
+
+### 더함
+
 - 표를 만들 때 쪽 경계 배치를 정한다: `doc.add_table(..., treat_as_char=, page_split=, header_rows=)`(문단·셀의
   `add_table`도). 한/글 표 속성의 글자처럼 취급, 쪽 경계에서(셀 단위로 나눔 `CELL`·나눔 `TABLE`·나누지 않음 `NONE`),
   제목 줄 자동 반복이다. 값은 쓰기 전에 검사하고, 주지 않으면 지금까지와 같은 표를 만든다. `treat_as_char`를 주면
