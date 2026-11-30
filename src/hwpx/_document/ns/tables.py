@@ -127,6 +127,32 @@ class TablesNamespace(_Namespace):
 
         return get_table_map(self._doc)
 
+    def fix_page_overflow(self) -> tuple["Table", ...]:
+        """한/글이 쪽 끝에서 잘라 그릴 본문 표를 쪽을 넘어 흐르게 고치고, 고친 표를 돌려준다.
+
+        한/글은 글자처럼 취급한 표(``treat_as_char``, 새 표의 기본)와 ``page_split="NONE"`` 표를
+        쪽에서 나누지 않는다. 쪽 본문보다 높으면 한 쪽에 그리고 아래를 자른다. ``"TABLE"`` 표는
+        행 사이에서만 나누어 쪽보다 높은 행을 같은 식으로 자른다. 그런 표를
+        ``treat_as_char = False``, ``page_split = "CELL"``(셀 단위로 나눔)로 바꾼다(필요한 쪽만).
+        높이는 하한(칸 글이 차지하는 줄)으로 재므로 고친 표는 실제로 쪽보다 높다. 칸을 채운 뒤,
+        저장하기 전에 부른다. 잘릴 표가 없으면 아무것도 바꾸지 않고 빈 튜플을 돌려준다.
+        """
+
+        from .. import layout as _layout
+
+        # The elements themselves, held while comparing: an lxml proxy's id() lasts only as long as it does.
+        cut = [element for element, _finding in _layout.tables_cut_at_page_end(self._doc)]
+        fixed: list["Table"] = []
+        for table in self.all if cut else ():
+            if not any(table.element is element for element in cut):
+                continue
+            if table.treat_as_char:
+                table.treat_as_char = False
+            if table.page_split != "CELL":
+                table.page_split = "CELL"
+            fixed.append(table)
+        return tuple(fixed)
+
     def merge_cells(self, table: "Table", cell_range: str) -> "TableCell":
         """``"A1:B2"`` 범위를 병합하고 살아남은 셀을 돌려준다.
 
