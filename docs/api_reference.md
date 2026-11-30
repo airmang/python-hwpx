@@ -152,6 +152,7 @@
   - 섹션을 삭제합니다. 인스턴스 또는 인덱스를 받습니다. 마지막 섹션 삭제 시 `ValueError`가 발생합니다.
 - `add_table(rows, cols, ...) -> HwpxOxmlTable`
   - 기본적으로 앞 제목·목록 스타일을 상속하지 않는 중립 단락을 삽입하고 그 안에 표 인라인 객체를 생성한 후, 표 래퍼를 반환합니다. 표 앵커가 앞 단락 서식을 의도적으로 이어받아야 하면 `inherit_style=True` 또는 명시적 단락·스타일 참조를 사용합니다. `border_fill_id_ref`를 생략하면 헤더 참조 목록에 기본 실선 `borderFill`을 생성하고 표와 셀에 자동으로 연결합니다.
+  - `treat_as_char=`, `page_split=`, `header_rows=`로 새 표의 쪽 경계 배치(글자처럼 취급, 쪽 경계에서, 쪽마다 반복할 제목 행 수)를 만들 때 정합니다. 값은 무엇이든 쓰기 전에 검사하고, `None`이면 지금까지의 기본값을 씁니다. 채워서 길어질 표는 `treat_as_char=False`로 만드세요. 문단·셀의 `add_table`도 같은 인자를 받습니다.
 - `add_picture(image_data, image_format, *, width, height, width_mm, height_mm, alignment, brightness, contrast, effect, alpha, line_color, line_width_mm, crop, shadow, glow, soft_edge, reflection, ...) -> Picture`
   - 이미지를 이진 항목으로 넣고 새 단락에 그림을 글자처럼 둡니다. 크기는 HWPUNIT(`width`·`height`)나 mm(`width_mm`·`height_mm`)로 받습니다(너비를 빼면 14400). 높이를 빼면 PNG는 그 가로세로 비율을, 다른 형식은 너비와 같은 높이를 씁니다. `alignment`는 그림을 둔 단락의 정렬, `line_width_mm`은 테두리 굵기(mm, 기본 0.12)입니다.
   - 이미지 조정: `brightness`·`contrast`(-100~100, 기본 0), `effect`(`REAL_PIC` 원래 그림·`GRAY_SCALE` 회색조·`BLACK_WHITE` 흑백, 대소문자 무관), `alpha`(투명도, 0 불투명~255 보이지 않음)를 받습니다.
@@ -501,6 +502,17 @@
 - `set_cell_text(row, col, text, logical=False, split_merged=False)`: 셀의 텍스트 내용을 업데이트하는 단축 메서드입니다. `logical=True`를 지정하면 논리적 격자 좌표로 셀을 찾고, `split_merged=True`일 때는 병합을 자동으로 해제한 뒤 값을 씁니다. 내부적으로 줄 배치 캐시를 비워 한/글에서 셀 텍스트 변경 후 줄바꿈이 재계산되도록 합니다.
 - `split_merged_cell(row, col)`: 지정한 논리 좌표를 포함하는 병합 셀을 해제하고, 해당 위치에 독립적인 셀을 생성한 뒤 래퍼를 반환합니다.
 - `merge_cells(start_row, ...)`: 직사각형 영역의 유효성을 검사하고, 종속 셀을 제거하며, 병합 및 크기 값을 업데이트한 후, 살아남은 대상 셀을 반환합니다. 종속 셀 중 글이나 개체가 있는 셀의 문단은 읽기 순서로 대상 셀에 옮기고, 빈 셀은 아무것도 보태지 않습니다.
+- 쪽 경계 배치(한/글 표 속성). 표가 다음 쪽으로 넘어가는지는 아래 두 값이 함께 정합니다(Mac 한/글 확인, 2026-11-30).
+
+  | 한/글 | HWPX | API |
+  |---|---|---|
+  | 글자처럼 취급 | `hp:pos/@treatAsChar` | `treat_as_char` (`True`/`False`, 새 표는 `True`) |
+  | 쪽 경계에서: 셀 단위로 나눔 | `hp:tbl/@pageBreak="CELL"` | `page_split = "CELL"` (새 표의 기본): 행 사이와 행 안의 줄 사이에서 나눕니다 |
+  | 쪽 경계에서: 나눔 | `pageBreak="TABLE"` | `page_split = "TABLE"`: 행 사이에서만 나눕니다. 쪽보다 높은 행은 잘립니다 |
+  | 쪽 경계에서: 나누지 않음 | `pageBreak="NONE"` | `page_split = "NONE"`: 표 전체를 한 쪽에 그립니다 |
+  | 제목 줄 자동 반복 / 제목 셀 | `@repeatHeader` / `hp:tc/@header` | `repeat_header`, `header_rows`, `set_header_rows(n)`, `cell.is_header` |
+
+  글자처럼 취급한 표는 `page_split`과 관계없이 나뉘지 않습니다. 표를 쪽 너머로 흘리려면 `table.treat_as_char = False`, `table.page_split = "CELL"`로 둘 다 정합니다. `treat_as_char`에는 `True`/`False`만 줍니다(`table-treat-as-char-value`). `set_treat_as_char(value)`도 그대로 씁니다.
 - `repeat_header`: 제목 줄이 쪽마다 반복되는지(`hp:tbl/@repeatHeader`, 한/글 표 속성 → 제목 줄 자동 반복). 쓰면 이 값만 바뀌고 제목 칸(`cell.is_header`)은 그대로입니다(한/글이 만든 표도 제목 칸 없이 `repeatHeader="1"`을 적습니다). `True`/`False`만 받고(`table-header-rows-value`), 바뀌면 표를 담은 문단의 줄 배치 캐시를 지웁니다. 제목 행과 함께 정하려면 `set_header_rows(count, repeat=)`.
 - `insert_rows(ref_row, count=1, side="below", copy_content=False)`: 물리 행 `ref_row` 아래(`side="above"`면 위)에 한/글처럼 빈 행을 넣습니다. 새 칸은 같은 열 기준 칸의 서식(칸 속성·테두리/배경·여백·크기·문단 모양·글자 모양)만 받고 빈 문단 하나를 둡니다. `copy_content=True`면 기준 칸의 글·개체까지 복사합니다. 새 행을 가로지르는 합친 칸은 늘어납니다.
 - `insert_columns(ref_col, count=1, side="right", copy_content=False)`: 격자 열 `ref_col` 오른쪽(`side="left"`면 왼쪽)에 빈 열을 넣고, 표는 새 열만큼 넓어집니다. `copy_content=True`면 기준 칸의 글·개체까지 복사합니다.

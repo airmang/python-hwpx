@@ -563,13 +563,21 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         width: int | None = None,
         height: int | None = None,
         border_fill_id_ref: str | int | None = None,
+        treat_as_char: bool | None = None,
+        page_split: str | None = None,
+        header_rows: int | None = None,
     ) -> "HwpxOxmlTable":
         """Insert a nested table inside this cell.
 
         The table is created inside a new paragraph within the cell's
-        ``<hp:subList>``.
+        ``<hp:subList>``. *treat_as_char*, *page_split* and *header_rows* set
+        :attr:`HwpxOxmlTable.treat_as_char`, :attr:`HwpxOxmlTable.page_split` and
+        :meth:`HwpxOxmlTable.set_header_rows` on the new table (``None``: as a new table has them).
         """
         _table_sizes.validate_table_size(rows, cols)  # before a border fill is declared or a paragraph added
+        from .table_format import checked_new_table_layout
+
+        checked_new_table_layout(rows, treat_as_char=treat_as_char, page_split=page_split, header_rows=header_rows)
         height = _table_sizes.check_new_table_height(height)
         _table_sizes.new_table_width(width, cols)  # checked before a paragraph is added
         # Resolve border fill ID
@@ -589,6 +597,9 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
                 width=width,
                 height=height,
                 border_fill_id_ref=border_fill_id_ref,
+                treat_as_char=treat_as_char,
+                page_split=page_split,
+                header_rows=header_rows,
             )
         except BaseException:
             # refused after all (a height, a border fill id): the paragraph made for the table goes again
@@ -673,27 +684,8 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         size = self.element.find(f"{_HP}sz")
         return int(size.get("height", "0")) if size is not None else 0
 
-    @property
-    def treat_as_char(self) -> bool:
-        """Whether Hancom lays out this table as one inline character."""
-        position = self.element.find(f"{_HP}pos")
-        return position is not None and position.get("treatAsChar", "1") == "1"
-
     out_margins = property(_table_sizes.table_out_margins)
     set_out_margins = _table_sizes.set_table_out_margins
-
-    def set_treat_as_char(self, value: bool) -> None:
-        """Choose inline layout or flowing table layout across pages."""
-        position = self.element.find(f"{_HP}pos")
-        if position is None:
-            from ..errors import HwpxValueError
-
-            raise HwpxValueError("table has no hp:pos", code="table-position-missing")
-        desired = "1" if value else "0"
-        if position.get("treatAsChar") != desired:
-            position.set("treatAsChar", desired)
-            _clear_paragraph_layout_cache(self.paragraph.element)  # the table leaves (or joins) its line
-            self.mark_dirty()
 
     # --- caption (hp:caption) -----------------------------------------
 

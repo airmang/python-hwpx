@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 377 | 11 |
+| 개수 | 378 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -553,6 +553,7 @@ except HwpxError as exc:
 | `table-rows-split-cell-zone` | 옮기는 행과 남는 행을 함께 덮는 칸 영역(hp:cellzone)이 있어 행을 옮기면 영역이 갈라진다. |
 | `table-shading-value` | 칸 배경색이 #RRGGBB 나 None 이 아니다. |
 | `table-size-invalid` | 새 표의 행·열 수가 1 이상의 int 가 아니다(bool 도 거부). |
+| `table-treat-as-char-value` | 글자처럼 취급(treat_as_char)에 True·False 가 아닌 값을 주었다. |
 | `table-width-value` | 표 폭(width)이 0 초과 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부). |
 
 ### `text-*`

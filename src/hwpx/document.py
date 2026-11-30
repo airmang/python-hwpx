@@ -788,8 +788,21 @@ class HwpxDocument(metaclass=_DocumentType):
         char_pr_id_ref: str | int | None = None,
         inherit_style: bool = False,
         in_margins: "CellMargins | None" = None,
+        treat_as_char: bool | None = None,
+        page_split: str | None = None,
+        header_rows: int | None = None,
     ) -> HwpxOxmlTable:
         """Create a table in a neutral new paragraph and return it.
+
+        *treat_as_char* (Hancom's 글자처럼 취급), *page_split* (쪽 경계에서: ``"CELL"`` 셀 단위로 나눔,
+        ``"TABLE"`` 나눔, ``"NONE"`` 나누지 않음) and *header_rows* (title rows repeated on each page)
+        set :attr:`~hwpx.oxml.table.HwpxOxmlTable.treat_as_char`,
+        :attr:`~hwpx.oxml.table.HwpxOxmlTable.page_split` and
+        :meth:`~hwpx.oxml.table.HwpxOxmlTable.set_header_rows` on the new table, checked before
+        anything is added. ``None`` leaves each as a new table has it: set as a character, unless its
+        rows alone are already taller than the page body, when it becomes a flowing table (Hancom
+        never splits a table set as a character). A table that grows past a page once its cells are
+        filled stays as it is: ``doc.add_table(..., treat_as_char=False)`` lets it run across pages.
 
         *in_margins* (:class:`~hwpx.objects.CellMargins`, HWPUNIT) sets the table's inner cell margins
         and every cell's ``hp:cellMargin`` (``table.set_in_margins``), checked first.
@@ -816,6 +829,9 @@ class HwpxDocument(metaclass=_DocumentType):
                     context={"name": name, "value": value},
                     suggestion="표는 적어도 1행 1열입니다.",
                 )
+        from .oxml.table_format import checked_new_table_layout
+
+        checked_new_table_layout(rows, treat_as_char=treat_as_char, page_split=page_split, header_rows=header_rows)
         section = _resolve.resolve_section(self, section, caller="add_table")
         new_table_width(width, cols)  # checked before a paragraph or a border fill is added
         from .oxml.table_sizes import check_new_table_height, checked_in_margins
@@ -846,8 +862,12 @@ class HwpxDocument(metaclass=_DocumentType):
             border_fill_id_ref=resolved_border_fill,
             char_pr_id_ref=char_pr_id_ref,
             in_margins=in_margins,
+            treat_as_char=treat_as_char,
+            page_split=page_split,
+            header_rows=header_rows,
         )
-        _layout.flow_table_taller_than_page(self, table)
+        if treat_as_char is None:  # asked for explicitly: kept as asked
+            _layout.flow_table_taller_than_page(self, table)
         return table
 
     @rejects_removed_arguments

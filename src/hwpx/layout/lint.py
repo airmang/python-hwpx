@@ -461,7 +461,8 @@ def _lint_table_page_fit(
                 report.add(
                     _table_page_finding(
                         part_name, numbers.get(id(paragraph)), inline, height, body, to_edge,
-                        overflow_policy, row=None if whole else rows.index(height),
+                        overflow_policy, row=None if whole else rows.index(height), table_id=table.get("id"),
+                        page_split=page_break,
                     )
                 )
 
@@ -475,13 +476,17 @@ def _table_page_finding(
     to_edge: int,
     overflow_policy: str,
     row: int | None = None,
+    table_id: str | None = None,
+    page_split: str = "CELL",
 ) -> LayoutFinding:
     cut = height > to_edge
     detail: dict[str, Any] = {"min_height": height, "page_body": body, "to_paper_edge": to_edge,
-                              "inline": inline, "rows_cut": cut}
+                              "inline": inline, "rows_cut": cut, "table_id": table_id}
     if row is None:
         kind = "an inline table" if inline else 'a table with pageBreak="NONE"'
-        fix = "Table.set_treat_as_char(False)" if inline else 'pageBreak="CELL"'
+        fix = 'table.page_split = "CELL"'
+        if inline:
+            fix = "table.treat_as_char = False" + ("" if page_split == "CELL" else f" and {fix}")
         outcome = "rows past the paper's bottom edge are not drawn" if cut else "it runs into the bottom margin"
         message = (
             f"{kind} at least {height / _HWPUNIT_PER_MM:.0f} mm tall does not fit the "
@@ -496,7 +501,7 @@ def _table_page_finding(
             f'a row of a table with pageBreak="TABLE" at least {height / _HWPUNIT_PER_MM:.0f} mm tall does '
             f"not fit the {body / _HWPUNIT_PER_MM:.0f} mm page body, and Hancom breaks this table only "
             f"between rows: the row is drawn on one page and {outcome} "
-            f'(use pageBreak="CELL" to let the row break across pages)'
+            f'(use table.page_split = "CELL" to let the row break across pages)'
         )
     return LayoutFinding(
         code=TABLE_TALLER_THAN_PAGE,

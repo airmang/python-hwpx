@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### 더함
+
+- 표를 만들 때 쪽 경계 배치를 정한다: `doc.add_table(..., treat_as_char=, page_split=, header_rows=)`(문단·셀의
+  `add_table`도). 한/글 표 속성의 글자처럼 취급, 쪽 경계에서(셀 단위로 나눔 `CELL`·나눔 `TABLE`·나누지 않음 `NONE`),
+  제목 줄 자동 반복이다. 값은 쓰기 전에 검사하고, 주지 않으면 지금까지와 같은 표를 만든다. `treat_as_char`를 주면
+  쪽보다 긴 새 표를 흐르게 하던 자동 처리보다 그 값이 앞선다.
+- `table.treat_as_char = False`처럼 속성으로도 쓴다(`set_treat_as_char()`와 같다). `True`/`False`만 받는다
+  (`table-treat-as-char-value`).
+
+### 고침
+
+- `table.page_split`과 `TABLE_PAGE_SPLITS`의 설명이 `CELL`과 `TABLE`을 거꾸로 적었다. 한/글에서 확인한 대로 `CELL`(셀 단위로
+  나눔)은 행 사이와 행 안의 줄 사이에서, `TABLE`(나눔)은 행 사이에서만 나눈다. 글자처럼 취급한 표는 어느 값이든 나뉘지 않는다.
+  동작은 바뀌지 않았다(배치 추정과 `lint_layout`은 이미 이 뜻으로 셌다).
+- `lint_layout`의 `TABLE_TALLER_THAN_PAGE`가 고치는 법을 XML 속성(`pageBreak="CELL"`)으로 안내했다. 이제 공개 API로 안내하고
+  (`table.treat_as_char = False`, `table.page_split = "CELL"`), 글자처럼 취급하면서 나누지 않는 표에는 둘 다 바꾸라고 알린다.
+  finding의 `detail`에 표 id(`table_id`)를 담는다.
+
 ## [7.0.3] - 2026-11-28
 
 ### 고침
