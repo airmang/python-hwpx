@@ -26,6 +26,23 @@ ZONES = FIXTURES / "m3_gongmun_gold" / "mfds_admin_notice.hwpx"
 FLOATING = FIXTURES / "hancom_saved" / "fill_image_left_bottom.hwpx"
 
 
+_HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+
+
+def _section_without_ids(document: HwpxDocument) -> bytes:
+    import re
+
+    with zipfile.ZipFile(io.BytesIO(document.to_bytes())) as archive:
+        return re.sub(rb' (id|instid)="[0-9]+"', b"", archive.read("Contents/section0.xml"))
+
+
+def _flow_settings(table) -> tuple:
+    """The table's own attributes, its hp:pos and each cell's title flag, without its random id."""
+    attributes = {k: v for k, v in table.element.attrib.items() if k != "id"}
+    position = dict(table.element.find(f"{_HP}pos").attrib)
+    return attributes, position, [cell.element.get("header") for row in table.rows for cell in row.cells]
+
+
 def _reopen(document: HwpxDocument) -> HwpxDocument:
     reopened = HwpxDocument.open(document.to_bytes())
     assert not reopened.validate().issues
@@ -352,6 +369,81 @@ def test_page_split_and_no_adjust() -> None:
     with pytest.raises(HwpxError) as caught:
         table.page_split = "cell"
     assert caught.value.code == "table-page-split-value"
+
+
+def test_treat_as_char_is_settable_as_a_property() -> None:
+    document = HwpxDocument.new()
+    table = document.add_table(2, 2)
+    assert table.treat_as_char is True
+    table.treat_as_char = False
+    assert _reopen(document).tables[0].treat_as_char is False
+    unchanged = document.to_bytes()
+    table.treat_as_char = False  # the same value: nothing is written
+    assert document.to_bytes() == unchanged
+    for value in (0, "0", None):
+        with pytest.raises(HwpxError) as caught:
+            table.treat_as_char = value  # type: ignore[assignment]
+        assert caught.value.code == "table-treat-as-char-value"
+    assert document.to_bytes() == unchanged
+
+
+def test_the_property_and_the_method_write_the_same_bytes() -> None:
+    by_property, by_method = HwpxDocument.new(), HwpxDocument.new()
+    one, other = by_property.add_table(2, 2), by_method.add_table(2, 2)
+    one.treat_as_char = False
+    other.set_treat_as_char(False)
+    assert _flow_settings(one) == _flow_settings(other)
+    assert all(by.paragraphs[-1].element.find(f"{_HP}linesegarray") is None for by in (by_property, by_method))
+
+
+def test_add_table_takes_the_page_flow_settings() -> None:
+    document = HwpxDocument.new()
+    table = document.add_table(4, 2, treat_as_char=False, page_split="TABLE", header_rows=1)
+    reopened = _reopen(document).tables[0]
+    for each in (table, reopened):
+        assert (each.treat_as_char, each.page_split, each.header_rows, each.repeat_header) == (
+            False, "TABLE", 1, True)
+    paragraph_table = document.paragraphs[0].add_table(2, 2, page_split="NONE")
+    assert (paragraph_table.treat_as_char, paragraph_table.page_split) == (True, "NONE")
+    nested = table.cell(1, 1).add_table(2, 2, treat_as_char=False, page_split="CELL")
+    assert (nested.treat_as_char, nested.page_split) == (False, "CELL")
+
+
+def test_add_table_without_the_settings_writes_what_it_wrote_before() -> None:
+    plain, given_none = HwpxDocument.new(), HwpxDocument.new()
+    one = plain.add_table(3, 2)
+    other = given_none.add_table(3, 2, treat_as_char=None, page_split=None, header_rows=None)
+    assert _flow_settings(one) == _flow_settings(other)
+    assert _section_without_ids(plain) == _section_without_ids(given_none)
+
+
+@pytest.mark.parametrize(
+    ("settings", "code"),
+    [
+        ({"treat_as_char": 1}, "table-treat-as-char-value"),
+        ({"page_split": "cell"}, "table-page-split-value"),
+        ({"header_rows": 4}, "table-header-rows-value"),
+        ({"header_rows": True}, "table-header-rows-value"),
+    ],
+)
+def test_add_table_refuses_a_bad_setting_before_writing(settings: dict, code: str) -> None:
+    document = HwpxDocument.new()
+    before = document.to_bytes()
+    with pytest.raises(HwpxError) as caught:
+        document.add_table(3, 2, **settings)
+    assert caught.value.code == code
+    assert document.to_bytes() == before
+    cell = document.add_table(1, 1).cell(0, 0)
+    paragraphs = len(cell.paragraphs)
+    with pytest.raises(HwpxError):
+        cell.add_table(3, 2, **settings)
+    assert len(cell.paragraphs) == paragraphs  # no host paragraph left behind
+
+
+def test_an_explicit_treat_as_char_wins_over_the_taller_than_a_page_flow() -> None:
+    tall = 40 * 3600  # rows alone taller than the A4 body: add_table would make it flow
+    assert HwpxDocument.new().add_table(40, 1, height=tall).treat_as_char is False
+    assert HwpxDocument.new().add_table(40, 1, height=tall, treat_as_char=True).treat_as_char is True
 
 
 # -- rows, columns, ranges, zones ---------------------------------------------------------------

@@ -52,8 +52,10 @@ _MAX_CELL_SPACING = 2**15 - 1
 #: Where a table sits across its line: the host paragraph's alignment for a table set as a
 #: character, ``hp:pos/@horzAlign`` for a floating one.
 TABLE_ALIGNMENTS = ("LEFT", "CENTER", "RIGHT")
-#: ``hp:tbl/@pageBreak``: at a page end the table splits (``TABLE``), splits between rows of cells
-#: only (``CELL``), or moves whole to the next page (``NONE``).
+#: ``hp:tbl/@pageBreak`` (Hancom's 표 속성 → 쪽 경계에서): at a page end a flowing table splits between
+#: its rows and inside a row between the row's lines (``CELL``, 셀 단위로 나눔), splits between its rows
+#: only (``TABLE``, 나눔), or moves whole to the next page (``NONE``, 나누지 않음). A table set as a
+#: character (:attr:`~hwpx.oxml.table.HwpxOxmlTable.treat_as_char`) splits under none of them.
 TABLE_PAGE_SPLITS = ("TABLE", "CELL", "NONE")
 #: The four sides of a cell, as ``doc.styles.ensure_border_fill(sides=...)`` names them.
 BORDER_SIDES = ("left", "right", "top", "bottom")
@@ -78,6 +80,41 @@ def _member(value: object, allowed: tuple[str, ...], *, argument: str, code: str
         f"{argument} 는 {list(allowed)} 중 하나여야 합니다(대문자, 정확히 일치).",
         argument=argument, requested=repr(value), allowed=list(allowed),
     )
+
+
+def checked_new_table_layout(
+    rows: int, *, treat_as_char: object, page_split: object, header_rows: object
+) -> "Callable[[HwpxOxmlTable], HwpxOxmlTable]":
+    """Refuse a layout setting given for a table about to be made, before anything is written
+    (``None`` leaves that setting as a new table has it), and return what gives the made table them."""
+
+    if treat_as_char is not None:
+        _flag(treat_as_char, "treat_as_char", "table-treat-as-char-value")
+    if page_split is not None:
+        _member(page_split, TABLE_PAGE_SPLITS, argument="page_split", code="table-page-split-value")
+    if header_rows is not None and (
+        isinstance(header_rows, bool) or not isinstance(header_rows, int) or not 0 <= header_rows <= rows
+    ):
+        raise _refuse(f"header_rows must be an int in 0..{rows}; got {header_rows!r}", "table-header-rows-value",
+                      "Pass how many rows from the top are title rows.", count=repr(header_rows))
+    return lambda table: apply_new_table_layout(
+        table, treat_as_char=cast("bool | None", treat_as_char), page_split=cast("str | None", page_split),
+        header_rows=cast("int | None", header_rows),
+    )
+
+
+def apply_new_table_layout(
+    table: "HwpxOxmlTable", *, treat_as_char: bool | None, page_split: str | None, header_rows: int | None
+) -> "HwpxOxmlTable":
+    """Give a table just made the layout settings :func:`checked_new_table_layout` let through."""
+
+    if treat_as_char is not None:
+        table.treat_as_char = treat_as_char
+    if page_split is not None:
+        table.page_split = page_split
+    if header_rows is not None:
+        table.set_header_rows(header_rows)
+    return table
 
 
 def _flag(value: object, argument: str, code: str) -> bool:
@@ -658,10 +695,50 @@ class TableFormat:
     # -- page flow and header rows -------------------------------------------------------------
 
     @property
+    def treat_as_char(self) -> bool:
+        """Whether Hancom lays out this table as one character in its line (``hp:pos/@treatAsChar``,
+        Hancom's 표 속성 → 글자처럼 취급; ``True`` for a new table).
+
+        Hancom never splits such a table across pages, whatever :attr:`page_split` says: one taller
+        than the page body is cut off. Set it to ``False`` to make the table a flowing one that
+        :attr:`page_split` lets run across pages. Setting it takes ``True`` or ``False``
+        (``table-treat-as-char-value``), as :meth:`set_treat_as_char` does.
+        """
+        position = self.element.find(f"{_HP}pos")
+        return position is not None and position.get("treatAsChar", "1") == "1"
+
+    @treat_as_char.setter
+    def treat_as_char(self, value: bool) -> None:
+        self.set_treat_as_char(_flag(value, "treat_as_char", "table-treat-as-char-value"))
+
+    def set_treat_as_char(self, value: bool) -> None:
+        """Choose inline layout or flowing table layout across pages."""
+        position = self.element.find(f"{_HP}pos")
+        if position is None:
+            from ..errors import HwpxValueError
+
+            raise HwpxValueError("table has no hp:pos", code="table-position-missing")
+        desired = "1" if value else "0"
+        if position.get("treatAsChar") != desired:
+            position.set("treatAsChar", desired)
+            _clear_paragraph_layout_cache(self.paragraph.element)  # the table leaves (or joins) its line
+            self.mark_dirty()
+
+    @property
     def page_split(self) -> str:
-        """How the table splits where a page ends (``hp:tbl/@pageBreak``, Hancom's 표 속성 → 쪽 경계에서
-        나눔): ``"TABLE"`` splits it, ``"CELL"`` splits it between rows of cells, ``"NONE"`` moves it
-        whole to the next page. (Not ``Paragraph.page_break``, the page break before a paragraph.)
+        """How the table splits where a page ends (``hp:tbl/@pageBreak``, Hancom's 표 속성 → 쪽 경계에서).
+        (Not ``Paragraph.page_break``, the page break before a paragraph.)
+
+        - ``"CELL"`` (셀 단위로 나눔, Hancom's default): between rows, and inside a row between its
+          lines, so a row taller than the page goes on onto the next one;
+        - ``"TABLE"`` (나눔): between rows only; a row taller than the page body runs past it and is cut;
+        - ``"NONE"`` (나누지 않음): the table moves whole to the next page; what does not fit is cut.
+
+        Only a flowing table splits: one set as a character (:attr:`treat_as_char`, ``True`` for a new
+        table) is never split, whatever this says. To let a table run across pages::
+
+            table.treat_as_char = False
+            table.page_split = "CELL"
 
         Setting it takes one of the three (exact, uppercase; else ``table-page-split-value``). The
         paragraph holding the table loses its line layout cache.

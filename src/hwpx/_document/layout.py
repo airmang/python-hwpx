@@ -1310,7 +1310,7 @@ def flow_table_taller_than_page(doc: "HwpxDocument", table: Any) -> None:
     Hancom never breaks a table laid out as a character (``treatAsChar``, the
     ``add_table`` default) across pages: one taller than the page body is cut
     off at the paper's edge. Such a table becomes a flowing one instead
-    (``Table.set_treat_as_char(False)``), which Hancom breaks between rows.
+    (``table.treat_as_char = False``), which Hancom splits as its ``page_split`` says.
     """
 
     properties = table.paragraph.section.properties

@@ -555,6 +555,10 @@ def _long_table_doc(rows: int) -> HwpxDocument:
     return doc
 
 
+def doc_table_id(data: bytes) -> str:
+    return HwpxDocument.open(io.BytesIO(data)).tables.all[0].element.get("id")
+
+
 def _page_findings(report) -> list:
     return [f for f in report.findings if f.code == TABLE_TALLER_THAN_PAGE]
 
@@ -566,7 +570,9 @@ def test_inline_table_past_the_paper_edge_is_flagged():
     [finding] = _page_findings(warn)
     assert finding.severity == "warning"
     assert finding.detail["inline"] is True and finding.detail["rows_cut"] is True
-    assert "set_treat_as_char(False)" in finding.message
+    assert "table.treat_as_char = False" in finding.message
+    assert "page_split" not in finding.message  # a new table already splits (CELL) once it flows
+    assert finding.detail["table_id"] == doc_table_id(data)
     assert warn.ok
 
     hard = lint_layout(data, overflow_policy="fail")
@@ -597,10 +603,24 @@ def test_floating_table_that_may_not_break_is_flagged():
     doc = _long_table_doc(30)
     table = doc.tables.all[0]
     table.set_treat_as_char(False)
-    table.element.set("pageBreak", "NONE")
+    table.page_split = "NONE"
     [finding] = _page_findings(lint_layout(_bytes(doc)))
     assert finding.detail["inline"] is False
-    assert 'pageBreak="CELL"' in finding.message
+    assert 'table.page_split = "CELL"' in finding.message
+
+
+def test_inline_table_set_not_to_split_needs_both_settings_to_flow():
+    # The form that started it (a filled application table): set as a character AND pageBreak="NONE".
+    # Hancom splits it only with both changed (Mac Hancom, specs/086 G1); the finding says so.
+    doc = _long_table_doc(30)
+    table = doc.tables.all[0]
+    table.page_split = "NONE"
+    [finding] = _page_findings(lint_layout(_bytes(doc)))
+    assert 'table.treat_as_char = False and table.page_split = "CELL"' in finding.message
+    table.treat_as_char = False
+    assert len(_page_findings(lint_layout(_bytes(doc)))) == 1  # still set not to split
+    table.page_split = "CELL"
+    assert _page_findings(lint_layout(_bytes(doc), overflow_policy="fail")) == []
 
 
 def test_table_page_fit_uses_the_page_as_drawn():
@@ -753,7 +773,7 @@ def test_row_taller_than_the_page_in_a_table_broken_between_rows_is_flagged():
     assert finding.detail["min_height"] == 59 * 1600 + 1000 + 282  # 338 mm
     assert finding.detail["inline"] is False and finding.detail["rows_cut"] is True
     assert finding.severity == "error"
-    assert 'pageBreak="CELL"' in finding.message
+    assert 'table.page_split = "CELL"' in finding.message
 
 
 def test_row_taller_than_the_page_in_a_table_broken_inside_rows_is_not_flagged():

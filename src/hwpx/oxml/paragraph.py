@@ -92,6 +92,7 @@ from .shape_position import (
     validate_equation_script, validate_shape_size,
 )
 from .table import HwpxOxmlTable
+from .table_format import checked_new_table_layout
 from .table_sizes import NEW_TABLE_COLUMN_FLOOR, cell_margins_of, check_new_table_height, new_table_width, validate_table_size
 from .table_sizes import checked_in_margins, with_in_margins
 
@@ -825,29 +826,31 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         border_fill_id_ref: str | int | None = None,
         run_attributes: dict[str, str] | None = None,
         char_pr_id_ref: str | int | None = None, in_margins: "CellMargins | None" = None,
+        treat_as_char: bool | None = None, page_split: str | None = None, header_rows: int | None = None,
     ) -> HwpxOxmlTable:
         """Add a *rows* x *cols* table at the end of this paragraph and return it.
 
         *in_margins* (a :class:`~hwpx.objects.CellMargins`, HWPUNIT) gives the table's inner cell
         margins and every cell's ``hp:cellMargin`` at once, as ``table.set_in_margins`` does
         afterwards; checked before anything is added (``table-margin-value``).
+
+        *treat_as_char* (글자처럼 취급), *page_split* (쪽 경계에서) and *header_rows* (title rows, repeated
+        on each page) set :attr:`HwpxOxmlTable.treat_as_char`, :attr:`HwpxOxmlTable.page_split` and
+        :meth:`HwpxOxmlTable.set_header_rows` on the new table; ``None`` leaves each as a new table has it.
+        They are checked before anything is added.
         """
 
         validate_table_size(rows, cols)
+        layout = checked_new_table_layout(rows, treat_as_char=treat_as_char, page_split=page_split, header_rows=header_rows)
         height = check_new_table_height(height)
         margins = checked_in_margins(in_margins)
         if width is not None:
             width = new_table_width(width, cols)  # checked, and floored as Hancom draws it, before its run is added
         elif (context := self._context_table_width()) is not None:  # a narrow cell's may be below the floor
             width = max(context, cols * NEW_TABLE_COLUMN_FLOOR)
-        if border_fill_id_ref is None:
-            document = self.section.document
-            if document is not None:
-                resolved_border_fill: str | int = document.ensure_basic_border_fill()
-            else:
-                resolved_border_fill = "0"
-        else:
-            resolved_border_fill = border_fill_id_ref
+        document = self.section.document if border_fill_id_ref is None else None
+        resolved_border_fill: str | int = border_fill_id_ref if border_fill_id_ref is not None else (
+            document.ensure_basic_border_fill() if document is not None else "0")
 
         run = self._create_run_for_object(run_attributes, char_pr_id_ref=char_pr_id_ref)
         table_element = HwpxOxmlTable.create(rows, cols, width=width, height=height,
@@ -858,7 +861,7 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         run.append(table_element)
         stack_new_object(table_element, self.section)  # tables take their numbers too, as Hancom numbers them
         self.section.mark_dirty()
-        return with_in_margins(HwpxOxmlTable(table_element, self), margins)
+        return layout(with_in_margins(HwpxOxmlTable(table_element, self), margins))
 
     @refused_appends_nothing
     def add_shape(
