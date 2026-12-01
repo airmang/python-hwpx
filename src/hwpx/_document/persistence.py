@@ -57,42 +57,8 @@ def _one_archive_read(save: _SaveFunction) -> _SaveFunction:
     return sharing  # type: ignore[return-value]
 
 
-_SAVE_TARGET_ERRORS: dict[type[OSError], type[SaveTargetError]] = {}
-
-
-def _save_target_error_type(base: type[OSError]) -> type[SaveTargetError]:
-    if base is OSError or issubclass(base, SaveTargetError):
-        return SaveTargetError
-    found = _SAVE_TARGET_ERRORS.get(base)
-    if found is None:
-        found = type(f"SaveTarget{base.__name__}", (SaveTargetError, base), {"__module__": __name__})
-        _SAVE_TARGET_ERRORS[base] = found
-    return found
-
-
-def _save_target_error(path: str | PathLike[str], error: OSError) -> SaveTargetError:
-    import os
-
-    target = os.path.abspath(os.fspath(path))
-    parent = os.path.dirname(target)
-    if os.path.isdir(target):
-        message = f"Cannot save to {target}: it is a folder."
-        code, suggestion = "save-target-is-folder", "Give a file path, for example a name ending in .hwpx inside that folder."
-    elif not os.path.isdir(parent):
-        message = f"Cannot save to {target}: the folder {parent} does not exist."
-        code, suggestion = "save-target-folder-missing", "Create the folder first (Path(...).parent.mkdir(parents=True)) or save elsewhere."
-    elif isinstance(error, PermissionError):
-        message = f"Cannot save to {target}: permission denied (the file may be read-only or open in another program)."
-        code, suggestion = "save-target-denied", "Close the file in Hancom or other programs, clear its read-only flag, or save under another name."
-    else:
-        message = f"Cannot save to {target}: {error.strerror or error}."
-        code, suggestion = "save-target-unwritable", "Check the path, free disk space and permissions, or save elsewhere."
-    return _save_target_error_type(type(error))(
-        message,
-        code=code,
-        context={"path": target, "os_error": type(error).__name__, "errno": error.errno},
-        suggestion=suggestion,
-    )
+# The coded target error lives beside the one atomic writer, which every write path uses.
+from ..quality.save_pipeline import save_target_error as _save_target_error  # noqa: E402
 
 
 def _check_save_target(path: str | PathLike[str]) -> None:
@@ -760,6 +726,14 @@ def save(
             code="save-pipeline-invalid-type",
             context={"type": type(pipeline).__name__},
             suggestion="Pass pipeline=SavePipeline(oracle_factory=...), or leave it out for the plain gate.",
+        )
+    if quality is not None and not isinstance(quality, QualityPolicy):
+        # Checked before anything moves into the package: a refused save leaves the document as it was.
+        raise HwpxTypeError(
+            f"quality must be a hwpx.QualityPolicy or None, got {type(quality).__name__}",
+            code="save-quality-invalid-type",
+            context={"type": type(quality).__name__},
+            suggestion="Pass quality=QualityPolicy.strict() (or another QualityPolicy), or leave it out for the plain gate.",
         )
     path, stream = _save_target(target)
     resolved = _target_format(path, format)

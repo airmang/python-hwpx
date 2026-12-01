@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 380 | 11 |
+| 개수 | 383 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -369,10 +369,13 @@ except HwpxError as exc:
 | `save-mode-invalid` | 저장 mode 가 auto/patch/rebuild 밖이거나 fallback 이 error/rebuild 밖이다. |
 | `save-package-contract-violated` | package.save(None) 이 bytes 를 돌려주지 않았다. |
 | `save-pipeline-invalid-type` | doc.save 의 pipeline= 에 SavePipeline 도 None 도 아닌 것을 주었다. |
+| `save-quality-invalid-type` | doc.save 의 quality 가 hwpx.QualityPolicy 도 None 도 아니다. 문서를 바꾸기 전에 거부한다. |
 | `save-target-denied` | 저장할 파일에 쓸 권한이 없다(읽기 전용이거나 다른 프로그램이 열고 있다). |
 | `save-target-folder-missing` | 저장할 경로의 상위 폴더가 없다. |
 | `save-target-invalid-type` | doc.save 에 경로도 쓰기 가능한 이진 스트림도 아닌 것을 주었다. |
 | `save-target-is-folder` | 저장할 경로가 폴더다. |
+| `save-target-stream-not-seekable` | 저장할 스트림이 제자리(tell)와 되읽기·이동을 지원하지 않아, 실패했을 때 되돌릴 수 없다. 아무것도 쓰지 않았다. 경로나 io.BytesIO 같은 스트림에 저장한다. |
+| `save-target-stream-short-write` | 저장할 스트림이 문서 바이트를 다 받지 않았다(write 가 준 것보다 적게 썼다). 스트림은 저장 전대로 되돌렸다. |
 | `save-target-unwritable` | 저장할 파일을 쓰지 못했다(운영체제 오류, 종류는 context.os_error). |
 
 ### `section-*`

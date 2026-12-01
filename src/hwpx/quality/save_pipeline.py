@@ -53,6 +53,7 @@ from .report import (
     VisualCompleteReport,
     VisualCompleteStatus,
 )
+from ..errors import HwpxError, SaveTargetError
 from ..opc.package import judge_document_target
 from ..opc.security import guard_zip_file, is_known_well_formed, open_archive, parse_xml_stdlib, read_member
 
@@ -89,7 +90,10 @@ def write_bytes_atomically(path: str | PathLike[str], data: bytes, *, make_paren
 
     judge_document_target(path, writes="other")
     target = Path(path)
-    made = _make_missing_folders(target.parent) if make_parents else []
+    try:
+        made = _make_missing_folders(target.parent) if make_parents else []
+    except OSError as error:
+        raise save_target_error(path, error) from error
     try:
         fd, tmp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".hwpx.tmp")
         try:
@@ -102,9 +106,56 @@ def write_bytes_atomically(path: str | PathLike[str], data: bytes, *, make_paren
             except OSError:
                 pass
             raise
+    except OSError as error:
+        _remove_made_folders(made)
+        if isinstance(error, HwpxError):
+            raise
+        raise save_target_error(path, error) from error
     except BaseException:
         _remove_made_folders(made)
         raise
+
+
+_SAVE_TARGET_ERRORS: dict[type[OSError], type[SaveTargetError]] = {}
+
+
+def _save_target_error_type(base: type[OSError]) -> type[SaveTargetError]:
+    if base is OSError or issubclass(base, SaveTargetError):
+        return SaveTargetError
+    found = _SAVE_TARGET_ERRORS.get(base)
+    if found is None:
+        found = type(f"SaveTarget{base.__name__}", (SaveTargetError, base), {"__module__": "hwpx._document.persistence"})
+        _SAVE_TARGET_ERRORS[base] = found
+    return found
+
+
+def save_target_error(path: str | PathLike[str], error: OSError) -> SaveTargetError:
+    """The coded error for a target the file system would not write: a folder at the path
+    (``save-target-is-folder``), a missing folder (``save-target-folder-missing``), no permission
+    (``save-target-denied``) or another OS error (``save-target-unwritable``). The class is also the
+    :class:`OSError` subclass Python raised (``PermissionError``...), so ``except PermissionError``
+    still catches it, and the message names the target, not the temporary file written first."""
+
+    target = os.path.abspath(os.fspath(path))
+    parent = os.path.dirname(target)
+    if os.path.isdir(target):
+        message = f"Cannot save to {target}: it is a folder."
+        code, suggestion = "save-target-is-folder", "Give a file path, for example a name ending in .hwpx inside that folder."
+    elif not os.path.isdir(parent):
+        message = f"Cannot save to {target}: the folder {parent} does not exist."
+        code, suggestion = "save-target-folder-missing", "Create the folder first (Path(...).parent.mkdir(parents=True)) or save elsewhere."
+    elif isinstance(error, PermissionError):
+        message = f"Cannot save to {target}: permission denied (the file may be read-only or open in another program)."
+        code, suggestion = "save-target-denied", "Close the file in Hancom or other programs, clear its read-only flag, or save under another name."
+    else:
+        message = f"Cannot save to {target}: {error.strerror or error}."
+        code, suggestion = "save-target-unwritable", "Check the path, free disk space and permissions, or save elsewhere."
+    return _save_target_error_type(type(error))(
+        message,
+        code=code,
+        context={"path": target, "os_error": type(error).__name__, "errno": error.errno},
+        suggestion=suggestion,
+    )
 
 
 def _make_missing_folders(folder: Path) -> list[Path]:
@@ -290,16 +341,22 @@ def write_stream_or_rollback(stream: BinaryIO, data: bytes) -> bool:
 
     checkpoint = _capture_stream_checkpoint(stream)
     if checkpoint is None:
-        raise OSError(
+        raise SaveTargetError(
             "stream save requires a checkpointable stream; "
-            "save to a path (doc.save(path)) for non-seekable outputs"
+            "save to a path (doc.save(path)) for non-seekable outputs",
+            code="save-target-stream-not-seekable",
+            context={"type": type(stream).__name__},
+            suggestion="Save to a path, or to a stream that can tell() and read or seek (io.BytesIO, an open file).",
         )
     try:
         written = stream.write(data)
         if written is not None and written != len(data):
-            raise OSError(
+            raise SaveTargetError(
                 "short write while saving to a stream: "
-                f"wrote {written} of {len(data)} bytes"
+                f"wrote {written} of {len(data)} bytes",
+                code="save-target-stream-short-write",
+                context={"written": written, "size": len(data)},
+                suggestion="The stream was put back as it was; save to a path or to a stream that takes all the bytes.",
             )
         read_back = settle_written_stream(stream, checkpoint[0], data, checkpoint[1])
     except BaseException as error:

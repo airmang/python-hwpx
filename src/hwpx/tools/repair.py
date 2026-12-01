@@ -12,7 +12,7 @@ from lxml import etree
 
 from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
-from ..patch import _gate_and_publish, _gate_refusal_returns_the_source, _refuse_hwp_output
+from ..patch import _gate_and_publish, _gate_refusal_returns_the_source, _read_source_bytes, _refuse_hwp_output
 from ..quality.report import VisualCompleteReport
 from ..quality.save_pipeline import write_bytes_atomically
 from .package_validator import MIMETYPE_PATH, validate_editor_open_safety, validate_package
@@ -415,7 +415,8 @@ def normalize_package_namespaces(
     """
 
     _refuse_hwp_output(output_path)
-    archive_source = io.BytesIO(source) if isinstance(source, bytes) else Path(source)
+    # Not a ZIP (an .hwp, say): the coded open-* error, as every byte patch gives it.
+    archive_source = io.BytesIO(_read_source_bytes(source))
     entries = _read_entries(archive_source, max_entry_size=max_entry_size, max_total_size=max_total_size)
 
     xml_parts: list[str] = []

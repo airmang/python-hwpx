@@ -185,6 +185,13 @@ def validate_edit_plan(
             f"source가 존재하지 않습니다: {source}",
             context={"source": str(source)},
         )
+    if Path(loaded.output).is_dir():
+        # 실행기는 output 자리에 파일을 원자 교체로 쓴다. 폴더면 마지막 단계에서 운영체제 오류가 났다.
+        raise PlanValidationError(
+            f"output이 폴더입니다: {loaded.output}",
+            context={"output": loaded.output},
+            suggestion="output에는 파일 경로를 줍니다(예: 그 폴더 안의 out.hwpx). 아무것도 쓰지 않았습니다.",
+        )
     output_parent = Path(loaded.output).parent
     if not output_parent.is_dir():
         raise PlanValidationError(

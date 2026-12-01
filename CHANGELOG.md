@@ -58,6 +58,19 @@
   (`package-save-without-document-edits`, 빠진 부품 이름)을 낸다. 쓰는 내용은 그대로다(패키지가 가진 것). 지금까지는 편집이 빠진
   파일을 말없이 썼다 (#829).
 
+- 쓰기 길의 거부가 코드 있는 오류다(지금까지는 맨 Python 오류) (#831):
+  - 바이트 패치·`HwpxPackage.save`·repair·pack 등 모든 파일 쓰기(원자 쓰기 한 곳)의 대상 오류: `SaveTargetError`
+    (`save-target-is-folder`·`save-target-folder-missing`·`save-target-denied`·`save-target-unwritable`). 여전히 Python이 낸
+    `PermissionError`·`FileNotFoundError` 등의 하위 클래스라 기존 `except`는 그대로 잡는다.
+  - 바이트 패치에 줄 글(`paragraph_patch`·`fill_cells`·`apply_table_ops`의 `fill_cell`·`apply_body_ops`의 `text`·`replace`·`texts`)에
+    XML이 담을 수 없는 문자가 있으면 아무것도 만들기 전에 `HwpxValueError`(`text-invalid-xml-character`).
+  - 바이트 패치·`normalize_package_namespaces`의 원본이 ZIP이 아니면(`.hwp` 등) 여는 길과 같은 `HwpxArchiveError`
+    (`open-hwp5-not-package`·`open-empty-file` 등, 여전히 `BadZipFile`).
+  - 편집 계획의 `output`이 폴더면 계획 검사에서 `PlanValidationError`(`plan-invalid`, dry_run 포함).
+  - 되돌릴 수 없는 스트림(`save-target-stream-not-seekable`)과 덜 받은 스트림(`save-target-stream-short-write`)에 저장:
+    `SaveTargetError`(여전히 `OSError`).
+  - `doc.save(..., quality=<QualityPolicy가 아닌 값>)`: 문서를 바꾸기 전에 `HwpxTypeError`(`save-quality-invalid-type`).
+
 ### 더함
 
 - 저장 영수증(`MutationReport`)에 `notices` 필드: 저장이 호출자의 편집 말고 스스로 한 일을 한 줄씩(앞에 코드). 구역 설정(`hp:secPr`)을

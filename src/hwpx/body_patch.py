@@ -52,6 +52,8 @@ from .patch import (
     _patch_zip_entries,
     _read_source_bytes,
     _refuse_hwp_output,
+    _refuse_invalid_text,
+    _written_texts,
     _rewrite_zip_entries,
     _root_namespace_scope,
     _strip_paragraph_layout_cache,
@@ -772,6 +774,7 @@ def apply_body_ops(
     ``DeprecationWarning``이 난다(거부된 op가 없으면 나지 않는다).
     """
     _refuse_hwp_output(output_path)
+    _refuse_invalid_text(_written_texts(ops), argument="ops")
     source_bytes = _read_source_bytes(source)
     import io, zipfile
 

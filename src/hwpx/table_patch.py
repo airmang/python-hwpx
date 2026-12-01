@@ -50,6 +50,8 @@ from .patch import (
     _gate_refusal_returns_the_source,
     _warn_partial_apply,
     _refuse_hwp_output,
+    _refuse_invalid_text,
+    _written_texts,
 )
 
 # --- byte-level table / row / cell parsing (namespace-prefix agnostic) ---------
@@ -826,6 +828,7 @@ def fill_cells(
     applied gets a :class:`DeprecationWarning` (none when nothing is refused).
     """
     _refuse_hwp_output(output_path)
+    _refuse_invalid_text(_written_texts(cells), argument="cells")
     source_bytes = _read_source_bytes(source)
     whole = partial is False
     if not cells:
@@ -2708,6 +2711,7 @@ def apply_table_ops(
     (one :class:`DeprecationWarning` for the call) when it applied some and refused others.
     """
     _refuse_hwp_output(output_path)
+    _refuse_invalid_text(_written_texts(ops), argument="ops")
     source_bytes = _read_source_bytes(source)
     whole = partial is False
     struct_ops = [o for o in ops if o.get("op") not in ("fill_cell", "set_cell_line_spacing")]

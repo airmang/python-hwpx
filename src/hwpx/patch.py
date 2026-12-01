@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from dataclasses import replace as dataclass_replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence, TypeVar
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, is_zipfile
 
 from .opc.package import duplicate_entry_names, judge_document_target, refuse_duplicate_entry_names
 from .opc.security import guard_zip_file, read_member, read_zip_members
@@ -246,8 +246,9 @@ def paragraph_patch(
     """
 
     _refuse_hwp_output(output_path)
-    source_bytes = _read_source_bytes(source)
     normalized_patches = tuple(_normalize_patch(item) for item in patches)
+    _refuse_invalid_text([patch.text for patch in normalized_patches], argument="patches")
+    source_bytes = _read_source_bytes(source)
     if not normalized_patches:
         # The early return still hands the source to the save pipeline, so it has
         # to clear the same limits as the patching path below.
@@ -361,9 +362,43 @@ def _refuse_hwp_output(output_path: str | Path | None) -> None:
 
 
 def _read_source_bytes(source: str | Path | bytes) -> bytes:
-    if isinstance(source, bytes):
-        return source
-    return Path(source).read_bytes()
+    """The source's bytes, refused with a coded error when they are not a ZIP archive: an ``.hwp``
+    (HWP 5.0) file gives ``open-hwp5-not-package``, an empty or other file its own
+    ``open-*`` code (:class:`~hwpx.opc.package.HwpxArchiveError`, still a ``BadZipFile``). Through
+    7.0.3 a byte patch of an ``.hwp`` raised ``zipfile``'s bare ``BadZipFile``."""
+
+    data = source if isinstance(source, bytes) else Path(source).read_bytes()
+    if not is_zipfile(io.BytesIO(data)):
+        from .opc.package import HwpxPackage
+
+        named = source if not isinstance(source, bytes) else io.BytesIO(data)
+        raise HwpxPackage._not_an_archive(named, BadZipFile("File is not a zip file"))
+    return data
+
+
+def _written_texts(items: Sequence[object]) -> list[str]:
+    """The text values a byte patch would write from *items* (cells, ops): ``text``, ``replace`` and each
+    of ``texts``, in a mapping or as attributes."""
+
+    found: list[str] = []
+    for item in items:
+        get = item.get if isinstance(item, Mapping) else (lambda key, _item=item: getattr(_item, key, None))
+        for key in ("text", "replace"):
+            value = get(key)
+            if isinstance(value, str):
+                found.append(value)
+        many = get("texts")
+        if isinstance(many, (list, tuple)):
+            found.extend(value for value in many if isinstance(value, str))
+    return found
+
+
+def _refuse_invalid_text(texts: Sequence[object], *, argument: str) -> None:
+    """Refuse, before anything is built, text a byte patch would write that XML cannot hold
+    (``text-invalid-xml-character``); through 7.0.3 it surfaced as a bare ``ValueError`` from the gate's
+    XML parser."""
+
+    _refuse_invalid_xml_characters([text for text in texts if isinstance(text, str)], argument=argument)
 
 
 def _finalize(

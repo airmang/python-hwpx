@@ -18,6 +18,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     BinaryIO,
+    Callable,
     Iterable,
     Iterator,
     Mapping,
@@ -1035,6 +1036,12 @@ class HwpxPackage:
         self._zip_records_outcome: ZipRecordsOutcome = ZipRecordsOutcome.no_source()
         # The last archive this package built, kept until a clean save makes it the new source.
         self._last_built_archive: _SourceArchive | None = None
+        # The parts a document's to_bytes() put here without moving the preservation baseline (they are
+        # still the document's own changes for the next save's receipt).
+        self._declared_since_baseline: set[str] = set()
+        # Set by the document that owns this package: the parts it changed that are not here yet
+        # (doc.package.save warns about them).
+        self._unsaved_document_parts: Callable[[], list[str]] | None = None
         # SHA-256 of the last archive bytes this package's save verified as
         # editor-open safe (see _save_to_zip); None until such a save.
         self._verified_archive_digest: bytes | None = None
@@ -1944,8 +1951,8 @@ class HwpxPackage:
             # Before the updates go in: a refused save leaves the package as it was.
             for message in judge_document_target(pkg_file, writes="hwpx"):
                 warnings.warn(message, UserWarning, stacklevel=2)
-        unsaved = getattr(self, "_unsaved_document_parts", None)
-        missing = unsaved() if pkg_file is not None and callable(unsaved) else []
+        unsaved: Callable[[], list[str]] | None = getattr(self, "_unsaved_document_parts", None)
+        missing: list[str] = unsaved() if pkg_file is not None and unsaved is not None else []
         if missing:
             # doc.package.save writes the package as it holds; the document's own edits are not in it yet.
             warnings.warn(
