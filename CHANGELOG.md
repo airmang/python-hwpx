@@ -29,6 +29,21 @@
 - `lint_layout`의 `TABLE_TALLER_THAN_PAGE`가 고치는 법을 XML 속성(`pageBreak="CELL"`)으로 안내했다. 이제 공개 API로 안내하고
   (`table.treat_as_char = False`, `table.page_split = "CELL"`), 글자처럼 취급하면서 나누지 않는 표에는 둘 다 바꾸라고 알린다.
   finding의 `detail`에 표 id(`table_id`)를 담는다.
+- 잘못된 형식의 값에 코드 없는 `TypeError`·`ValueError`·`AttributeError`를 내며 문서에 무언가를 남기던 공개 호출 14곳
+  (`cell.set_span`, `doc.notes.add_memo`, `section.add_memo`, `doc.page.set_columns`·`set_grid`·`set_visibility`·
+  `set_footnote_shape`·`set_endnote_shape`, `doc.parts.set_document_options`, `doc.styles.ensure_style`,
+  `doc.tracking.insert`·`delete`, `paragraph.add_column_definition`, `shape.set_draw_text`)이 쓰기 전에 값을 보고 코드 있는
+  오류로 거부한다(#831). 형식이 틀리면 `HwpxTypeError`(`TypeError`이기도 하다), 값이 틀리면 `HwpxValueError`
+  (`ValueError`이기도 하다)이고 문서는 그대로다. 새 코드 `header-compat-flag-name-invalid`(XML 이름이 될 수 없는 호환 플래그),
+  `parts-license-mark-invalid`(정수가 아닌 `license_flag`·`license_lang`), `track-char-pr-invalid`(번호가 아닌 변경 추적
+  `char_pr_id_ref`). 이름·낱말 자리에 `str`가 아닌 값(전에는 `AttributeError`로 끝나던 `author=1` 따위)은 이제 `HwpxTypeError`다.
+  `tests/test_refused_calls_sweep.py`의 `KNOWN_UNTYPED`가 비었고, 같은 시험이 `save`·`to_bytes`·`doc.package` 거부 전후의
+  트리·패키지 파트·폴더가 같은지도 본다.
+- `TextExtractor`·`ObjectFinder`·`export_text`가 `.hwp`·잘린 파일·빈 파일·ZIP이 아닌 파일에 내던 `zipfile.BadZipFile`, 글
+  추출 경로가 XML이 아닌 구역에 내던 `ValueError`, `doc.tables.map()` 등이 수가 아닌 칸 병합·주소 값에 내던 `ValueError`에
+  `code`·`suggestion`이 달린다(#831, #811). 예외는 7.0과 같은 것이다(형·메시지·인자·원인·pickle이 같다). 코드는
+  `HwpxDocument.open`이 같은 입력에 주는 것(`open-hwp5-not-package`·`open-archive-damaged`·`open-empty-file`·
+  `open-not-hwpx`·`package-xml-invalid`)과 새 `table-cell-span-invalid`·`table-cell-address-invalid`다.
 
 ## [7.0.3] - 2026-11-28
 

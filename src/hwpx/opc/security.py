@@ -362,7 +362,13 @@ def _parse_xml_stdlib(payload: bytes, *, part_name: str = "XML payload", parse_e
     except ET.ParseError as exc:
         if parse_error:
             raise
-        raise ValueError(f"malformed XML: {exc}") from exc
+        error = ValueError(f"malformed XML: {exc}")
+        # still the ValueError it was, with the code HwpxDocument.open gives the same part (#811)
+        error.code = "package-xml-invalid"  # type: ignore[attr-defined]
+        error.suggestion = (  # type: ignore[attr-defined]
+            f"{part_name} is not well-formed XML: the file is damaged. Open and save it in Hancom Office."
+        )
+        raise error from exc
     guard_xml_depth(root, part_name=part_name)
     return root
 

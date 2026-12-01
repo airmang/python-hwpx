@@ -1087,6 +1087,10 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         """
         if not 1 <= col_count <= 255:
             raise ValueError("col_count must be between 1 and 255")
+        from ..errors import require_text_arguments
+
+        # written into the XML as they are: checked before its run is added
+        require_text_arguments(("col_type", col_type), ("layout", layout), ("separator_type", separator_type))
         if same_size:
             validate_column_gap(same_gap)  # before its run is added
         sizes = column_shares(column_widths) if column_widths and not same_size else []

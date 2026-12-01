@@ -23,7 +23,7 @@ import struct
 import zlib
 from types import ModuleType
 from datetime import datetime
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Iterable, cast
 
 from ...errors import HwpxTypeError, HwpxValueError
 from ...oxml._document_primitives import _HH
@@ -63,6 +63,18 @@ __all__ = ["PartsNamespace"]
 
 _PREVIEW_TEXT_PART = "Preview/PrvText.txt"
 _PREVIEW_IMAGE_PART = "Preview/PrvImage.png"
+
+
+def _xml_name(name: str) -> bool:
+    """Whether *name* can be an element's local name (a layout compatibility flag is written as one)."""
+
+    from lxml import etree
+
+    try:
+        etree.QName(name)
+    except ValueError:
+        return False
+    return True
 
 
 def _png_chunk(tag: bytes, body: bytes) -> bytes:
@@ -474,6 +486,11 @@ class PartsNamespace(_Namespace):
                 context={"target_program": target_program},
                 suggestion='Pass the observed real-corpus value, e.g. "HWP201X".',
             )
+        from ...errors import argument_type_error, require_text_arguments
+
+        require_text_arguments(("target_program", target_program), ("link_path", link_path))
+        if layout_compatibility is not None and not isinstance(layout_compatibility, Iterable):
+            raise argument_type_error("layout_compatibility", layout_compatibility, "an iterable of flag names")
         flags = None if layout_compatibility is None else tuple(layout_compatibility)
         if flags is not None and not all(flags):
             raise HwpxValueError(
@@ -481,6 +498,16 @@ class PartsNamespace(_Namespace):
                 code="header-compat-empty-flag-name",
                 suggestion="Drop the empty entry, or pass layout_compatibility=() to clear all flags.",
             )
+        for flag_name in flags or ():
+            if not isinstance(flag_name, str):
+                raise argument_type_error("layout_compatibility", flag_name, "flag names (str)")
+            if not _xml_name(flag_name):
+                raise HwpxValueError(
+                    f"layout compatibility flag name {flag_name!r} is not an XML element name",
+                    code="header-compat-flag-name-invalid",
+                    context={"flag": flag_name},
+                    suggestion="Pass the schema's flag names, e.g. applyFontWeightToBold.",
+                )
         license_mark: tuple[str, int, int | None] | None = None
         if license_type is not None or license_flag is not None or license_lang is not None:
             current = self.document_options
@@ -500,7 +527,22 @@ class PartsNamespace(_Namespace):
                     context={"license_type": mark_type},
                     suggestion='Pass the observed real-Hancom value, e.g. "CCL".',
                 )
-            license_mark = (str(mark_type), int(flag), license_lang if license_lang is not None else current.license_lang)
+            mark_lang = license_lang if license_lang is not None else current.license_lang
+            numbers: list[int | None] = []
+            for argument, value in (("license_flag", flag), ("license_lang", mark_lang)):
+                # made into numbers before anything changes (license_lang was made after the link was written)
+                try:
+                    numbers.append(None if value is None else int(value))
+                except TypeError:
+                    raise argument_type_error(argument, value, "an int") from None
+                except ValueError:
+                    raise HwpxValueError(
+                        f"{argument} must be an int, got {value!r}",
+                        code="parts-license-mark-invalid",
+                        context={"argument": argument, "value": repr(value)[:80]},
+                        suggestion=f"Pass {argument} as an int, e.g. license_flag=0, license_lang=6.",
+                    ) from None
+            license_mark = (str(mark_type), cast(int, numbers[0]), numbers[1])
         if target_program is not None:
             _set_compatible_document_target_program(header, target_program)
         if flags is not None:

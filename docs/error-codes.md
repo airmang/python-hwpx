@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 378 | 11 |
+| 개수 | 383 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -144,6 +144,7 @@ except HwpxError as exc:
 | `header-compat-empty-flag-name` | layout compatibility 플래그 이름이 비어 있다. |
 | `header-compat-empty-license-mark-type` | 라이선스 표시 mark_type 값이 비어 있다. |
 | `header-compat-empty-target-program` | target_program 값이 비어 있다. |
+| `header-compat-flag-name-invalid` | layout compatibility 플래그 이름이 XML 요소 이름이 될 수 없다(숫자로 시작, 빈칸·콜론). 아무것도 바꾸지 않았다. |
 
 ### `heading-*`
 
@@ -226,7 +227,7 @@ except HwpxError as exc:
 | `open-empty-file` | 연 파일이 비어 있다(0바이트). HwpxArchiveError 에 실린다. |
 | `open-encrypted` | 암호가 걸린 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). |
 | `open-hwp3-unsupported` | HWP 3.x 이하 .hwp 문서다(열지 못한다). |
-| `open-hwp5-not-package` | HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). |
+| `open-hwp5-not-package` | HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). TextExtractor·ObjectFinder·export_text 에 준 .hwp 도 이 코드다(그때는 zipfile.BadZipFile 그대로에 code·suggestion 만 단다). |
 | `open-input-unsafe` | 입력이 안전한 읽기 한도(ZIP 항목 수·크기·압축률·경로, XML 크기·깊이)를 넘었다(HwpxSecurityError, ValueError 이기도 하다). |
 | `open-invalid-type` | HwpxDocument.open 에 경로·bytes·이진 스트림이 아닌 값을 주었다. |
 | `open-is-folder` | 문서 파일 대신 폴더 경로를 주었다(IsADirectoryError 이기도 하다). |
@@ -320,6 +321,7 @@ except HwpxError as exc:
 | `parts-date-invalid-type` | 문서 정보의 날짜(date=)에 datetime 도 ""(지우기)도 아닌 값을 주었다(근거로 정한 꼴 밖의 글은 쓰지 않는다). |
 | `parts-date-naive` | 문서 정보의 날짜(date=)로 준 datetime 에 시간대가 없어 어느 순간인지 정할 수 없다. |
 | `parts-license-mark-incomplete` | 라이선스 표시가 없는 문서에 license_type·license_flag 를 함께 주지 않고 표시를 쓰려 했다. |
+| `parts-license-mark-invalid` | 라이선스 표시의 license_flag·license_lang 이 정수로 읽히지 않는다. 아무것도 바꾸지 않았다. |
 | `parts-no-header-part` | 문서에 header.xml 파트가 없다(doc.parts 경로). |
 
 ### `plan-*`
@@ -522,11 +524,13 @@ except HwpxError as exc:
 | `table-alignment-value` | 표 가로 정렬(alignment)이 LEFT·CENTER·RIGHT 중 하나가 아니거나 문서 머리 정보가 없다. |
 | `table-border-fill-not-found` | 표 자체에 준 테두리/배경 id(border_fill_id_ref)가 문서 머리의 hh:borderFill 에 없다. |
 | `table-border-value` | 칸 테두리의 면·선 종류·굵기·색 지정이 잘못됐거나 문서 머리 정보가 없다. |
+| `table-cell-address-invalid` | 읽은 표 칸의 주소(hp:cellAddr 의 rowAddr·colAddr)가 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다. |
 | `table-cell-flag-value` | 칸 보호(protected)·편집 가능(editable) 값이 bool 이 아니다. |
 | `table-cell-no-sublist` | hp:subList 없이 문단을 바로 품은 칸(한/글이 쓰지도 열지도 않는 꼴)에 쓰려 해서 거부했다(읽기만 한다). |
 | `table-cell-not-found` | 칸 좌표가 표 밖이거나 병합에 덮여 가리킬 칸이 없다. |
 | `table-cell-remove-unsupported` | 표 칸 하나만 지우면 격자에 구멍이 나서 거부했다(행·열 삭제나 병합을 쓴다). |
 | `table-cell-spacing-value` | 표의 칸 간격(cell_spacing)이 0 이상 32767 이하의 int(HWPUNIT)가 아니다(bool 도 거부). |
+| `table-cell-span-invalid` | 읽은 표 칸의 병합 값(hp:cellSpan 의 rowSpan·colSpan)이 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다. |
 | `table-cell-text-direction-value` | 칸 글자 방향(text_direction)이 HORIZONTAL·VERTICAL 중 하나가 아니다. |
 | `table-cell-vertical-alignment-value` | 칸 세로 정렬(vertical_alignment)이 TOP·CENTER·BOTTOM 중 하나가 아니다. |
 | `table-cell-zone-border-fill-unknown` | 칸 영역에 줄 테두리/배경(border_fill_id_ref)이 문서 머리에 없는 id 이거나 id 형식이 아니다. |
@@ -589,6 +593,7 @@ except HwpxError as exc:
 | 코드 | 뜻 |
 |---|---|
 | `track-change-not-found` | 그 id 의 변경 추적 항목이 문서에 없다(doc.tracking.changes 로 본다). |
+| `track-char-pr-invalid` | 변경 추적 삽입의 char_pr_id_ref 가 글자 모양 번호(정수나 그 숫자 글)가 아니다. 아무것도 바꾸지 않았다. |
 | `track-format-change-unconfirmed` | 글자·문단 모양 변경 추적(CharShape/ParaShape)은 쓰지도 거절하지도 않는다(본문이 가리키는 것은 수락도) — 한/글 2024는 스키마대로 쓴 서식 변경을 저장 때 버린다. |
 | `track-match-crosses-markup` | 찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다. |
 | `track-match-empty` | 찾을 문자열이 비어 있다. |

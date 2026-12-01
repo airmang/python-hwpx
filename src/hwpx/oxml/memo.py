@@ -62,6 +62,32 @@ def _paragraph_containing(root: ET.Element, target: ET.Element) -> ET.Element | 
     return _walk(root, None)
 
 
+def checked_memo_attributes(attributes: Any, memo_id: Any) -> dict[str, str]:
+    """The attributes a new memo gets (*attributes* as a dict), refused before anything is made when a
+    name or a value is not a ``str`` or *attributes* is no mapping: refused later, the memo group stayed."""
+
+    from ..errors import HwpxValueError, argument_type_error, require_text_arguments
+
+    require_text_arguments(("memo_id", memo_id))
+    try:
+        memo_attrs = dict(attributes or {})
+    except TypeError:
+        raise argument_type_error("attributes", attributes, "a dict of attribute names to str values") from None
+    except ValueError as error:  # a sequence that is not of pairs: ValueError, as dict() raised it
+        raise HwpxValueError(
+            f"attributes must be a dict of attribute names to str values: {error}",
+            code="hwpx-value-error",
+            context={"argument": "attributes", "type": type(attributes).__name__},
+            suggestion="Pass attributes as a dict, e.g. {'name': 'value'}.",
+        ) from None
+    for name, value in memo_attrs.items():
+        if not isinstance(name, str) or not isinstance(value, str):
+            raise argument_type_error(
+                "attributes", value if isinstance(name, str) else name, "a dict of attribute names to str values",
+            )
+    return memo_attrs
+
+
 class HwpxOxmlMemoGroup:
     """Wrapper providing access to ``<hp:memogroup>`` containers."""
 
@@ -90,12 +116,20 @@ class HwpxOxmlMemoGroup:
 
         if text is not None:
             _require_text(text)  # not text: refused before the memo is made (it stayed, unanchored)
-        memo_attrs = dict(attributes or {})
+        memo_attrs = checked_memo_attributes(attributes, memo_id)
         memo_attrs.setdefault("id", memo_id or _memo_id(self.section._ids))
         memo_element = _append_child(self.element, f"{_HP}memo", memo_attrs)
+        noted: set[str] = getattr(getattr(self.section, "document", None), "_session_memo_ids", None) or set()
+        was_noted = str(memo_element.get("id")) in noted
         _note_session_memo(self.section, memo_element)
         memo = HwpxOxmlMemo(memo_element, self)
-        memo.set_text(text, char_pr_id_ref=char_pr_id_ref)
+        try:
+            memo.set_text(text, char_pr_id_ref=char_pr_id_ref)
+        except Exception:
+            self.element.remove(memo_element)  # a memo refused here is not left half-made
+            if not was_noted:
+                getattr(getattr(self.section, "document", None), "_session_memo_ids", set()).discard(str(memo_element.get("id")))
+            raise
         self.section.mark_dirty()
         return memo
 

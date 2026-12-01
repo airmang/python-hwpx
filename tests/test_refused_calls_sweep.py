@@ -18,39 +18,28 @@ The draw is seeded, so a failure names a call that fails again with the same see
 from __future__ import annotations
 
 import inspect
+import io
 import random
 import warnings
 from base64 import b64decode
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
+import pytest
 from lxml import etree
 
 from hwpx import HwpxDocument
-from hwpx.errors import HwpxError
+from hwpx.errors import ERROR_CODES, HwpxError
 
 PNG = b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGPYDQAAvQC8nHnAdAAAAABJRU5ErkJggg=="
 )
 
-#: ``target.method`` whose failure with an untyped error still leaves something behind: each writes
+#: ``target.method`` whose failure with an untyped error still leaves something behind: each wrote
 #: a value of the wrong type (an object where a name goes, bytes where a colour goes) into an element
-#: it has already put in the tree. Take an entry out when its call checks first.
-KNOWN_UNTYPED = frozenset({
-    "cell.set_span",
-    "ns.notes.add_memo",
-    "ns.page.set_columns",
-    "ns.page.set_endnote_shape",
-    "ns.page.set_footnote_shape",
-    "ns.page.set_grid",
-    "ns.page.set_visibility",
-    "ns.parts.set_document_options",
-    "ns.styles.ensure_style",
-    "ns.tracking.delete",
-    "ns.tracking.insert",
-    "paragraph.add_column_definition",
-    "rect.set_draw_text",
-    "section.add_memo",
-})
+#: it had already put in the tree. The fourteen calls listed here until 7.0.3 now check first, with a
+#: coded error (#831, :func:`test_the_calls_once_known_untyped_refuse_with_a_code`). It stays empty.
+KNOWN_UNTYPED: frozenset[str] = frozenset()
 
 _NAMESPACES = ("styles", "tables", "fields", "shapes", "media", "notes", "refs", "tracking", "page", "text", "parts")
 _SKIPPED = frozenset({"save", "close", "to_bytes", "validate", "open", "new", "oxml", "package"})
@@ -207,3 +196,143 @@ def test_a_refused_public_call_changes_nothing() -> None:
         "these calls now leave something behind when they fail on a wrong type "
         f"(check the value before writing): {sorted(untyped - KNOWN_UNTYPED)}"
     )
+
+
+# -- the fourteen calls of the old KNOWN_UNTYPED: a wrong type is refused with a code, before any write --
+
+_OLD_UNTYPED_CASES: list[tuple[str, Callable[[dict[str, Any]], object]]] = [
+    ("cell.set_span", lambda h: h["cell"].set_span(1.5, "number")),
+    ("ns.notes.add_memo", lambda h: h["ns.notes"].add_memo(attributes="FOOTNOTE")),
+    ("ns.notes.add_memo/anchored", lambda h: h["ns.notes"].add_memo(
+        "m", paragraph=h["paragraph2"], paragraph_text="new text", author=object())),
+    ("ns.page.set_columns", lambda h: h["ns.page"].set_columns(2, separator_type=True)),
+    ("ns.page.set_columns/layout", lambda h: h["ns.page"].set_columns(2, layout=["x"])),
+    ("ns.page.set_endnote_shape", lambda h: h["ns.page"].set_endnote_shape(user_char=(0, 0), prefix="(")),
+    ("ns.page.set_footnote_shape", lambda h: h["ns.page"].set_footnote_shape(user_char="*", suffix=object())),
+    ("ns.page.set_grid", lambda h: h["ns.page"].set_grid(line_grid=False, char_grid="x")),
+    ("ns.page.set_visibility", lambda h: h["ns.page"].set_visibility(hide_first_footer=True, border=["x"])),
+    ("ns.parts.set_document_options", lambda h: h["ns.parts"].set_document_options(
+        target_program="HWP201X", link_path=-2.5)),
+    ("ns.parts.set_document_options/flags", lambda h: h["ns.parts"].set_document_options(
+        target_program="HWP201X", layout_compatibility=(1, 2))),
+    ("ns.parts.set_document_options/flag-name", lambda h: h["ns.parts"].set_document_options(
+        target_program="HWP201X", layout_compatibility=("1st",))),
+    ("ns.parts.set_document_options/lang", lambda h: h["ns.parts"].set_document_options(
+        link_path="x", license_type="CCL", license_flag=0, license_lang="nope")),
+    ("ns.styles.ensure_style", lambda h: h["ns.styles"].ensure_style("new style", eng_name=1.5)),
+    ("ns.tracking.delete", lambda h: h["ns.tracking"].delete(h["paragraph"], author=b"\x89PNG\x00")),
+    ("ns.tracking.insert", lambda h: h["ns.tracking"].insert(h["paragraph"], " x", char_pr_id_ref="https://b.example")),
+    ("paragraph.add_column_definition", lambda h: h["paragraph2"].add_column_definition(separator_type=7)),
+    ("rect.set_draw_text", lambda h: h["rect"].set_draw_text("x", margin="LEFT")),
+    ("section.add_memo", lambda h: h["section"].add_memo(attributes="BOTH")),
+    ("section.add_memo/int", lambda h: h["section"].add_memo(attributes=-1)),
+]
+
+
+@pytest.mark.parametrize("call", [case[1] for case in _OLD_UNTYPED_CASES], ids=[case[0] for case in _OLD_UNTYPED_CASES])
+def test_the_calls_once_known_untyped_refuse_with_a_code(call: Callable[[dict[str, Any]], object]) -> None:
+    document = HwpxDocument.open(_seed_bytes())
+    handles = _handles(document)
+    before = _state(document)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(HwpxError) as caught:
+            call(handles)
+    assert caught.value.code in ERROR_CODES
+    assert isinstance(caught.value, (TypeError, ValueError))  # still the builtin a caller may catch
+    assert _state(document) == before
+
+
+# -- save / to_bytes / package: a refused call leaves the tree, the package parts and the folder as they were --
+
+
+class _WriteOnly(io.RawIOBase):
+    def writable(self) -> bool:
+        return True
+
+    def write(self, data: Any) -> int:
+        raise OSError("disk full")
+
+
+def _package_parts(document: HwpxDocument) -> dict[str, bytes]:
+    package = document.package
+    return {name: package.get_part(name) for name in package.part_names()}
+
+
+def _folder(path: Path) -> list[tuple[str, int]]:
+    return sorted((item.relative_to(path).as_posix(), item.stat().st_size) for item in path.rglob("*"))
+
+
+def test_a_refused_save_to_bytes_or_package_call_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sweep above skips ``save``/``to_bytes``/``package``; this one draws their arguments (targets that
+    cannot be written, wrong modes and formats, every ``doc.package`` method). ``quality=`` is left out of
+    the draw: a wrong one is refused only after the edits went into the package parts
+    (:func:`test_a_save_refused_for_its_quality_policy_leaves_the_package_parts_as_they_were`)."""
+
+    monkeypatch.chdir(tmp_path)  # a call that succeeds with a word for a path ("BOTH") writes it here
+    seed = _seed_bytes()
+    rng = random.Random(_SEED)
+    leftovers: list[str] = []
+    calls = refused = 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for trial in range(240):
+            folder = tmp_path / f"t{trial}"
+            folder.mkdir()
+            (folder / "existing.hwp").write_bytes(b"old")
+            (folder / "keep.hwpx").write_bytes(b"keep")
+            (folder / "dir.hwpx").mkdir()
+            document = HwpxDocument.open(seed)
+            document.add_paragraph("edited")  # a document with edits not in its package parts yet
+            handles = _handles(document)
+            pool = _pool(handles) + [
+                str(folder / "out.hwpx"), str(folder / "missing" / "x.hwpx"), str(folder / "dir.hwpx"),
+                str(folder / "existing.hwp"), str(folder / "x.hwp"), str(folder / "x.docx"), folder / "p.hwpx",
+                _WriteOnly(), "auto", "patch", "rebuild", "error", "hwp", "hwpx", "docx",
+            ]
+            before = (_state(document), _package_parts(document), _folder(folder))
+            kind = ("save", "to_bytes", "package")[trial % 3]
+            calls += 1
+            label = kind
+            try:
+                if kind == "save":
+                    target = rng.choice(pool)
+                    kwargs = {key: rng.choice(pool) for key in ("format", "mode", "fallback", "pipeline") if rng.random() < 0.4}
+                    label = f"save({target!r:.80}, **{kwargs!r:.200})"
+                    document.save(target, **kwargs)
+                elif kind == "to_bytes":
+                    kwargs = {key: rng.choice(pool) for key in ("format", "mode", "fallback") if rng.random() < 0.6}
+                    label = f"to_bytes(**{kwargs!r:.200})"
+                    document.to_bytes(**kwargs)
+                else:
+                    package = document.package
+                    name, signature = rng.choice(_members(package))
+                    if signature is None:
+                        value = rng.choice(pool)
+                        label = f"package.{name} = {value!r:.80}"
+                        setattr(package, name, value)
+                    else:
+                        args, kwargs = _draw(signature, pool, handles, rng)
+                        label = f"package.{name}(*{args!r:.120}, **{kwargs!r:.120})"
+                        getattr(package, name)(*args, **kwargs)
+            except Exception as error:  # noqa: BLE001 - every refusal is the subject here
+                refused += 1
+                after = (_state(document), _package_parts(document), _folder(folder))
+                changed = [what for what, old, new in zip(("tree", "parts", "folder"), before, after) if old != new]
+                if changed:
+                    leftovers.append(f"{label} -> {type(error).__name__}: {error} changed {changed}"[:400])
+
+    assert refused > calls // 4, (calls, refused)  # the draw reaches refusals at all
+    assert not leftovers, "refused, and something changed:\n" + "\n".join(leftovers[:20])
+
+
+@pytest.mark.xfail(strict=True, reason="lane core-write (#831): a wrong quality= is refused untyped after the "
+                   "edits were written into the package parts")
+def test_a_save_refused_for_its_quality_policy_leaves_the_package_parts_as_they_were(tmp_path: Path) -> None:
+    document = HwpxDocument.open(_seed_bytes())
+    document.add_paragraph("edited")
+    before = (_state(document), _package_parts(document))
+    with pytest.raises(HwpxError):
+        document.save(tmp_path / "out.hwpx", quality="strict")  # type: ignore[arg-type]
+    assert (_state(document), _package_parts(document)) == before
+    assert not list(tmp_path.iterdir())

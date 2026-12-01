@@ -965,8 +965,13 @@ class PageNamespace(_Namespace):
         from ...oxml.numbering_kinds import number_format as _number_format
         from ...oxml.utils import line_width_text
 
+        from ...errors import require_text_arguments
+
         code = "page-note-shape-invalid"
         # Everything is checked before anything changes: a refused value leaves the shape as it was.
+        require_text_arguments(
+            ("user_char", user_char), ("prefix", prefix), ("suffix", suffix), ("separator_type", separator_type),
+        )
         if number_format is not None:
             number_format = _number_format(number_format, note=True)
         if numbering is not None:

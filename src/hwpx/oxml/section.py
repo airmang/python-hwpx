@@ -248,16 +248,25 @@ class HwpxOxmlSection:
     ) -> HwpxOxmlMemo:
         if text is not None:
             _require_text(text)  # not text: refused before anything is written
+        from .memo import checked_memo_attributes
+
+        checked_memo_attributes(attributes, memo_id)  # before the memo group is made (it stayed)
+        had_group = self._memo_group_element() is not None
         element = self._memo_group_element(create=True)
         if element is None:  # pragma: no cover - defensive branch
             raise RuntimeError("failed to create memo group element")
         group = HwpxOxmlMemoGroup(element, self)
-        return group.add_memo(
-            text,
-            memo_id=memo_id,
-            char_pr_id_ref=char_pr_id_ref,
-            attributes=attributes,
-        )
+        try:
+            return group.add_memo(
+                text,
+                memo_id=memo_id,
+                char_pr_id_ref=char_pr_id_ref,
+                attributes=attributes,
+            )
+        except Exception:
+            if not had_group:
+                group._cleanup()  # the group made for this memo goes with it
+            raise
 
     def remove_paragraph(
         self,

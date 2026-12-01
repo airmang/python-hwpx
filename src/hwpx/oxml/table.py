@@ -208,6 +208,24 @@ def _is_blank_cell(element: ET.Element) -> bool:
 
 
 
+def _cell_numbers(element: ET.Element, *attributes: tuple[str, str], code: str) -> tuple[int, int]:
+    """Two numbers a cell keeps (its address or its span). A value that is not a number is the
+    ``ValueError`` ``int()`` raises, as before, with ``code`` and ``suggestion`` on it (#811)."""
+
+    values = []
+    for name, default in attributes:
+        try:
+            values.append(int(element.get(name, default)))
+        except ValueError as error:
+            error.code = code  # type: ignore[attr-defined]
+            error.suggestion = (  # type: ignore[attr-defined]
+                f"The table's hp:tc keeps {name}={element.get(name)!r}, which is not a number: the file is damaged. "
+                "Open and save it in Hancom Office, or fix the cell's value."
+            )
+            raise
+    return values[0], values[1]
+
+
 class HwpxOxmlTableCell(SameElement, TableCellFormat):
     """Represents an individual table cell."""
 
@@ -257,9 +275,7 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         addr = self._addr_element()
         if addr is None:
             return (0, 0)
-        row = int(addr.get("rowAddr", "0"))
-        col = int(addr.get("colAddr", "0"))
-        return (row, col)
+        return _cell_numbers(addr, ("rowAddr", "0"), ("colAddr", "0"), code="table-cell-address-invalid")
 
     @property
     def span(self) -> tuple[int, int]:
@@ -267,9 +283,7 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         span = self.element.find(f"{_HP}cellSpan")
         if span is None:
             return (1, 1)
-        row_span = int(span.get("rowSpan", "1"))
-        col_span = int(span.get("colSpan", "1"))
-        return (row_span, col_span)
+        return _cell_numbers(span, ("rowSpan", "1"), ("colSpan", "1"), code="table-cell-span-invalid")
 
     @property
     def field_name(self) -> str:
@@ -283,9 +297,18 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         self.table.mark_dirty()
 
     def set_span(self, row_span: int, col_span: int) -> None:
+        # Both values are made before anything is written: a wrong type in col_span left row_span written.
+        values = []
+        for argument, value in (("row_span", row_span), ("col_span", col_span)):
+            try:
+                values.append(str(max(value, 1)))
+            except TypeError:
+                from ..errors import argument_type_error
+
+                raise argument_type_error(argument, value, "an int (number of cells)") from None
         span = self._span_element()
-        span.set("rowSpan", str(max(row_span, 1)))
-        span.set("colSpan", str(max(col_span, 1)))
+        span.set("rowSpan", values[0])
+        span.set("colSpan", values[1])
         self.table._invalidate_grid()
         self.table.mark_dirty()
 

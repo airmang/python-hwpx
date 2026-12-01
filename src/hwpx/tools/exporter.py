@@ -14,9 +14,10 @@ from collections.abc import Callable
 
 import io
 import re
+import zlib
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from ..opc.security import guard_zip_file, parse_xml_stdlib, read_member
 from ..oxml._document_primitives import _text_element_content
@@ -321,10 +322,25 @@ def _labelled(text: str, label: str) -> str:
 def _section_xmls(source: HwpxDocument | bytes) -> list[ET.Element]:
     """Return a list of section root elements from *source*."""
     if isinstance(source, bytes):
-        with ZipFile(io.BytesIO(source)) as zf:
+        from .text_extractor import give_archive_code
+
+        try:
+            archive = ZipFile(io.BytesIO(source))
+        except BadZipFile as error:  # a .hwp, a cut file: the same error, with a code (#811)
+            give_archive_code(error, source)
+            raise
+        with archive as zf:
             guard_zip_file(zf)
             names = sorted(n for n in zf.namelist() if _SECTION_RE.match(n))
-            return [parse_xml_stdlib(read_member(zf, n), part_name=n) for n in names]
+            sections = []
+            for name in names:
+                try:
+                    data = read_member(zf, name)
+                except (BadZipFile, zlib.error, EOFError) as error:
+                    give_archive_code(error)
+                    raise
+                sections.append(parse_xml_stdlib(data, part_name=name))
+            return sections
     return [sec.element for sec in source._root.sections]
 
 

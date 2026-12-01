@@ -70,6 +70,9 @@ def add_track_change(
     drops the schema's form of one when it saves (see :data:`FORMAT_CHANGE_TYPES`).
     """
 
+    from ..errors import require_text_arguments
+
+    require_text_arguments(("author", author), ("date", date))  # written into the header as they are
     if _is_format_change(change_type):
         raise HwpxValueError(
             f"tracking a {change_type!r} change is not written",
@@ -246,6 +249,17 @@ def add_tracked_insert(
             code="track-text-empty",
             suggestion="Pass the text to insert.",
         )
+    if char_pr_id_ref is not None:
+        # read back as a number: one that is not was refused after the change was in the header
+        try:
+            int(str(char_pr_id_ref))
+        except ValueError:
+            raise HwpxValueError(
+                f"char_pr_id_ref {char_pr_id_ref!r} is not a character shape id",
+                code="track-char-pr-invalid",
+                context={"char_pr_id_ref": repr(char_pr_id_ref)[:80]},
+                suggestion="Pass a character shape id (an int, or its digits), or leave char_pr_id_ref out.",
+            ) from None
     # Call the local primitive directly rather than `doc.add_track_change` —
     # that facade name moved in 6.0 (design table row 39), and going through
     # it would fire its DeprecationWarning on every insert even when this
@@ -277,6 +291,9 @@ def add_tracked_delete(
 ) -> TrackedChange:
     """Wrap paragraph text or the first matching substring in delete marks."""
 
+    from ..errors import require_text_arguments
+
+    require_text_arguments(("match", match))
     if match == "":
         raise HwpxValueError(
             "match must be a non-empty string",
