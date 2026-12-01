@@ -29,6 +29,11 @@
 
 ### 고침
 
+- 경로가 260자를 넘는 폴더(긴 설정 폴더 아래 플러그인 설치본 등)에서 스키마를 읽지 못하던 것을 고쳤다. Windows에서는
+  libxml2가 이런 경로의 파일을 직접 열지 못했고, 전체 OWPML 스키마가 불러오는 `owpml-core.xsd` 같은 상대 import도 같은
+  이유로 실패했다. 이제 `load_schema()`는 스키마와 그것이 불러오는 파일을 모두 Python으로 읽어 lxml에 넘긴다. 검증기의
+  전체 스키마 검사도 같은 함수를 쓴다(python-hwpx-automation#266).
+
 - 쓰기 대상 판정을 한 곳(`hwpx.opc.package.judge_document_target`)에 모았다: 연 원본 `.hwp`(`hwp5-overwrite-source`),
   이미 있는 `.hwp`(`hwp5-overwrite-existing`), 손실 원본의 `.hwp` 쓰기(`hwp5-write-lossy-source`), 이름과 내용이 다름(경고).
   문서를 경로에 쓰는 모든 길(`doc.save`·`to_bytes(format="hwp")`·`doc.package.save`·바이트 패치·편집 계획·`hwpx-repair`·
