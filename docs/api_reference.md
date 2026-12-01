@@ -166,6 +166,7 @@
     - 투명도(`alpha`)는 0~1이고 길이는 HWPUNIT입니다. 한/글은 그림을 바깥 효과(빛남·바깥 그림자·반사)까지 합친 크기로 배치하므로, 그만큼 줄이 높아집니다.
   - 한/글이 그대로 그리지 않는 값은 이진 항목·단락을 더하기 전에 거부합니다: `shape-picture-image-value`(조정), `shape-picture-border-value`(테두리 굵기), `shape-picture-crop-value`(자르기), `shape-picture-effect-value`(효과), `style-color-invalid`(색).
   - 같은 조정·효과를 `paragraph.add_picture(item_id, *, alignment=, line_width_mm=, ...)`도 받습니다(이미 넣은 이진 항목을 쓸 때: `item_id`는 `doc.media.add_image`가 돌려준 `BinaryItem`이나 그 id, 테두리 굵기는 mm).
+  - 이미지 전체를 그대로 두고 표시 크기만 다르게 하려면, 이미지의 원래 크기(픽셀이면 보통 픽셀 수 x 75 HWPUNIT, 96 DPI 기준)로 넣은 뒤 `picture.resize(width, height)`로 늘이거나 줄입니다. 그러면 원본 영역(`hp:imgClip`·`hp:imgDim`)은 이미지 크기 그대로이고 `hp:sz`·`hp:curSz`가 표시 크기, `hc:scaMatrix`가 배율이 됩니다. 한/글이 그림 크기를 바꿔 저장한 꼴과 같습니다. `width`·`height`에 표시 크기를 바로 주면 원본 영역도 그 크기로 적힙니다. 한/글 2024는 두 꼴을 똑같이 이미지 전체로 그리고, 다시 저장할 때 원본 영역을 이미지 크기로 고쳐 씁니다(2026-12-01 확인, airmang/python-hwpx#823). 다른 판에서 일부만 보인다는 보고가 있으니, 원본 영역을 지켜야 하는 경우에는 앞의 방법을 씁니다.
   - 회전·뒤집기 인자는 없습니다. 만든 뒤 `picture.rotation = 각도`로 돌리고 `picture.flip_horizontal = True`·`picture.flip_vertical = True`로 뒤집습니다.
 - `get_table_map() -> dict`
   - 문서 순서대로 표를 스캔하고 `table_index`, `paragraph_index`, 행·열 수, 추정 헤더 텍스트, 첫 행 미리보기, 빈 표 여부를 반환합니다.
