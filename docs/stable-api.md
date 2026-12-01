@@ -34,6 +34,13 @@ deprecated 표면 4종을 제거합니다(아래 「5.0에서 제거된 deprecat
 오류를 내고([7.0 이주 가이드](migration-7.0.md)), 7.0의 공개 이름은 다음 major까지 얼립니다
 (아래 「엔진 계약」 9). 7.0 뒤의 제거는 다시 이 창을 따릅니다.
 
+**7.x에서 이름·인자·반환 모양을 바꾸려면 한 부 버전 이상 먼저 경고합니다.** 7.x의 어느 부 버전에서
+옛 이름·인자에 `DeprecationWarning`(대체 경로를 적은)을 내기 시작하고, 그 판과 대체 경로를
+`tests/data/public_surface_deprecations.json`에 적습니다. 실제로 지우거나 바꾸는 것은 그다음 major(8.0)입니다.
+7.x 안에서는 공개 표면 잠금이 깨지는 변경을 받지 않고, 8.0을 만들 때 `scripts/public_surface_lock.py`는
+이 기록에 없는 깨짐을 받지 않습니다(`tests/test_deprecation_window.py`). 발행 전에는 공개 하류가 쓰는
+대표 호출을 만든 휠로 돌려 봅니다(`scripts/downstream_smoke.py`).
+
 ### 반환되는 객체 — `hwpx.model` 이 계약이다 (6.0)
 
 5.x 의 이 절은 자기모순이었다. `hwpx.oxml.*` 을 "공개 표면이 아니다"라고

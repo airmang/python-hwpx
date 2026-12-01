@@ -58,7 +58,7 @@ import re
 import subprocess
 import sys
 import warnings
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -66,6 +66,10 @@ ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "tests" / "data" / "public_surface.json"
 LEDGER = ROOT / "tests" / "data" / "public_surface_changes.jsonl"
 DOC = ROOT / "docs" / "stable-api.md"
+#: Names a minor release of the lock's major warned about (``DeprecationWarning``) before the next major
+#: removes or changes them. A break the next major makes must be listed here (docs/stable-api.md).
+DEPRECATIONS = ROOT / "tests" / "data" / "public_surface_deprecations.json"
+DEPRECATIONS_SCHEMA = "hwpx.public-surface-deprecations.v1"
 
 SCHEMA = "python-hwpx.public-surface/v1"
 SCRIPT = "scripts/public_surface_lock.py"
@@ -819,6 +823,68 @@ def read_lock(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def read_deprecations(path: Path) -> list[dict[str, str]]:
+    """The deprecation record: ``{"path", "since", "replacement"}`` entries, ``since`` the release that warned."""
+
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("schemaVersion") != DEPRECATIONS_SCHEMA:
+        raise SystemExit(f"{path.name}: schemaVersion은 {DEPRECATIONS_SCHEMA}여야 한다")
+    return list(data.get("deprecations", []))
+
+
+def _version_tuple(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", text)[:3])
+
+
+def change_path(change: str) -> str:
+    """The surface path a change line is about (``"doc.tables.add: 인자 없어짐 x"`` -> ``"doc.tables.add"``)."""
+
+    return change.split(": ", 1)[0]
+
+
+def without_deprecation_window(
+    breaking: Sequence[str], deprecations: Sequence[Mapping[str, str]], *, lock_major: int
+) -> list[str]:
+    """Breaking changes that no release of the lock's major warned about first.
+
+    A break is covered when a deprecation entry names its path (or a parent of it) and was released in
+    the lock's major, so callers had at least one minor release of ``DeprecationWarning`` before it.
+    """
+
+    missing: list[str] = []
+    for change in breaking:
+        path = change_path(change)
+        covered = any(
+            (path == entry["path"] or path.startswith(entry["path"] + "."))
+            and _version_tuple(str(entry.get("since", "")))[:1] == (lock_major,)
+            for entry in deprecations
+        )
+        if not covered:
+            missing.append(change)
+    return missing
+
+
+def _deprecation_gate(breaking: Sequence[str], *, lock_major: int, record: Path, skip: bool) -> bool:
+    """Print and refuse breaks without a deprecation window unless the owner skips it on purpose."""
+
+    unwarned = without_deprecation_window(breaking, read_deprecations(record), lock_major=lock_major)
+    if not unwarned:
+        return True
+    print(
+        f"깨지는 변경 {len(unwarned)}개는 {lock_major}.x의 어느 판도 미리 경고하지 않았다. 이름·인자·반환 모양을"
+        f" 바꾸려면 {lock_major}.x의 한 부 판 이상에서 DeprecationWarning을 내고 {record.name}에 적는다"
+        " (docs/stable-api.md 「최소 deprecation window」)."
+    )
+    for change in unwarned[:40]:
+        print(f"  - {change}")
+    if skip:
+        print("--skip-deprecation-window: 장부의 까닭에 [deprecation window 건너뜀]을 붙여 받는다")
+        return True
+    return False
+
+
 def append_ledger(path: Path, changes: Changes, reason: str, *, version: str, today: str | None = None) -> int:
     date = today or _dt.date.today().isoformat()
     lines = [
@@ -1119,12 +1185,19 @@ def cmd_check(args: argparse.Namespace) -> int:
             " 클 때만 받는다. 다음 메이저를 만드는 중이면 --allow-major-break를 붙인다."
         )
         return 1
+    reason = args.reason
+    if changes.breaking:
+        record = Path(args.deprecations)
+        if not _deprecation_gate(changes.breaking, lock_major=old["major"], record=record, skip=args.skip_deprecation_window):
+            return 1
+        if without_deprecation_window(changes.breaking, read_deprecations(record), lock_major=old["major"]):
+            reason = f"[deprecation window 건너뜀] {reason}"
     new_major = max(old["major"], major)
     if changes.breaking and args.allow_major_break:
         new_major = max(new_major, major + 1)
     live["major"] = new_major
     write_lock(live, lock_path)
-    written = append_ledger(Path(args.ledger), changes, args.reason, version=package_version())
+    written = append_ledger(Path(args.ledger), changes, reason, version=package_version())
     sync_doc(live, doc_path)
     print(f"잠금을 다시 만들었다 (major {new_major}, 장부 {written}줄) {json.dumps(counts(live), ensure_ascii=False)}")
     return 0
@@ -1155,6 +1228,12 @@ def cmd_rebuild(args: argparse.Namespace) -> int:
                 " 다음 메이저를 만드는 중이면 --allow-major-break를 붙인다."
             )
             return 1
+        if unexplained.breaking:
+            record = Path(args.deprecations)
+            if not _deprecation_gate(unexplained.breaking, lock_major=major, record=record, skip=args.skip_deprecation_window):
+                return 1
+            if without_deprecation_window(unexplained.breaking, read_deprecations(record), lock_major=major):
+                args.reason = f"[deprecation window 건너뜀] {args.reason}"
         if unexplained.breaking and args.allow_major_break:
             major = max(major, package + 1)
     live["major"] = major
@@ -1209,6 +1288,17 @@ def parser() -> argparse.ArgumentParser:
             p.add_argument("--ledger", default=str(LEDGER), help="변경 장부(기본 tests/data/public_surface_changes.jsonl)")
         if doc:
             p.add_argument("--doc", default=str(DOC), help="잠금 표가 있는 문서(기본 docs/stable-api.md)")
+        if ledger:
+            p.add_argument(
+                "--deprecations",
+                default=str(DEPRECATIONS),
+                help="앞 판이 경고한 이름(기본 tests/data/public_surface_deprecations.json)",
+            )
+            p.add_argument(
+                "--skip-deprecation-window",
+                action="store_true",
+                help="앞 판이 경고하지 않은 깨짐도 받는다(오너 결정, 장부에 남는다)",
+            )
 
     check = sub.add_parser("check", help="설치본이 잠금과 같은지 본다(--update면 다시 만든다)")
     paths(check, ledger=True, doc=True)

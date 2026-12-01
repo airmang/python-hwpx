@@ -215,6 +215,19 @@ jobs:
             --output-format JSON \
             --output-file "release-artifacts/python-hwpx-${GITHUB_REF_NAME}.cdx.json"
 
+      # Reliability promise 4 (#832): the calls public downstream code makes run on
+      # the built wheel, in a clean environment with the newest automation, before
+      # anything is published. A break here stops the release.
+      - name: Run downstream calls against the built wheel
+        run: |
+          set -euo pipefail
+          python -m venv "${RUNNER_TEMP}/downstream"
+          "${RUNNER_TEMP}/downstream/bin/python" -m pip install dist/*.whl
+          "${RUNNER_TEMP}/downstream/bin/python" -m pip install "python-hwpx-automation"
+          cd "${RUNNER_TEMP}"
+          "${RUNNER_TEMP}/downstream/bin/python" -I "${GITHUB_WORKSPACE}/scripts/downstream_smoke.py" \
+            --require-automation --expect-version "${GITHUB_REF_NAME}"
+
       # Same bytes as the Release asset, exposed as a workflow artifact for
       # sandboxed AI runtimes whose GitHub connector cannot download Release
       # assets. wheel-artifact.yml re-publishes it under the same name on a

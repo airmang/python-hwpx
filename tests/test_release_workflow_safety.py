@@ -30,6 +30,8 @@ LEGACY_COMMAND = (
 )
 BUILD_STEP = "Build distributions (migrated from scripts/build-and-publish.sh)"
 SBOM_STEP = "Generate release SBOM"
+#: Reliability promise 4 (#832): downstream calls on the built wheel before publishing.
+DOWNSTREAM_STEP = "Run downstream calls against the built wheel"
 PYPI_ACTION = "pypa/gh-action-pypi-publish@"
 GITHUB_ACTION = "softprops/action-gh-release@"
 # Dependabot raises the commit an action is pinned to and cannot edit this file, so the
@@ -155,6 +157,7 @@ EXPECTED_RELEASE_STEPS = (
     ),
     (BUILD_STEP, None, True, None, None, None, None),
     (SBOM_STEP, None, True, None, None, None, None),
+    (DOWNSTREAM_STEP, None, True, None, None, None, None),
     (
         # The same wheel bytes as the Release asset, exposed as a workflow
         # artifact for AI runtimes whose GitHub connector cannot download

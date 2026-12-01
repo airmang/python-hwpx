@@ -1,0 +1,5 @@
+{
+  "schemaVersion": "hwpx.public-surface-deprecations.v1",
+  "note": "Public names a 7.x release warns about (DeprecationWarning) before 8.0 removes or changes them. One entry per name: path as the surface lock writes it, since = the release that first warned, replacement = what to call instead. scripts/public_surface_lock.py refuses a break the next major makes unless it is listed here (docs/stable-api.md, minimum deprecation window).",
+  "deprecations": []
+}

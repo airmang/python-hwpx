@@ -12,6 +12,12 @@
 
 ### 더함
 
+- 발행 전 하류 스모크(`scripts/downstream_smoke.py`): 공개 하류가 쓰는 대표 호출(머리 줄 있는 표, LaTeX 수식,
+  그림, 2단, 7.0이 지운 6.x 저장 호출의 안내 오류, automation이 있으면 Markdown 표 왕복)을 돌린다. 발행 워크플로는
+  만든 휠을 깨끗한 환경에 automation과 함께 깔아 이것을 돌리고, 실패하면 발행하지 않는다(#832).
+- 최소 deprecation window를 시험으로 지킨다: 다음 메이저의 깨짐은 7.x의 한 판이 먼저 경고해
+  `tests/data/public_surface_deprecations.json`에 적은 것만 `scripts/public_surface_lock.py`가 받는다.
+  건너뛰려면 `--skip-deprecation-window`(장부에 남는다). `docs/stable-api.md`에 약속을 적었다(#832).
 - `doc.tables.fix_page_overflow()`: 한/글이 쪽 끝에서 잘라 그릴 본문 표(글자처럼 취급하거나 나누지 않는 표가 쪽 본문보다
   높을 때, 행 사이에서만 나누는 표의 한 행이 쪽보다 높을 때)를 `treat_as_char = False`, `page_split = "CELL"`로 고쳐 쪽을
   넘어 흐르게 하고, 고친 표를 돌려준다. 잘릴 표가 없으면 아무것도 바꾸지 않는다.

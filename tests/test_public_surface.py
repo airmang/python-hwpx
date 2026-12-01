@@ -231,14 +231,31 @@ def sandbox(tmp_path: Path, lock: dict[str, Any], monkeypatch: pytest.MonkeyPatc
         return copy.deepcopy(built[key])
 
     monkeypatch.setattr(tool, "build_live", cached)
-    paths = {"lock": tmp_path / "public_surface.json", "ledger": tmp_path / "changes.jsonl", "doc": tmp_path / "stable-api.md"}
+    paths = {
+        "lock": tmp_path / "public_surface.json",
+        "ledger": tmp_path / "changes.jsonl",
+        "doc": tmp_path / "stable-api.md",
+        "deprecations": tmp_path / "deprecations.json",
+    }
     tool.write_lock(lock, paths["lock"])
     paths["ledger"].write_text("", encoding="utf-8")
+    paths["deprecations"].write_text(
+        json.dumps({"schemaVersion": tool.DEPRECATIONS_SCHEMA, "deprecations": []}), encoding="utf-8"
+    )
     paths["doc"].write_bytes(DOC.read_bytes())
 
     def run(*argv: str) -> int:
         command, *rest = argv
-        return tool.main([command, "--lock", str(paths["lock"]), "--doc", str(paths["doc"]), "--ledger", str(paths["ledger"]), *rest])
+        return tool.main(
+            [
+                command,
+                "--lock", str(paths["lock"]),
+                "--doc", str(paths["doc"]),
+                "--ledger", str(paths["ledger"]),
+                "--deprecations", str(paths["deprecations"]),
+                *rest,
+            ]
+        )  # fmt: skip
 
     def edit_lock(change) -> None:
         current = tool.read_lock(paths["lock"])
@@ -323,6 +340,14 @@ def test_a_break_waits_for_the_next_major(sandbox, lock, capsys) -> None:
         assert paths["lock"].read_bytes() == before
         assert ledger() == []
 
+    # 앞 판이 경고하지 않은 깨짐은 다음 메이저에서도 받지 않는다(최소 deprecation window).
+    assert run("check", "--update", "--reason", "test: remove gone_method", "--allow-major-break") == 1
+    assert "DeprecationWarning" in capsys.readouterr().out
+    assert paths["lock"].read_bytes() == before
+    record = {"path": f"doc.{namespace}.gone_method", "since": f"{lock['major']}.1.0", "replacement": "doc.other"}
+    paths["deprecations"].write_text(
+        json.dumps({"schemaVersion": tool.DEPRECATIONS_SCHEMA, "deprecations": [record]}), encoding="utf-8"
+    )
     assert run("check", "--update", "--reason", "test: remove gone_method", "--allow-major-break") == 0
     updated = tool.read_lock(paths["lock"])
     assert updated["major"] == max(lock["major"], major + 1)
@@ -351,7 +376,15 @@ def test_a_renamed_contract_member_is_put_back_in_the_contract(sandbox, lock) ->
 
     if tool.read_lock(paths["lock"])["major"] <= tool.package_major():
         assert run("check", "--update", "--reason", "test: back out", "--internal", spec) == 1
-    assert run("check", "--update", "--reason", "test: back out", "--internal", spec, "--allow-major-break") == 0
+    assert run("check", "--update", "--reason", "test: back out", "--internal", spec, "--allow-major-break") == 1
+    assert (
+        run(
+            "check", "--update", "--reason", "test: back out", "--internal", spec,
+            "--allow-major-break", "--skip-deprecation-window",
+        )
+        == 0
+    )  # fmt: skip
+    assert ledger()[-1]["reason"].startswith("[deprecation window 건너뜀]")
     assert promoted in tool.read_lock(paths["lock"])["model"][cls]["internal"]
 
 
@@ -614,7 +647,8 @@ def test_rebuild_carries_an_old_branch_model_surface_contract(repo) -> None:
     assert git.rebuild() == 1  # 옛 가지의 변경은 장부에 없다
     assert seen[-1]["Table"] == {"cell", "get_cell_map", "page_split"}
     assert git.rebuild("--reason", "old: page_split") == 1  # alignment를 내린 것은 깨짐
-    assert git.rebuild("--reason", "old: page_split", "--allow-major-break") == 0
+    assert git.rebuild("--reason", "old: page_split", "--allow-major-break") == 1  # 앞 판의 경고가 없다
+    assert git.rebuild("--reason", "old: page_split", "--allow-major-break", "--skip-deprecation-window") == 0
     merged = tool.read_lock(git.lock)
     assert sorted(merged["model"]["Table"]["members"]) == ["cell", "get_cell_map", "page_split"]
     assert merged["major"] == tool.package_major() + 1
