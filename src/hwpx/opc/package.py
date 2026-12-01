@@ -383,25 +383,109 @@ def refuse_duplicate_entry_names(names: Iterable[str]) -> None:
     )
 
 
+def judge_document_target(
+    path: "str | os.PathLike[str] | None",
+    *,
+    writes: str = "hwpx",
+    opened_from: "str | os.PathLike[str] | None" = None,
+    conversion_report: object | None = None,
+    stated: bool = False,
+) -> tuple[str, ...]:
+    """The one judgement of a write's target: raise before anything is written when the target may
+    not be written, and return the warnings to give when the name does not say what the file holds.
+
+    Every route that puts a document on a path asks it before it writes: the document save in either
+    format (and ``to_bytes(format="hwp")`` with no path), ``HwpxPackage.save``, the byte patches
+    (:mod:`hwpx.patch` and those built on it), the edit plan, ``hwpx-repair`` / ``hwpx-pack`` and the
+    one atomic writer itself (:func:`hwpx.quality.write_bytes_atomically`). A command-line output that
+    is not a document (text, JSON, a journal) asks it with ``writes="other"``.
+
+    *writes* is what the bytes are: ``"hwpx"``, ``"hwp"`` (HWP 5.0) or ``"other"``. The cases, in the
+    order they are judged:
+
+    1. *opened_from*: the ``.hwp`` file the document was opened from is the only original, so no
+       write of any format goes to it (:class:`~hwpx.errors.Hwp5Error` ``hwp5-overwrite-source``).
+    2. An ``.hwp`` file already at *path* is not written over by anything, ``overwrite``/``--force``
+       included (``hwp5-overwrite-existing``): it is a file Hancom Office saved, and what this library
+       writes is rebuilt from its own model -- or is not HWP 5.0 at all. A file with no bytes is not a
+       document and passes (an atomic publisher's ``tempfile.mkstemp`` placeholder).
+    3. HWP 5.0 from a document whose *conversion_report* lists content left out when the original was
+       opened would pass that loss on as if complete (``hwp5-write-lossy-source``); asked with or
+       without a path.
+    4. The name and the bytes differ: the returned warnings say so. HWP 5.0 under a name that does not
+       end in ``.hwp``; HWPX under a name that does not end in ``.hwpx`` -- unless the caller *stated*
+       the format and the name says no other one (a temporary ``out.hwpx.tmp``); HWPX under ``.hwp``
+       always warns. The caller gives them (``warnings.warn``) where it knows the stack.
+
+    Names are judged as the file system resolves them: another spelling of the same file (upper case,
+    a trailing dot or space, a short 8.3 name, a link to it) counts as that file. A stream (*path*
+    ``None``) has no name to judge: only case 3 applies.
+    """
+
+    from ..errors import Hwp5Error
+
+    if path is not None:
+        target = os.path.abspath(os.fsdecode(os.fspath(path)))
+        if opened_from is not None and names_same_file(target, opened_from):
+            copy = os.path.splitext(os.path.basename(target))[0] + ".hwpx"
+            raise Hwp5Error(
+                "Refusing to write over the .hwp file this document was opened from; it was not changed.",
+                code="hwp5-overwrite-source",
+                context={"path": target},
+                suggestion=(
+                    f"Save under another file name: one ending in .hwpx (for example {copy!r}) keeps the "
+                    "edits as HWPX, and a new .hwp name writes HWP 5.0 (experimental). Another format for "
+                    "this same path is refused too."
+                ),
+            )
+        _refuse_existing_hwp(target)
+    if writes == "hwp" and conversion_report is not None:
+        unconverted = getattr(conversion_report, "unconverted", None) or {}
+        dropped = getattr(conversion_report, "dropped", None) or {}
+        if unconverted or dropped:
+            raise Hwp5Error(
+                "Refusing to write .hwp: opening the original left some of its content out "
+                "(see conversion_report), so the result would be missing it.",
+                code="hwp5-write-lossy-source",
+                context={"unconverted": dict(unconverted), "dropped": dict(dropped)},
+                suggestion=(
+                    "Save as HWPX under a name ending in .hwpx, and keep the original .hwp for the content "
+                    "that was not converted."
+                ),
+            )
+    if path is None or writes not in ("hwpx", "hwp"):
+        return ()
+    name = os.path.basename(os.fsdecode(os.fspath(path)))
+    suffix = os.path.splitext(name)[1].lower()
+    if writes == "hwp":
+        if suffix == ".hwp":
+            return ()
+        return (
+            f"Saving HWP 5.0 data to a file named {name!r}: the name does not end in .hwp, so programs "
+            "that choose by the name (Hancom Office included) may take it for another format.",
+        )
+    if suffix == ".hwpx" or (stated and suffix != ".hwp"):
+        return ()
+    return (
+        f"Saving HWPX data to a file named {name!r}: only .hwpx and .hwp choose a format, so this file "
+        "holds HWPX and other programs may not open it by that name.",
+    )
+
+
 def refuse_existing_hwp_target(path: "str | os.PathLike[str]") -> None:
     """Refuse to write to *path* when it is an ``.hwp`` file that is already there; the file is not
     touched. A path that names no file yet, or a file of another name, passes.
 
-    The one judgement every route that writes a document to a path asks before it writes: the document
-    save in either format, ``HwpxPackage.save``, the byte patches (:mod:`hwpx.patch` and those built on
-    it), the edit plan, ``hwpx-repair`` and ``hwpx-pack`` (``--force``/``overwrite=True`` included) and
-    the pipeline's atomic writer itself. An ``.hwp`` on disk is a file Hancom Office saved, and what
-    this library writes is rebuilt from its own document model -- or is not HWP 5.0 at all (a byte
-    patch writes HWPX whatever the name says) -- so nothing here writes over one. Writing a new
-    ``.hwp`` name stays allowed (the experimental HWP 5.0 writer).
-
-    The name is judged as the file system resolves it, so another spelling of the same file (upper
-    case, a trailing dot or space, a short 8.3 name, a link to it) is refused too. A save to a
-    stream has no path to judge.
-
-    A file with no bytes is not a document and passes: a caller that publishes atomically makes an
-    empty placeholder first (``tempfile.mkstemp``) and saves to it, and there is nothing in it to lose.
+    Case 2 of :func:`judge_document_target` (``hwp5-overwrite-existing``), kept under this name for the
+    outputs that are not a document (extracted text, a JSON summary, a journal): it is
+    ``judge_document_target(path, writes="other")``.
     """
+
+    judge_document_target(path, writes="other")
+
+
+def _refuse_existing_hwp(path: str) -> None:
+    """Case 2 of :func:`judge_document_target` for the absolute *path*."""
 
     name = os.fsdecode(os.fspath(path))
     target = os.path.abspath(name)
@@ -1854,7 +1938,8 @@ class HwpxPackage:
     ) -> str | Path | BinaryIO | bytes | None:
         if isinstance(pkg_file, (str, os.PathLike)):
             # Before the updates go in: a refused save leaves the package as it was.
-            refuse_existing_hwp_target(pkg_file)
+            for message in judge_document_target(pkg_file, writes="hwpx"):
+                warnings.warn(message, UserWarning, stacklevel=2)
         if updates:
             for part_name, payload in updates.items():
                 self.set_part(part_name, payload)

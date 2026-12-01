@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-from .opc.package import duplicate_entry_names, refuse_duplicate_entry_names, refuse_existing_hwp_target
+from .opc.package import duplicate_entry_names, judge_document_target, refuse_duplicate_entry_names
 from .opc.security import guard_zip_file, read_member, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice, visual_value_from_status
 from .oxml.namespaces import NAMESPACE_URIS
@@ -294,11 +294,17 @@ def paragraph_patch(
 
 
 def _refuse_hwp_output(output_path: str | Path | None) -> None:
-    """What every byte patch asks of its *output_path* before it reads the source, a dry run included:
-    an ``.hwp`` file already there is not written over (the bytes a patch writes are HWPX)."""
+    """What every byte patch asks of its *output_path* before it reads the source, a dry run included
+    (:func:`hwpx.opc.package.judge_document_target`): an ``.hwp`` file already there is not written
+    over, and a name that does not end in ``.hwpx`` (``out.txt``, a new ``out.hwp``) gets a warning
+    that the file holds HWPX -- the bytes a patch writes are HWPX whatever the name says."""
 
-    if output_path is not None:
-        refuse_existing_hwp_target(output_path)
+    if output_path is None:
+        return
+    import warnings
+
+    for message in judge_document_target(output_path, writes="hwpx"):
+        warnings.warn(message, UserWarning, stacklevel=3)
 
 
 def _read_source_bytes(source: str | Path | bytes) -> bytes:

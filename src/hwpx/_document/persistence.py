@@ -139,35 +139,27 @@ def _check_grade_arguments(mode: object, fallback: object) -> None:
 _hwp5_write_warned = False
 
 
-def _warn_about_target_format(path: str | PathLike[str], format: SaveFormat, *, stated: bool = False) -> None:
+def _warn_about_target_format(
+    path: str | PathLike[str], format: SaveFormat, name_warnings: Sequence[str] = ()
+) -> None:
     """Say what a save to *path* writes when the name does not say it: once for the experimental
-    HWP 5.0 writer, and every time HWPX goes to a name that does not end in ``.hwpx`` -- unless the
-    caller *stated* the format (``save(..., format="hwpx")``) and the name says no other one (a
-    temporary ``.tmp`` name, say). HWPX stated for a ``.hwp`` name still warns: the name says HWP."""
+    HWP 5.0 writer, and each warning :func:`hwpx.opc.package.judge_document_target` gave for the name
+    (HWPX under a name that is not ``.hwpx`` unless the format was stated, HWPX under ``.hwp``, HWP 5.0
+    under a name that is not ``.hwp``)."""
 
-    import os
     import warnings
 
     global _hwp5_write_warned
-    suffix = os.path.splitext(os.fspath(path))[1].lower()
-    if format == "hwpx" and stated and suffix != ".hwp":
-        return
-    if format == "hwp":
-        if not _hwp5_write_warned:
-            _hwp5_write_warned = True
-            warnings.warn(
-                "Saving as .hwp uses the experimental HWP 5.0 writer; check the file in Hancom, "
-                "and keep an .hwpx copy (doc.save('….hwpx')) of anything that matters.",
-                UserWarning,
-                stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
-            )
-    elif suffix != ".hwpx":
+    if format == "hwp" and not _hwp5_write_warned:
+        _hwp5_write_warned = True
         warnings.warn(
-            f"Saving HWPX data to a file named {os.path.basename(os.fspath(path))!r}: only .hwpx and .hwp "
-            "choose a format, so this file holds HWPX and other programs may not open it by that name.",
+            "Saving as .hwp uses the experimental HWP 5.0 writer; check the file in Hancom, "
+            "and keep an .hwpx copy (doc.save('….hwpx')) of anything that matters.",
             UserWarning,
-            stacklevel=5,
+            stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
         )
+    for message in name_warnings:
+        warnings.warn(message, UserWarning, stacklevel=5)
 
 
 def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
@@ -694,7 +686,9 @@ def save(
     written by the experimental HWP 5.0 writer (a warning says so once per process);
     HWPX to a name that does not end in ``.hwpx`` gets a warning, unless ``format="hwpx"``
     says it outright and the name is not ``.hwp`` (a temporary name such as
-    ``out.hwpx.tmp`` then saves quietly; ``.hwp`` still warns). A target that cannot
+    ``out.hwpx.tmp`` then saves quietly; ``.hwp`` still warns), and HWP 5.0 to a name
+    that does not end in ``.hwp`` (``save("x.hwpx", format="hwp")``) warns too. Every
+    target is judged by :func:`hwpx.opc.package.judge_document_target`. A target that cannot
     be written raises :class:`SaveTargetError`, which is also the :class:`OSError`
     subclass Python raised.
 
@@ -721,9 +715,7 @@ def save(
     _check_grade_arguments(mode, fallback)
     if path is not None:
         _check_save_target(path)
-        _refuse_hwp_overwrite(doc, path)
-    if resolved == "hwp":
-        _refuse_lossy_hwp5_save(doc)
+    name_warnings = _judge_target(doc, path, resolved, stated=format is not None)
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     moved = _move_section_properties_to_first(doc)
@@ -733,7 +725,7 @@ def save(
         archive_bytes, measurement, open_safety = _build_measured(doc, reset_dirty=False)
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
         if path is not None:
-            _warn_about_target_format(path, resolved, stated=format is not None)
+            _warn_about_target_format(path, resolved, name_warnings)
         # HWP 5.0 is made from the validated HWPX parts the gate checks; it raises before
         # anything is written when the HWP 5.0 writer cannot express the document.
         hwp5 = _hwp5_bytes(archive_bytes) if resolved == "hwp" else None
@@ -806,64 +798,24 @@ def save(
     )
 
 
-def _refuse_hwp_overwrite(doc: "HwpxDocument", path: str | PathLike[str]) -> None:
-    """Raise before a save to *path* that would write over the ``.hwp`` file the document was
-    opened from (``hwp5-overwrite-source``) or over any other ``.hwp`` file that is already there
-    (``hwp5-overwrite-existing``), whatever format is written.
+def _judge_target(
+    doc: "HwpxDocument", path: str | PathLike[str] | None, format: SaveFormat, *, stated: bool = False
+) -> tuple[str, ...]:
+    """Ask :func:`hwpx.opc.package.judge_document_target` about this save before anything is serialized:
+    the ``.hwp`` the document was opened from (``hwp5-overwrite-source``) and any other ``.hwp`` already
+    there (``hwp5-overwrite-existing``) are not written over in any format, and HWP 5.0 is not made from a
+    document that lost content when it was opened (``hwp5-write-lossy-source``). Returns the warnings
+    about the name, which the save gives once it is past its other refusals."""
 
-    The file a document was opened from is the only original, and what a save writes is a file this
-    library rebuilt: HWP 5.0 from the experimental writer, or -- with ``format="hwpx"`` -- an HWPX
-    archive under the ``.hwp`` name, which through 7.0.1 was written and replaced the original with
-    a ZIP. The same holds for every ``.hwp`` already on disk
-    (:func:`hwpx.opc.package.refuse_existing_hwp_target`); a new ``.hwp`` name is written.
-    """
+    from ..opc.package import judge_document_target
 
-    import os
-
-    from ..hwp5.errors import Hwp5Error
-
-    from ..opc.package import refuse_existing_hwp_target
-
-    source = getattr(doc, "_hwp5_source_path", None)
-    target = os.path.abspath(os.fspath(path))
-    same = source is not None and os.path.normcase(target) == os.path.normcase(source)
-    if source is not None and not same and os.path.exists(target) and os.path.exists(source):
-        same = os.path.samefile(target, source)
-    if same:
-        copy = os.path.splitext(os.path.basename(target))[0] + ".hwpx"
-        raise Hwp5Error(
-            "Refusing to write over the .hwp file this document was opened from; it was not changed.",
-            code="hwp5-overwrite-source",
-            context={"path": target},
-            suggestion=(
-                f"Save under another file name: one ending in .hwpx (for example {copy!r}) keeps the "
-                "edits as HWPX, and a new .hwp name writes HWP 5.0 (experimental). Another format for "
-                "this same path is refused too."
-            ),
-        )
-    refuse_existing_hwp_target(path)
-
-
-def _refuse_lossy_hwp5_save(doc: "HwpxDocument") -> None:
-    """Raise before an HWP 5.0 save that would lose content without saying so: a document whose
-    ``conversion_report`` is not empty already lacks content of the original, so an ``.hwp``
-    written from it would pass that loss on as if complete.
-    """
-
-    from ..hwp5.errors import Hwp5Error
-
-    report = getattr(doc, "_hwp5_report", None)
-    if report is not None and (report.unconverted or report.dropped):
-        raise Hwp5Error(
-            "Refusing to write .hwp: opening the original left some of its content out "
-            "(see conversion_report), so the result would be missing it.",
-            code="hwp5-write-lossy-source",
-            context={"unconverted": dict(report.unconverted), "dropped": dict(report.dropped)},
-            suggestion=(
-                "Save as HWPX under a name ending in .hwpx, and keep the original .hwp for the content "
-                "that was not converted."
-            ),
-        )
+    return judge_document_target(
+        path,
+        writes=format,
+        opened_from=getattr(doc, "_hwp5_source_path", None),
+        conversion_report=getattr(doc, "_hwp5_report", None),
+        stated=stated,
+    )
 
 
 def _hwp5_bytes(archive_bytes: bytes) -> bytes:
@@ -938,8 +890,7 @@ def to_bytes(
 
     _check_format(format)
     _check_grade_arguments(mode, fallback)
-    if format == "hwp":
-        _refuse_lossy_hwp5_save(doc)
+    _judge_target(doc, None, format)
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     moved = _move_section_properties_to_first(doc)

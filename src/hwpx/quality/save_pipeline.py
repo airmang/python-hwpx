@@ -54,7 +54,7 @@ from .report import (
     VisualCompleteReport,
     VisualCompleteStatus,
 )
-from ..opc.package import refuse_existing_hwp_target
+from ..opc.package import judge_document_target
 from ..opc.security import guard_zip_file, is_known_well_formed, open_archive, parse_xml_stdlib, read_member
 
 PublishMode = Literal["on_pass", "always", "never"]
@@ -77,10 +77,10 @@ def write_bytes_atomically(path: str | PathLike[str], data: bytes) -> None:
     """Write *data* to *path* via a temp file + ``os.replace`` (crash-safe).
 
     An ``.hwp`` file that is already at *path* is not written over
-    (:func:`hwpx.opc.package.refuse_existing_hwp_target`, ``hwp5-overwrite-existing``).
+    (:func:`hwpx.opc.package.judge_document_target`, ``hwp5-overwrite-existing``).
     """
 
-    refuse_existing_hwp_target(path)
+    judge_document_target(path, writes="other")
     target = Path(path)
     fd, tmp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".hwpx.tmp")
     try:

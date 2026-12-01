@@ -23,6 +23,13 @@
 
 ### 고침
 
+- 쓰기 대상 판정을 한 곳(`hwpx.opc.package.judge_document_target`)에 모았다: 연 원본 `.hwp`(`hwp5-overwrite-source`),
+  이미 있는 `.hwp`(`hwp5-overwrite-existing`), 손실 원본의 `.hwp` 쓰기(`hwp5-write-lossy-source`), 이름과 내용이 다름(경고).
+  문서를 경로에 쓰는 모든 길(`doc.save`·`to_bytes(format="hwp")`·`doc.package.save`·바이트 패치·편집 계획·`hwpx-repair`·
+  `hwpx-pack`·원자 쓰기)이 이 함수를 부른다. 지금까지 경고가 없던 두 경우에 경고를 더했다: `save("x.hwpx", format="hwp")`
+  (HWP 5.0을 `.hwp`가 아닌 이름에), 바이트 패치·`hwpx-repair`·`hwpx-pack`·`doc.package.save`의 `.hwpx`가 아닌 출력 이름
+  (`out.txt`, 새 `out.hwp`). 편집 계획은 같은 말을 `lints`(`output-name-not-hwpx`)로 돌려준다. 거부 동작은 바뀌지 않았다
+  (#827).
 - `table.page_split`과 `TABLE_PAGE_SPLITS`의 설명이 `CELL`과 `TABLE`을 거꾸로 적었다. 한/글에서 확인한 대로 `CELL`(셀 단위로
   나눔)은 행 사이와 행 안의 줄 사이에서, `TABLE`(나눔)은 행 사이에서만 나눈다. 글자처럼 취급한 표는 어느 값이든 나뉘지 않는다.
   동작은 바뀌지 않았다(배치 추정과 `lint_layout`은 이미 이 뜻으로 셌다).

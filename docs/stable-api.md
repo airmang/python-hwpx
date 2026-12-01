@@ -423,10 +423,15 @@ MCP `analyze_form_fill`/`apply_form_fill`/`verify_form_fill`).
 주면 `hwpx.errors.HwpxValueError`(`save-format-unsupported`)입니다.
 
 이미 있는 `.hwp` 파일은 무엇으로도 덮어쓰지 않습니다(`Hwp5Error`, `hwp5-overwrite-existing`). 문서를 경로에 쓰는 길이 모두
-같은 판정(`hwpx.opc.package.refuse_existing_hwp_target`)을 거칩니다: `doc.save`(어느 형식이든), `doc.package.save`, 바이트 패치
+한 판정(`hwpx.opc.package.judge_document_target`)을 거칩니다: `doc.save`(어느 형식이든), `doc.package.save`, 바이트 패치
 (`paragraph_patch`·`fill_cells`·`apply_table_ops`·`apply_body_ops`·`replace_package_text` 등의 `output_path`, `dry_run` 포함),
 `apply_edit_plan`의 `output`, `hwpx-repair`·`hwpx-pack`(`--force`·`overwrite=True`여도). 거부하면 그 파일은 그대로입니다. 아직 없는
-`.hwp` 이름으로 쓰는 것(실험)은 그대로이고, 스트림 저장은 경로를 모르므로 보지 않습니다.
+`.hwp` 이름으로 쓰는 것(실험)은 그대로이고, 스트림 저장은 경로를 모르므로 보지 않습니다. 연 원본(`hwp5-overwrite-source`)과
+손실 원본(`hwp5-write-lossy-source`)도 이 판정이 거부합니다.
+
+이름과 쓰는 내용이 다르면 그 판정이 경고를 냅니다(파일은 씁니다): `.hwpx`로 끝나지 않는 이름에 쓰는 HWPX(바이트 패치의
+`out.txt`·새 `out.hwp` 등, `doc.save(..., format="hwpx")`처럼 형식을 밝혔고 이름이 `.hwp`가 아니면 조용함), `.hwp`로 끝나지 않는
+이름에 쓰는 HWP 5.0(`save("x.hwpx", format="hwp")`). 편집 계획은 같은 말을 `lints`(`output-name-not-hwpx`)에 싣습니다.
 
 문서가 아닌 것(글·JSON·XML)을 경로에 쓰는 명령줄 출력 인자도 쓰기 전에 같은 판정을 거칩니다: `hwpx-text-extract`의
 `--output`, `hwpx-analyze-template`의 `--output-json`·`--extract-header`·`--extract-section`·`--extract-section-dir`
