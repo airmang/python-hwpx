@@ -244,6 +244,22 @@ def test_hwp_is_not_made_from_a_document_that_lost_content_when_it_was_opened(ro
     _quietly(lambda: document.save(tmp_path / "kept.hwpx"))  # HWPX is still written
 
 
+def test_signs_of_damage_in_the_conversion_report_are_a_loss_too() -> None:
+    # The reader's damage signs (conversion_report.damaged, where the report has the field) stop HWP 5.0
+    # as unconverted and dropped content does.
+    class Report:
+        unconverted: dict = {}
+        dropped: dict = {}
+        damaged = {"record-truncated": 1}
+
+    with pytest.raises(Hwp5Error) as refused:
+        judge_document_target(None, writes="hwp", conversion_report=Report())
+    assert refused.value.code == "hwp5-write-lossy-source"
+    assert refused.value.context["damaged"] == {"record-truncated": 1}
+    Report.damaged = {}
+    assert judge_document_target(None, writes="hwp", conversion_report=Report()) == ()
+
+
 def test_the_judgement_order_and_its_stream_case() -> None:
     lossy = Hwp5ConversionReport.of({}, {"range": 1})
     assert judge_document_target(None, writes="hwp") == ()

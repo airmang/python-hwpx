@@ -441,12 +441,17 @@ def judge_document_target(
     if writes == "hwp" and conversion_report is not None:
         unconverted = getattr(conversion_report, "unconverted", None) or {}
         dropped = getattr(conversion_report, "dropped", None) or {}
-        if unconverted or dropped:
+        # Signs of damage the reader met (where the report carries them) are a loss too.
+        damaged = getattr(conversion_report, "damaged", None) or {}
+        if unconverted or dropped or damaged:
+            context: dict[str, Any] = {"unconverted": dict(unconverted), "dropped": dict(dropped)}
+            if damaged:
+                context["damaged"] = dict(damaged) if isinstance(damaged, Mapping) else list(damaged)
             raise Hwp5Error(
                 "Refusing to write .hwp: opening the original left some of its content out "
                 "(see conversion_report), so the result would be missing it.",
                 code="hwp5-write-lossy-source",
-                context={"unconverted": dict(unconverted), "dropped": dict(dropped)},
+                context=context,
                 suggestion=(
                     "Save as HWPX under a name ending in .hwpx, and keep the original .hwp for the content "
                     "that was not converted."
@@ -1939,6 +1944,17 @@ class HwpxPackage:
             # Before the updates go in: a refused save leaves the package as it was.
             for message in judge_document_target(pkg_file, writes="hwpx"):
                 warnings.warn(message, UserWarning, stacklevel=2)
+        unsaved = getattr(self, "_unsaved_document_parts", None)
+        missing = unsaved() if pkg_file is not None and callable(unsaved) else []
+        if missing:
+            # doc.package.save writes the package as it holds; the document's own edits are not in it yet.
+            warnings.warn(
+                "doc.package.save() wrote the package without the document's unsaved edits to "
+                + ", ".join(missing[:5])
+                + "; doc.save(path) writes them (package-save-without-document-edits)",
+                UserWarning,
+                stacklevel=2,
+            )
         if updates:
             for part_name, payload in updates.items():
                 self.set_part(part_name, payload)

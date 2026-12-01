@@ -112,6 +112,8 @@ class HwpxDocument(metaclass=_DocumentType):
     ):
         self._package = package
         self._root = root
+        # doc.package.save writes the package alone: it asks the document what it has not put in yet.
+        _persistence.watch_package_saves(self)
         self._managed_resources = list(managed_resources)
         self._closed = False
         self.validate_on_save = validate_on_save

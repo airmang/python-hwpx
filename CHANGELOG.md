@@ -50,8 +50,19 @@
 - `tools/toc_fidelity`가 바이트로 받은 문서를 렌더하려고 만든 임시 사본을 렌더 뒤 지운다(지금까지는 핸들도 닫지 않고 남겼다)
   (#828).
 
+- `to_bytes()`(와 내부 `_to_bytes_raw`)가 보존 측정의 기준점을 옮기지 않는다. 지금까지는 편집 → `to_bytes()` → `save()`의
+  영수증이 `changedParts: []`, `wholePackageIdentical: True`였고, 낮은 수준 `set_part` 변경도 `to_bytes()` 한 번 뒤에는
+  `mode="patch"` 거부를 통과했다. 이제 기준점은 저장(경로·스트림)만 옮기고, `to_bytes()`가 넘긴 문서 편집은 다음 저장 영수증에
+  `dirty-part`로 남는다 (#829).
+- `doc.package.save(...)`가 문서로 고쳤지만 아직 패키지에 넣지 않은 편집이 있으면 `UserWarning`
+  (`package-save-without-document-edits`, 빠진 부품 이름)을 낸다. 쓰는 내용은 그대로다(패키지가 가진 것). 지금까지는 편집이 빠진
+  파일을 말없이 썼다 (#829).
+
 ### 더함
 
+- 저장 영수증(`MutationReport`)에 `notices` 필드: 저장이 호출자의 편집 말고 스스로 한 일을 한 줄씩(앞에 코드). 구역 설정(`hp:secPr`)을
+  첫 문단으로 옮기면 `section-properties-not-first: <부품> ...`이 실린다(지금까지는 파이썬 경고뿐). 없으면 `to_dict()`에 키가
+  없다. `hwpx.mutation-report/v1` 스키마에 선택 속성으로 더했다 (#829).
 - `write_bytes_atomically(..., make_parents=True)`: 없는 부모 폴더를 만들고, 쓰기가 실패하면 만든 폴더를 되돌린다 (#828).
 - `fill_cells`·`apply_table_ops`·`apply_body_ops`에 `partial=` 키워드: `partial=False`면 거부된 op가 하나라도 있을 때 아무것도
   적용하지도 쓰지도 않는다(대상·폴더 그대로, `data`는 원본, 적용될 뻔한 것은 새 필드 `discarded`와 transcript의 `"discarded"`).

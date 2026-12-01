@@ -696,6 +696,7 @@ def _mutation_report_json_schema() -> dict[str, Any]:
             "requestedMode": {"enum": ["patch", "rebuild", "auto"]},
             "actualMode": {"enum": ["patch", "rebuild"]},
             "fallbackUsed": {"type": "boolean"},
+            "notices": {"type": "array", "items": {"type": "string"}},
             "changedParts": {
                 "type": "array",
                 "items": {

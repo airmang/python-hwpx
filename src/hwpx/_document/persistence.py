@@ -372,6 +372,53 @@ def _move_section_properties_to_first(doc: "HwpxDocument") -> List[_SectionBefor
     return moved
 
 
+def unsaved_part_names(doc: "HwpxDocument") -> list[str]:
+    """The parts the document changed that are not in its package yet (what ``doc.save`` would
+    serialize), read from the parts' edit marks without serializing anything."""
+
+    root = doc._root
+    names: list[str] = []
+    if getattr(root, "_manifest_dirty", False):
+        names.append(str(getattr(root, "_manifest_path", "Contents/content.hpf")))
+    for group in ("_sections", "_headers", "_master_pages", "_histories"):
+        names.extend(part.part_name for part in getattr(root, group, ()) if part.dirty)
+    for name in ("_version", "_settings"):
+        part = getattr(root, name, None)
+        if part is not None and part.dirty:
+            names.append(part.part_name)
+    return names
+
+
+def watch_package_saves(doc: "HwpxDocument") -> None:
+    """Let ``doc.package.save(...)`` ask *doc* (held weakly) for :func:`unsaved_part_names`: the package
+    writes what it holds, so a document edit not yet serialized into it is not in the file, and the
+    save warns (through 7.0.3 it wrote such a file without a word)."""
+
+    import weakref
+
+    held = weakref.ref(doc)
+
+    def unsaved() -> list[str]:
+        document = held()
+        return [] if document is None else unsaved_part_names(document)
+
+    try:
+        doc._package._unsaved_document_parts = unsaved
+    except AttributeError:  # a package type that takes no attributes: nothing to ask
+        pass
+
+
+def _moved_section_notices(moved: List[_SectionBeforeMove]) -> tuple[str, ...]:
+    """What the receipt says about the sections whose settings the save moved
+    (:func:`_move_section_properties_to_first`); through 7.0.3 only the Python warning said so."""
+
+    return tuple(
+        f"section-properties-not-first: {entry[0].part_name} held its settings (hp:secPr) in a later "
+        "paragraph; the save moved them to the first paragraph and dropped the section's line layout caches"
+        for entry in moved
+    )
+
+
 def _run_pre_save_validation(doc: "HwpxDocument") -> None:
     """Raise if validate_on_save is enabled and the document is invalid."""
     if not doc.validate_on_save:
@@ -521,7 +568,9 @@ def _build_measured(
     source_archive = getattr(package, "_source_archive", None)
     source_bytes = None if source_archive is None else source_archive.data
     updates = doc._root.serialize()
-    predeclared = set(updates)
+    # The parts the document changed since the baseline: this save's own, and those a to_bytes() put
+    # in the package without moving the baseline (it hands bytes back; it writes nothing).
+    predeclared = set(updates) | set(getattr(package, "_declared_since_baseline", None) or ())
     if updates:
         for part_name, payload in updates.items():
             _set_serialized_part(package, part_name, payload)
@@ -619,6 +668,7 @@ def _compose_mutation_report(
     quality: "VisualCompleteReport | None" = None,
     editor_open_safety: "EditorOpenSafetyReport | None" = None,
     hwp5: bool = False,
+    notices: tuple[str, ...] = (),
 ) -> MutationReport:
     return MutationReport(
         requested_mode=requested_mode,
@@ -630,6 +680,7 @@ def _compose_mutation_report(
         path=path,
         quality=quality,
         editor_open_safety=editor_open_safety,
+        notices=notices,
     )
 
 
@@ -795,6 +846,7 @@ def save(
         quality=report if quality is not None else None,
         editor_open_safety=open_safety,
         hwp5=hwp5 is not None,
+        notices=_moved_section_notices(moved),
     )
 
 
@@ -902,7 +954,11 @@ def to_bytes(
     except BaseException:
         _put_moved_sections_back(doc, moved)  # refused: the document is as it was before the call
         raise
-    _mark_save_clean(doc)
+    # Bytes handed back are not a save: the preservation baseline stays the file last opened or saved,
+    # so the next save's receipt still names what changed since then (through 7.0.3 it moved here).
+    _mark_save_clean(
+        doc, published=False, declared={part.path for part in measurement.changed_parts if part.reason != "unexpected"}
+    )
     return data
 
 
@@ -946,7 +1002,7 @@ def _to_bytes_raw(
     if isinstance(result, bytes):
         doc._run_open_safety_validation(result)
         if reset_dirty:
-            _mark_save_clean(doc)
+            _mark_save_clean(doc, published=False, declared=set(updates or ()))
         return result
     raise HwpxTypeError(
             "package.save(None) must return bytes",
@@ -976,12 +1032,23 @@ def _set_serialized_part(package: Any, part_name: str, payload: bytes) -> None:
         setter(part_name, payload)
 
 
-def _mark_save_clean(doc: "HwpxDocument") -> None:
+def _mark_save_clean(doc: "HwpxDocument", *, published: bool = True, declared: "set[str] | None" = None) -> None:
+    """Mark the document clean after its pending edits went into the package.
+
+    A save (*published*) makes the archive it wrote the new preservation baseline for any further
+    save on this document instance. Bytes handed back (``to_bytes``, *published* ``False``) leave the
+    baseline where it was and remember the parts the document *declared* changed, so the next save
+    still reports them as the document's own changes against that baseline.
+    """
+
     doc._root.reset_dirty()
     doc._package.version_info.mark_clean()
-    # The published archive is the new preservation baseline for any further
-    # save on this document instance.
     package = doc._package
+    if not published:
+        pending = set(getattr(package, "_declared_since_baseline", None) or ())
+        package._declared_since_baseline = pending | set(declared or ())
+        return
+    package._declared_since_baseline = set()
     package._opened_members = dict(package._files)
     package._opened_zip_infos = dict(package._zip_infos)
     adopt = getattr(package, "_adopt_last_archive", None)
