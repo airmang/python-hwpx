@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-from ..opc.package import names_same_file, refuse_existing_hwp_target
+from ..opc.package import judge_document_target, names_same_file, refuse_existing_hwp_target
 from ._model import EditPlan, PlanValidation, PlanValidationError
 
 
@@ -185,6 +185,13 @@ def validate_edit_plan(
             f"source가 존재하지 않습니다: {source}",
             context={"source": str(source)},
         )
+    if Path(loaded.output).is_dir():
+        # 실행기는 output 자리에 파일을 원자 교체로 쓴다. 폴더면 마지막 단계에서 운영체제 오류가 났다.
+        raise PlanValidationError(
+            f"output이 폴더입니다: {loaded.output}",
+            context={"output": loaded.output},
+            suggestion="output에는 파일 경로를 줍니다(예: 그 폴더 안의 out.hwpx). 아무것도 쓰지 않았습니다.",
+        )
     output_parent = Path(loaded.output).parent
     if not output_parent.is_dir():
         raise PlanValidationError(
@@ -192,8 +199,11 @@ def validate_edit_plan(
             context={"output": loaded.output},
             suggestion="원자 쓰기는 output과 같은 디렉터리에 임시 파일을 만듭니다.",
         )
-    # 이미 있는 .hwp 는 덮어쓰지 않는다(dry_run 도 같은 판정). Hwp5Error(hwp5-overwrite-existing).
-    refuse_existing_hwp_target(loaded.output)
+    # 쓰기 대상의 한 판정(judge_document_target): 이미 있는 .hwp 는 덮어쓰지 않는다(dry_run 도 같은
+    # 판정, Hwp5Error hwp5-overwrite-existing). 이름이 .hwpx 로 끝나지 않으면(실행기는 HWPX를 쓴다)
+    # 그 말을 lint 로 돌려준다.
+    for message in judge_document_target(loaded.output, writes="hwpx"):
+        lints.append({"stepId": None, "code": "output-name-not-hwpx", "message": message})
     # 저널은 문서에 덧붙지 않는다(dry_run·실제 실행도 이 검증을 거치므로 같은 판정).
     if loaded.journal_path is not None:
         _refuse_journal_over_document(loaded.journal_path, loaded)

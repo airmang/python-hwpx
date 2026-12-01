@@ -488,6 +488,8 @@ ERROR_CODES: dict[str, str] = {
     # -- 문서 파트(doc.parts) ----------------------------------------------
     "parts-no-header-part": "문서에 header.xml 파트가 없다(doc.parts 경로).",
     "package-text-replacement-key-empty": "치환할 텍스트(키)가 비어 있다.",
+    "package-text-line-break-outside-paragraph": "replace_package_text 의 값에 줄바꿈이 있는데, 그 키가 문단 글(hp:t) 밖(content.hpf 메타데이터·필드 인자 등)에서 찾아졌다. 그곳에는 줄바꿈 요소가 없어 거부한다(아무것도 쓰지 않았다).",
+    "text-invalid-xml-character": "쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다).",
     "parts-auto-spacing-unknown-para-pr": "그 id 의 hh:paraPr 를 문서에서 찾지 못했다.",
     "header-compat-empty-target-program": "target_program 값이 비어 있다.",
     "header-compat-empty-flag-name": "layout compatibility 플래그 이름이 비어 있다.",
@@ -737,6 +739,9 @@ ERROR_CODES: dict[str, str] = {
     "save-target-folder-missing": "저장할 경로의 상위 폴더가 없다.",
     "save-target-is-folder": "저장할 경로가 폴더다.",
     "save-target-unwritable": "저장할 파일을 쓰지 못했다(운영체제 오류, 종류는 context.os_error).",
+    "save-target-stream-not-seekable": "저장할 스트림이 제자리(tell)와 되읽기·이동을 지원하지 않아, 실패했을 때 되돌릴 수 없다. 아무것도 쓰지 않았다. 경로나 io.BytesIO 같은 스트림에 저장한다.",
+    "save-target-stream-short-write": "저장할 스트림이 문서 바이트를 다 받지 않았다(write 가 준 것보다 적게 썼다). 스트림은 저장 전대로 되돌렸다.",
+    "save-quality-invalid-type": "doc.save 의 quality 가 hwpx.QualityPolicy 도 None 도 아니다. 문서를 바꾸기 전에 거부한다.",
     "open-safety-failed": "산출 패키지가 편집기 열기 안전성 검사를 통과하지 못했다.",
     "open-input-unsafe": "입력이 안전한 읽기 한도(ZIP 항목 수·크기·압축률·경로, XML 크기·깊이)를 넘었다(HwpxSecurityError, ValueError 이기도 하다).",
     "package-invalid":"패키지(HwpxPackage)가 계약을 어겼다(까닭을 따로 가리지 않은 HwpxPackageError 기본값).",

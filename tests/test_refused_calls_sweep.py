@@ -326,8 +326,6 @@ def test_a_refused_save_to_bytes_or_package_call_changes_nothing(tmp_path: Path,
     assert not leftovers, "refused, and something changed:\n" + "\n".join(leftovers[:20])
 
 
-@pytest.mark.xfail(strict=True, reason="lane core-write (#831): a wrong quality= is refused untyped after the "
-                   "edits were written into the package parts")
 def test_a_save_refused_for_its_quality_policy_leaves_the_package_parts_as_they_were(tmp_path: Path) -> None:
     document = HwpxDocument.open(_seed_bytes())
     document.add_paragraph("edited")

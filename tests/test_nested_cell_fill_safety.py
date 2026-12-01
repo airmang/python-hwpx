@@ -291,10 +291,19 @@ def _own_texts(data):
 @pytest.mark.parametrize("kind", sorted(_OBJECTS))
 @pytest.mark.parametrize("plain_paragraph_first", [False, True])
 @pytest.mark.parametrize("text", ["replacement", "two\nlines"])
-def test_an_object_with_its_own_paragraphs_keeps_them_and_its_cell_text_is_replaced(kind, plain_paragraph_first, text):
+def test_an_object_with_its_own_paragraphs_keeps_them_and_its_cell_text_is_replaced(
+    kind, plain_paragraph_first, text, monkeypatch
+):
     # The object's own </hp:p> must not end the holding paragraph early: text
     # after the object is the cell's own and goes; the object's text stays.
     source = _object_source(kind, plain_paragraph_first=plain_paragraph_first)
+    if kind == "text-box":
+        # The synthetic hp:rect lacks the children Hancom needs, so the open-safety gate refuses it and
+        # the result would carry no bytes (issue 826). This test reads the splice: let the gate pass.
+        from hwpx.tools import package_validator
+
+        passing = package_validator.validate_editor_open_safety(HwpxDocument.new().to_bytes())
+        monkeypatch.setattr(package_validator, "validate_editor_open_safety", lambda _data: passing)
     result = _fill(source, 0, 0, 0, text)
     assert len(result.applied) == 1 and not result.skipped
     assert _OBJECT_BODY.encode() in section_parts(result.data)["Contents/section0.xml"]

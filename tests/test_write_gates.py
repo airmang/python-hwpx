@@ -574,7 +574,7 @@ def _refused_by_a_warning_made_an_error(doc: HwpxDocument, tmp_path: Path) -> No
 
 _REFUSALS = {
     "quality gate": (_refused_by_the_quality_gate, "quality-gate-failed"),
-    "write-only stream": (_refused_by_a_write_only_stream, None),
+    "write-only stream": (_refused_by_a_write_only_stream, "save-target-stream-not-seekable"),  # coded since #831
     "read-only target": (_refused_by_the_target, "save-target-denied"),
     "preservation grade": (_refused_by_the_grade, "preservation-downgrade"),
     "preservation grade, to_bytes": (_refused_by_the_grade_as_bytes, "preservation-downgrade"),

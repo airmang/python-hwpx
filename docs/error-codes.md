@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 384 | 11 |
+| 개수 | 389 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -243,6 +243,7 @@ except HwpxError as exc:
 | `package-output-is-input` | 명령줄 도구가 글·JSON·XML을 쓰려는 출력 경로가 입력 문서와 같은 파일이다(다른 철자·대소문자·링크로 적어도 파일 시스템이 푸는 대로 본다). 쓰면 문서가 그 글로 바뀌므로 거부한다(아무것도 쓰지 않았다). 다른 출력 경로를 준다. |
 | `package-pack-output-inside-input` | pack_hwpx(hwpx-pack)에 준 출력 경로가 입력 폴더 안에 있거나 입력 폴더와 같다. 다음에 묶을 때 그 출력이 부품으로 들어가므로 거부한다(아무것도 쓰지 않았다). |
 | `package-structure-invalid` | HWPX 패키지 구조가 요구를 어겼다(HwpxStructureError 기본값). |
+| `package-text-line-break-outside-paragraph` | replace_package_text 의 값에 줄바꿈이 있는데, 그 키가 문단 글(hp:t) 밖(content.hpf 메타데이터·필드 인자 등)에서 찾아졌다. 그곳에는 줄바꿈 요소가 없어 거부한다(아무것도 쓰지 않았다). |
 | `package-text-replacement-key-empty` | 치환할 텍스트(키)가 비어 있다. |
 | `package-unpack-input-inside-output` | unpack_hwpx(hwpx-unpack)에 준 입력 파일이 출력 폴더 안에 있거나 출력 경로와 같다. 풀면 그 폴더를 바꿔 놓으므로 거부한다(아무것도 바꾸지 않았다). |
 | `package-xml-invalid` | 패키지의 XML 파트가 올바르지 않다(HwpxXmlSyntaxError 기본값, lxml 의 숫자 코드는 lxml_code 에). |
@@ -370,10 +371,13 @@ except HwpxError as exc:
 | `save-mode-invalid` | 저장 mode 가 auto/patch/rebuild 밖이거나 fallback 이 error/rebuild 밖이다. |
 | `save-package-contract-violated` | package.save(None) 이 bytes 를 돌려주지 않았다. |
 | `save-pipeline-invalid-type` | doc.save 의 pipeline= 에 SavePipeline 도 None 도 아닌 것을 주었다. |
+| `save-quality-invalid-type` | doc.save 의 quality 가 hwpx.QualityPolicy 도 None 도 아니다. 문서를 바꾸기 전에 거부한다. |
 | `save-target-denied` | 저장할 파일에 쓸 권한이 없다(읽기 전용이거나 다른 프로그램이 열고 있다). |
 | `save-target-folder-missing` | 저장할 경로의 상위 폴더가 없다. |
 | `save-target-invalid-type` | doc.save 에 경로도 쓰기 가능한 이진 스트림도 아닌 것을 주었다. |
 | `save-target-is-folder` | 저장할 경로가 폴더다. |
+| `save-target-stream-not-seekable` | 저장할 스트림이 제자리(tell)와 되읽기·이동을 지원하지 않아, 실패했을 때 되돌릴 수 없다. 아무것도 쓰지 않았다. 경로나 io.BytesIO 같은 스트림에 저장한다. |
+| `save-target-stream-short-write` | 저장할 스트림이 문서 바이트를 다 받지 않았다(write 가 준 것보다 적게 썼다). 스트림은 저장 전대로 되돌렸다. |
 | `save-target-unwritable` | 저장할 파일을 쓰지 못했다(운영체제 오류, 종류는 context.os_error). |
 
 ### `section-*`
@@ -569,6 +573,7 @@ except HwpxError as exc:
 | `text-highlight-match-crosses-markup` | 찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다. |
 | `text-highlight-match-empty` | 형광펜으로 감쌀 문자열이 비어 있다. |
 | `text-highlight-match-not-found` | 문단에서 형광펜으로 감쌀 문자열을 찾지 못했다. |
+| `text-invalid-xml-character` | 쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다). |
 | `text-outline-budget` | outline 의 글자·항목 예산이 1보다 작다. |
 | `text-pattern-invalid` | doc.text.find/replace 에 regex=True 로 준 찾을 글이 정규식으로 컴파일되지 않는다. |
 | `text-place-invalid` | doc.text.iter_paragraphs()/iter_objects() 의 where·kinds 에 모르는 자리·개체 종류를 줬다. |

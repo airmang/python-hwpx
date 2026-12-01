@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import shutil
 import sys
-import tempfile
 import warnings
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -16,12 +16,13 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 from lxml import etree  # type: ignore[reportAttributeAccessIssue]
 
 from ..errors import HwpxError, HwpxValueError
-from ..opc.package import names_same_file, refuse_existing_hwp_target
+from ..opc.package import judge_document_target, names_same_file, refuse_existing_hwp_target
 from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
 from .package_validator import validate_editor_open_safety, validate_package
 from ..opc.security import HwpxSecurityError, guard_zip_file, read_member
 from ..opc.xml_utils import parse_untrusted_xml
+from ..quality.save_pipeline import _make_missing_folders, _remove_made_folders, write_bytes_atomically
 
 _XML_SUFFIXES = (".xml", ".hpf")
 _PACK_METADATA_NAME = ".hwpx-pack-metadata.json"
@@ -98,31 +99,9 @@ def _check_output_dir(output_dir: Path, *, overwrite: bool) -> None:
         _guard_destructive_target(output_dir)
 
 
-def _make_missing_dirs(folder: Path) -> list[Path]:
-    """Create *folder* and its missing parents; return the folders made, outermost first."""
-
-    missing: list[Path] = []
-    current = folder
-    while not current.exists() and current != current.parent:
-        missing.append(current)
-        current = current.parent
-    missing.reverse()
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-    except BaseException:
-        _remove_made_dirs(missing)
-        raise
-    return missing
-
-
-def _remove_made_dirs(made: list[Path]) -> None:
-    """Take back the folders a refused or failed call made, each only while it is empty."""
-
-    for folder in reversed(made):
-        try:
-            folder.rmdir()
-        except OSError:
-            continue
+# The folder helpers are the atomic writer's own (one implementation for every write path).
+_make_missing_dirs = _make_missing_folders
+_remove_made_dirs = _remove_made_folders
 
 
 def _move_into_place(staging: Path, target: Path) -> None:
@@ -296,7 +275,7 @@ def _resolve_write_order(paths: set[str], metadata: tuple[ArchiveEntryInfo, ...]
     return tuple(ordered)
 
 
-def _summarize_pack_validation(output_path: Path) -> dict[str, Any]:
+def _summarize_pack_validation(output_path: Path | bytes) -> dict[str, Any]:
     report = validate_package(output_path)
     if report.ok:
         safety_report = validate_editor_open_safety(output_path)
@@ -402,7 +381,9 @@ def pack_hwpx(
             context={"input": str(root), "output": str(destination)},
             suggestion="Write the packed file outside the folder being packed.",
         )
-    refuse_existing_hwp_target(destination)  # overwrite=True (--force) does not lift this
+    # overwrite=True (--force) does not lift the .hwp rule; a name that is not .hwpx gets a warning
+    for message in judge_document_target(destination, writes="hwpx"):
+        warnings.warn(message, UserWarning, stacklevel=2)
     if destination.exists() and not overwrite:
         raise FileExistsError(f"output file already exists: {destination}")
 
@@ -414,38 +395,27 @@ def pack_hwpx(
     compress_types = {entry.path: entry.compress_type for entry in metadata}
     ordered_paths = _resolve_write_order(files, metadata)
 
-    # The output's folder is made only now, after every refusal above, and taken back
-    # when the pack fails: a call that writes no file leaves no folder either.
-    made = _make_missing_dirs(Path(os.path.abspath(destination)).parent)
-    tmp_path: Path | None = None
-    try:
-        fd, tmp_name = tempfile.mkstemp(dir=str(destination.parent), suffix=".hwpx.tmp")
-        os.close(fd)
-        tmp_path = Path(tmp_name)
-        with ZipFile(tmp_path, "w", ZIP_DEFLATED) as archive:
-            archive.write(root / "mimetype", "mimetype", compress_type=ZIP_STORED)
-            for rel_path in ordered_paths:
-                if rel_path == "mimetype":
-                    continue
-                compress_type = compress_types.get(rel_path, ZIP_DEFLATED)
-                if compress_type != ZIP_STORED:
-                    compress_type = ZIP_DEFLATED
-                payload = _normalize_hwpml_compat_root(
-                    rel_path,
-                    (root / rel_path).read_bytes(),
-                )
-                archive.writestr(rel_path, payload, compress_type=compress_type)
+    # The archive is built and checked in memory; only then is it written, with the engine's one
+    # atomic writer, which makes the output's folder and takes it back when the write fails: a call
+    # that writes no file leaves no folder (and no temporary file) either.
+    buffer = io.BytesIO()
+    with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
+        archive.write(root / "mimetype", "mimetype", compress_type=ZIP_STORED)
+        for rel_path in ordered_paths:
+            if rel_path == "mimetype":
+                continue
+            compress_type = compress_types.get(rel_path, ZIP_DEFLATED)
+            if compress_type != ZIP_STORED:
+                compress_type = ZIP_DEFLATED
+            payload = _normalize_hwpml_compat_root(
+                rel_path,
+                (root / rel_path).read_bytes(),
+            )
+            archive.writestr(rel_path, payload, compress_type=compress_type)
+    data = buffer.getvalue()
 
-        open_safety = _summarize_pack_validation(tmp_path)
-        os.replace(tmp_path, destination)
-    except BaseException:
-        if tmp_path is not None:
-            try:
-                tmp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-        _remove_made_dirs(made)
-        raise
+    open_safety = _summarize_pack_validation(data)
+    write_bytes_atomically(destination, data, make_parents=True)
 
     return PackResult(
         output_path=destination,
