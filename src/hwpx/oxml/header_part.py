@@ -1134,6 +1134,10 @@ class HwpxOxmlHeader:
         Hancom output.
         """
 
+        from ..errors import require_text_arguments
+
+        # written as they are: checked before the style is made (a wrong eng_name left a half-made style)
+        require_text_arguments(("style_type", style_type), ("eng_name", eng_name))
         styles = self._styles_element(create=True)
         if styles is None:  # pragma: no cover - defensive branch
             # The four sibling ensure_* guards above predate the typed-error

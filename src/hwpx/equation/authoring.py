@@ -791,6 +791,10 @@ def estimate_equation_size(script: str, *, font_size: float = 11.0) -> tuple[int
     Windows it keeps the stored box and lays the page out with it (see
     :func:`hwpx.equation.measure.measure_equation`). A *font_size* that is not a
     positive number of points is refused (``shape-equation-base-unit-value``).
+
+    For a script the measurer cannot follow (too long, nested too deep) the box is an estimate from its
+    visible length; this function returns the same two numbers either way. Whether it is one is read from
+    ``measure_equation(script).estimated`` (and why, from its ``fallback``).
     """
 
     from ..oxml.shape_position import equation_base_unit

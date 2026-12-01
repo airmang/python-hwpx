@@ -239,11 +239,56 @@ def _size_factor(base_unit: int) -> float:
 
 
 class EquationSize(NamedTuple):
-    """An equation box in HWPUNIT and its ``baseLine`` (percent of the height)."""
+    """An equation box in HWPUNIT and its ``baseLine`` (percent of the height).
+
+    :attr:`fallback` is ``None`` when the box was measured from the script's structure; otherwise the
+    measurer could not follow the script and the box is an estimate from its visible length, one line
+    high (#830): ``"too-long"`` (longer than ``MAX_SOURCE_LENGTH``), ``"too-deep"`` (groups nested deeper
+    than ``MAX_GROUP_DEPTH``) or ``"unreadable"``. The tuple itself is the same three numbers either way.
+    """
 
     width: int
     height: int
     base_line: int
+
+    @property
+    def fallback(self) -> str | None:
+        """Why the box is an estimate from the script's length, or ``None`` when it was measured."""
+
+        return None
+
+    @property
+    def estimated(self) -> bool:
+        """True when the box is an estimate from the script's length (:attr:`fallback`)."""
+
+        return self.fallback is not None
+
+
+class _FallbackEquationSize(EquationSize):
+    """An :class:`EquationSize` estimated from the script's length; reads and compares as one."""
+
+    __slots__ = ()
+    _reason: str = "unreadable"
+
+    @property
+    def fallback(self) -> str | None:
+        return self._reason
+
+    def __repr__(self) -> str:
+        return "EquationSize" + super().__repr__()[len(type(self).__name__):]
+
+    def __reduce__(self) -> tuple[object, ...]:  # pickled as the plain size it reads as
+        return (EquationSize, tuple(self))
+
+
+class _TooLongEquationSize(_FallbackEquationSize):
+    __slots__ = ()
+    _reason = "too-long"
+
+
+class _TooDeepEquationSize(_FallbackEquationSize):
+    __slots__ = ()
+    _reason = "too-deep"
 
 
 @dataclass
@@ -657,7 +702,7 @@ def measure_equation(script: str, *, base_unit: int = 1100) -> EquationSize:
     """Return the box and baseline Hancom gives *script* at *base_unit* (1/100 pt).
 
     A script the measurer cannot follow gets a box from its visible length,
-    one line high.
+    one line high; the result's ``fallback`` then says why (``estimated`` is true).
 
     Raises:
         HwpxValueError: *base_unit* is not a positive whole number (code ``shape-equation-base-unit-value``).
@@ -671,19 +716,21 @@ def measure_equation(script: str, *, base_unit: int = 1100) -> EquationSize:
         )
     text = script.strip()
     box: _Box | None = None
+    kind: type[EquationSize] = _TooLongEquationSize
     if len(text) <= MAX_SOURCE_LENGTH:
         measurer = _Measurer(_tokenize(text))
+        kind = EquationSize
         try:
             box = measurer.sequence(0)
         except RecursionError:
-            box = None
+            box, kind = None, _FallbackEquationSize
         if measurer.too_deep:
-            box = None
+            box, kind = None, _TooDeepEquationSize
     if box is None:
         visible = len(text.replace("{", "").replace("}", "").replace(" ", ""))
         box = _Box(max(1, visible) * _LOWER, _ASCENT, _DESCENT)
     height = max(box.height, _ASCENT + _DESCENT)
-    return EquationSize(
+    return kind(
         width=max(1, round((box.width + _SAFETY) * base_unit * _size_factor(base_unit))),
         height=max(1, round(height * base_unit)),
         base_line=max(1, min(100, round(100 * box.ascent / height))),

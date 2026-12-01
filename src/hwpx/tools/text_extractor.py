@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Dict, Iterator, Mapping, Optional, Sequence, Tuple, Union, Literal
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from ..opc.relationships import (
     is_section_part_name,
@@ -32,6 +33,47 @@ __all__ = [
 ]
 
 DEFAULT_NAMESPACES: Dict[str, str] = dict(OWPML_DEFAULT_NAMESPACES)
+
+
+_DAMAGED_SUGGESTION = "내려받기·복사가 끝까지 됐는지 확인하고 원본을 다시 받으세요."
+
+
+def give_archive_code(error: BaseException, source: object = None) -> None:
+    """Put on *error* the ``code``, ``suggestion`` and ``context`` ``HwpxDocument.open`` gives the same
+    input: for ``zipfile.BadZipFile`` refusing *source*, worded by what it is (``open-hwp5-not-package``
+    for a ``.hwp`` file, ``open-archive-damaged`` for a cut one, ``open-not-hwpx``, ``open-empty-file``);
+    for a member that does not read back (``BadZipFile``/``zlib.error``/``EOFError``, *source* left out),
+    ``open-archive-damaged``.
+
+    The exception stays the one ``zipfile`` raised: its type, message, arguments and traceback do
+    not change (#811), so ``except BadZipFile`` and every log line read as before. The caller
+    re-raises it with a bare ``raise``.
+    """
+
+    import io
+    from zipfile import BadZipFile
+
+    from ..opc.package import HwpxPackage
+
+    if getattr(error, "code", None) is not None:
+        return
+    code: str = "open-archive-damaged"
+    suggestion: str | None = _DAMAGED_SUGGESTION
+    context: dict[str, object] = {}
+    if source is not None and isinstance(error, BadZipFile):
+        stream = io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else source
+        try:
+            described = HwpxPackage._not_an_archive(stream, error)  # type: ignore[arg-type]
+        except Exception:  # noqa: BLE001 - describing the input must not replace the error being raised
+            described = None
+        if described is not None:
+            code, suggestion, context = described.code, described.suggestion, dict(described.context)
+    try:
+        error.code = code  # type: ignore[attr-defined]
+        error.suggestion = suggestion  # type: ignore[attr-defined]
+        error.context = context  # type: ignore[attr-defined]
+    except AttributeError:  # pragma: no cover - an exception type that takes no attributes
+        return
 
 _SECTION_PATTERN = re.compile(r"^section(\d+)\.xml$", re.IGNORECASE)
 
@@ -188,7 +230,11 @@ class TextExtractor:
                 self._zip = self._source
                 self._owns_zip = False
             else:
-                self._zip = ZipFile(self._source)  # type: ignore[arg-type]
+                try:
+                    self._zip = ZipFile(self._source)  # type: ignore[arg-type]
+                except BadZipFile as error:  # a .hwp, a cut file: the same error, with a code (#811)
+                    give_archive_code(error, self._source)
+                    raise
                 self._owns_zip = True
             guard_zip_file(self._zip)
         return self._zip
@@ -217,7 +263,11 @@ class TextExtractor:
         archive = self.open()
         section_files = list(self._iter_section_files(archive))
         for index, name in enumerate(section_files):
-            data = read_member(archive, name)
+            try:
+                data = read_member(archive, name)
+            except (BadZipFile, zlib.error, EOFError) as error:  # a damaged member: the same error, with a code
+                give_archive_code(error)
+                raise
             element = parse_xml_stdlib(data, part_name=name)
             yield SectionInfo(index=index, name=name, element=element)
 

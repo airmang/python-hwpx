@@ -219,5 +219,6 @@ def test_an_empty_change_set_touches_nothing() -> None:
     report = doc.text.apply_changes({})
     assert report.to_dict() == {
         "ok": True, "changed": [], "unknownIds": [], "unchanged": [], "rewritten": [], "overflow": [], "warnings": [],
+        "unmeasured": [],
     }
     assert doc.to_bytes() == before

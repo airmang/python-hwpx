@@ -589,6 +589,10 @@ class HwpxOxmlSectionProperties:
         ``hp:secPr``.
         """
 
+        from ..errors import require_text_arguments
+
+        # written into the XML as they are: checked before anything changes
+        require_text_arguments(("col_type", col_type), ("layout", layout), ("separator_type", separator_type))
         if same_size:
             validate_column_gap(same_gap)  # checked before anything changes, as the separator below
         sizes = column_shares(column_widths) if column_widths and not same_size else []
@@ -785,6 +789,17 @@ class HwpxOxmlSectionProperties:
         char_grid: int | None = None,
         wonggoji_format: bool | None = None,
     ) -> None:
+        values: dict[str, str] = {}  # made before anything changes: a wrong type left lineGrid written
+        for name, value in (("lineGrid", line_grid), ("charGrid", char_grid)):
+            if value is None:
+                continue
+            try:
+                values[name] = str(max(value, 0))
+            except TypeError:
+                from ..errors import argument_type_error
+
+                argument = "line_grid" if name == "lineGrid" else "char_grid"
+                raise argument_type_error(argument, value, "an int (HWPUNIT) or None") from None
         element = self.element.find(f"{_HP}grid")
         if element is None:
             element = _append_child(
@@ -795,10 +810,7 @@ class HwpxOxmlSectionProperties:
             self.section.mark_dirty()
 
         changed = False
-        for name, value in (("lineGrid", line_grid), ("charGrid", char_grid)):
-            if value is None:
-                continue
-            safe_value = str(max(value, 0))
+        for name, safe_value in values.items():
             if element.get(name) != safe_value:
                 element.set(name, safe_value)
                 changed = True
@@ -945,6 +957,9 @@ class HwpxOxmlSectionProperties:
         border: str | None = None,
         fill: str | None = None,
     ) -> None:
+        from ..errors import require_text_arguments
+
+        require_text_arguments(("border", border), ("fill", fill))  # before the element is made
         element = self.element.find(f"{_HP}visibility")
         if element is None:
             element = _append_child(

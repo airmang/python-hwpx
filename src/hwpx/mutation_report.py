@@ -262,16 +262,42 @@ class MutationReport:
     path: str | None = None
     quality: "VisualCompleteReport | None" = None
     editor_open_safety: "EditorOpenSafetyReport | None" = field(default=None, compare=False)
+    #: What the save did to the document on its own besides the caller's edits, one line each with a
+    #: leading code (``section-properties-not-first: ...`` when it moved a section's settings to the
+    #: first paragraph). Empty for most saves; ``to_dict()`` has ``notices`` only when there are some.
+    notices: tuple[str, ...] = ()
     schema_version: str = field(default=MUTATION_REPORT_SCHEMA, init=False)
 
     @property
     def ok(self) -> bool:
+        """True when **no check failed** -- not that every check ran (#829).
+
+        A check that did not run reads ``not_performed`` in :attr:`verification` and does not make ``ok``
+        false: a receipt whose four checks all read ``not_performed`` is ``ok``, and so is every ``doc.save``
+        receipt, whose ``visual`` check runs only with a render oracle. Read :attr:`unverified` for the checks
+        that did not run, and :attr:`verified` for "every check ran and passed". ``to_dict()["ok"]`` is this
+        value; the ``verification`` object next to it says which checks ran.
+        """
+
         return "failed" not in (
             self.verification.package,
             self.verification.open_safety,
             self.verification.reopen,
             self.verification.visual,
         )
+
+    @property
+    def unverified(self) -> tuple[str, ...]:
+        """The checks that did not run (``not_performed``), by their ``verification`` key: ``"package"``,
+        ``"openSafety"``, ``"reopen"``, ``"visual"``. Empty when all four ran."""
+
+        return tuple(name for name, value in self.verification.to_dict().items() if value == "not_performed")
+
+    @property
+    def verified(self) -> bool:
+        """True only when all four checks ran and passed: a check that did not run never reads as a pass."""
+
+        return self.ok and not self.unverified
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -287,6 +313,8 @@ class MutationReport:
         }
         if self.quality is not None:
             data["quality"] = self.quality.to_dict()
+        if self.notices:
+            data["notices"] = list(self.notices)
         return data
 
 

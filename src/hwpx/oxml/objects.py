@@ -1554,6 +1554,15 @@ def _write_draw_text(
     vert_align: str | None = None,
 ) -> DrawText:
     vert_align = validate_draw_text_vert_align(vert_align)
+    from ..errors import argument_type_error, require_text_arguments
+
+    # made before anything is written: a margin that is not a dict left the text box half-made
+    require_text_arguments(("name", name))
+    resolved_margin = margin or _DRAW_TEXT_DEFAULT_MARGIN
+    try:
+        margins = {side: str(resolved_margin.get(side, _DRAW_TEXT_DEFAULT_MARGIN[side])) for side in _DRAW_TEXT_DEFAULT_MARGIN}
+    except AttributeError:
+        raise argument_type_error("margin", margin, "a dict of left/right/top/bottom (HWPUNIT) or None") from None
     element = host.find(f"{_HP}drawText")
     if element is None:
         element = _append_child(host, f"{_HP}drawText", {})
@@ -1575,11 +1584,10 @@ def _write_draw_text(
         sublist.set("vertAlign", vert_align)
 
     margin_element = element.find(f"{_HP}textMargin")
-    resolved_margin = margin or _DRAW_TEXT_DEFAULT_MARGIN
     if margin_element is None:
         margin_element = _append_child(element, f"{_HP}textMargin", {})
     for side in ("left", "right", "top", "bottom"):
-        margin_element.set(side, str(resolved_margin.get(side, _DRAW_TEXT_DEFAULT_MARGIN[side])))
+        margin_element.set(side, margins[side])
 
     section.mark_dirty()
     return DrawText(element, section)

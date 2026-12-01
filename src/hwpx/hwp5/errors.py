@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 # Defined in hwpx.errors so that ``import hwpx`` does not load this package;
@@ -34,12 +34,21 @@ class Hwp5ConversionReport:
 
     unconverted: Mapping[str, int]
     dropped: Mapping[str, int]
+    #: Signs of a damaged file the reader read past, by kind (``malformed-controls``, ``paragraph-text-short``,
+    #: ``section-level-jumps``, ``docinfo-level-jumps``, ``section-count-mismatch``): the document opened may
+    #: lack content of the file. Opening warns about them (:class:`Hwp5ConversionWarning`). Empty for a sound
+    #: file (#829).
+    damaged: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod
-    def of(cls, unconverted: Mapping[str, int], dropped: Mapping[str, int]) -> "Hwp5ConversionReport":
-        """A report holding read-only copies of *unconverted* and *dropped*."""
+    def of(
+        cls, unconverted: Mapping[str, int], dropped: Mapping[str, int], damaged: Mapping[str, int] | None = None
+    ) -> "Hwp5ConversionReport":
+        """A report holding read-only copies of *unconverted*, *dropped* and *damaged*."""
 
-        return cls(MappingProxyType(dict(unconverted)), MappingProxyType(dict(dropped)))
+        return cls(
+            MappingProxyType(dict(unconverted)), MappingProxyType(dict(dropped)), MappingProxyType(dict(damaged or {}))
+        )
 
 
 def damaged(message: str, **context: object) -> Hwp5Error:

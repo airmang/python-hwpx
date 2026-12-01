@@ -153,7 +153,11 @@ revision·session 제어는 automation workflow를 사용한다. 응답은 요�
   둘이 다르고 `fallbackUsed=true`가 된다.
 - `changedParts[].reason` — `"dirty-part"`(에디터가 사전 선언한 변경) 또는
   `"unexpected"`(선언하지 않았는데 바뀐 part). `unexpected`가 하나라도 있으면
-  patch 등급이 아니다.
+  patch 등급이 아니다. 견주는 기준은 문서를 연 파일이나 마지막으로 **저장한** 파일이다.
+  `to_bytes()`는 바이트를 돌려줄 뿐 기준을 옮기지 않으므로, 그 뒤의 저장도 그 편집을 이
+  목록에 싣는다.
+- `notices` — 저장이 호출자의 편집 말고 스스로 한 일(한 줄씩, 앞에 코드). 예: 구역 설정을
+  첫 문단으로 옮긴 저장은 `section-properties-not-first: ...`. 없으면 키가 없다.
 - `changedParts[].ranges` — byte-splice 경로에서만 채워지는 변경 스팬. rebuild 등급
   part는 페이로드 전체가 변경이므로 `null`이다. 좌표계는 항상
   `uncompressed-part-bytes`(압축 해제된 part 바이트)로 명시된다 — ZIP 압축 오프셋과

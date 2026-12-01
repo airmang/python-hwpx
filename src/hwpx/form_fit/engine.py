@@ -52,6 +52,13 @@ class FitEngine:
         field_id: str | None = None,
     ) -> FitResult:
         result = self._fit_decide(value, slot, policy, field_id=field_id)
+        if getattr(slot, "vertical_text", False) and (value or "") != "":
+            # Every branch measures horizontal lines: a verdict on vertical text is never high (#830).
+            from .measure import VERTICAL_TEXT_NOTE
+
+            result.confidence = "low"
+            if VERTICAL_TEXT_NOTE not in result.warnings:
+                result.warnings.append(VERTICAL_TEXT_NOTE)
         inline_count = int(getattr(slot, "inline_object_count", 0) or 0)
         if inline_count and (value or "") != "":
             inline_width = float(getattr(slot, "inline_object_width", 0.0) or 0.0)

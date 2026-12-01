@@ -112,6 +112,8 @@ class HwpxDocument(metaclass=_DocumentType):
     ):
         self._package = package
         self._root = root
+        # doc.package.save writes the package alone: it asks the document what it has not put in yet.
+        _persistence.watch_package_saves(self)
         self._managed_resources = list(managed_resources)
         self._closed = False
         self.validate_on_save = validate_on_save
@@ -241,7 +243,9 @@ class HwpxDocument(metaclass=_DocumentType):
         package._source_archive = None  # converted, not opened from an HWPX file: no records to keep
         root = HwpxOxmlDocument.from_package(package)
         document = cls(package, root)
-        document._hwp5_report = Hwp5ConversionReport.of(converted.report.unconverted, converted.report.dropped)
+        document._hwp5_report = Hwp5ConversionReport.of(
+            converted.report.unconverted, converted.report.dropped, converted.report.damaged
+        )
         if isinstance(source, (str, PathLike)):
             document._hwp5_source_path = os.path.abspath(os.fspath(source))
         skipped = converted.report.unconverted
@@ -249,6 +253,14 @@ class HwpxDocument(metaclass=_DocumentType):
             summary = ", ".join(f"{kind} x{count}" for kind, count in sorted(skipped.items()))
             warnings.warn(
                 f"HWP content not converted into the document model: {summary}",
+                Hwp5ConversionWarning,
+                stacklevel=3,
+            )
+        damage = converted.report.damaged
+        if damage:  # read past, and reported nowhere until 7.1 (conversion_report.damaged)
+            summary = ", ".join(f"{kind} x{count}" for kind, count in sorted(damage.items()))
+            warnings.warn(
+                f"the HWP file shows damage the reader read past; the document may lack some of its content: {summary}",
                 Hwp5ConversionWarning,
                 stacklevel=3,
             )

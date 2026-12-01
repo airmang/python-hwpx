@@ -47,7 +47,11 @@ from .patch import (
     _strip_paragraph_layout_cache,
     _text_edit_for_paragraph,
     _finalize,
+    _gate_refusal_returns_the_source,
+    _warn_partial_apply,
     _refuse_hwp_output,
+    _refuse_invalid_text,
+    _written_texts,
 )
 
 # --- byte-level table / row / cell parsing (namespace-prefix agnostic) ---------
@@ -520,6 +524,9 @@ class CellFillResult:
     open_safety: dict[str, Any]
     # 구조 op별 해석·검증 결과(승인 근거) — dry-run 상의 루프의 기계 증거.
     transcript: tuple[dict[str, Any], ...] = ()
+    #: Fills that matched but were not applied because another address or op was refused and the
+    #: call asked for all or nothing (``partial=False``). Empty otherwise.
+    discarded: tuple[CellApplied, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -537,6 +544,8 @@ class CellFillResult:
         }
         if self.transcript:
             out["transcript"] = list(self.transcript)
+        if self.discarded:
+            out["discarded"] = [a.to_dict() for a in self.discarded]
         return out
 
     def as_mutation_report(self, *, source: bytes | str | Path | None = None) -> MutationReport:
@@ -786,6 +795,7 @@ def resolve_cell_target(
     )
 
 
+@_gate_refusal_returns_the_source
 def fill_cells(
     source: str | Path | bytes,
     cells: Sequence[Mapping[str, Any] | Any],
@@ -793,6 +803,7 @@ def fill_cells(
     output_path: str | Path | None = None,
     fit_max_lines: int | None = None,
     min_font_pt: float = 8.0,
+    partial: bool | None = None,
 ) -> CellFillResult:
     """Byte-preserving fill of table cells by ``(table_index, row, col)`` address.
 
@@ -807,9 +818,19 @@ def fill_cells(
     its template font is shrunk — the smallest font ``>= min_font_pt`` that fits
     (form_fit FitEngine) is materialised as a real ``charPr`` and the cell's run
     points at it. Column widths and the rest of the document are untouched.
+
+    *partial* says what a refused address does to the others. ``partial=False`` is all or nothing:
+    one refused address and nothing is applied or written (the target and folder stay as they were,
+    ``data`` is the source, the fills that matched are in ``discarded``). ``None`` (the default) and
+    ``True`` apply the rest and write it, reporting the refused ones in ``skipped`` with ``ok`` False,
+    as through 7.0 -- so calling again applies those fills twice. In 8.0 ``partial=False`` becomes
+    the default: a call that leaves ``partial`` out and has an address refused while others are
+    applied gets a :class:`DeprecationWarning` (none when nothing is refused).
     """
     _refuse_hwp_output(output_path)
+    _refuse_invalid_text(_written_texts(cells), argument="cells")
     source_bytes = _read_source_bytes(source)
+    whole = partial is False
     if not cells:
         open_safety, _ = _finalize(source_bytes, output_path, source=source)
         return CellFillResult(source_bytes, (), (), (), True, "none", open_safety)
@@ -837,7 +858,7 @@ def fill_cells(
 
     if not by_section:
         # every spec was an unresolvable anchor -> source unchanged, skips reported.
-        open_safety, _ = _finalize(source_bytes, output_path, source=source)
+        open_safety, _ = _finalize(source_bytes, None if whole and skipped else output_path, source=source)
         return CellFillResult(source_bytes, tuple(applied), tuple(skipped), (), True, "none", open_safety)
 
     changed_parts: dict[str, bytes] = {}
@@ -915,6 +936,15 @@ def fill_cells(
             new_section = _apply_edits(section_xml, section_edits)
             if new_section != section_xml:
                 changed_parts[section_path] = new_section
+
+    if whole and skipped:
+        # All or nothing: one refused address and nothing is applied or written.
+        open_safety, _ = _finalize(source_bytes, None, source=source)
+        return CellFillResult(
+            source_bytes, (), tuple(skipped), (), True, "none", open_safety, discarded=tuple(applied)
+        )
+    if partial is None and skipped and applied:
+        _warn_partial_apply("fill_cells", len(skipped))
 
     if header_changed and header_name and header_xml is not None:
         changed_parts[header_name] = header_xml
@@ -2622,12 +2652,14 @@ def _table_dims(table: str | bytes) -> str:
     return f"{m.group(4)}x{m.group(3)}"
 
 
+@_gate_refusal_returns_the_source
 def apply_table_ops(
     source: str | Path | bytes,
     ops: Sequence[Mapping[str, Any]],
     *,
     output_path: str | Path | None = None,
     dry_run: bool = False,
+    partial: bool | None = None,
 ) -> CellFillResult:
     """Apply structure ops (then cell fills) to a document, byte-region splicing
     each changed table back so untouched bytes stay identical.
@@ -2671,9 +2703,17 @@ def apply_table_ops(
     전부 실제) but never writes ``output_path`` — 상의 루프에서 "이 계획이 무엇을
     바꾸는지"를 transcript(구조 op별 해석·전후 dims)와 applied(old→new 텍스트)로
     보여주는 승인 근거용.
+
+    *partial* is what :func:`fill_cells` takes: ``partial=False`` applies and writes nothing when any
+    op (structure, line spacing or fill) is refused -- the target stays as it was, ``data`` is the
+    source and the transcript marks the ops that would have applied ``"discarded"``. ``None`` (the
+    default) and ``True`` apply the rest, as through 7.0; ``None`` warns as :func:`fill_cells` does
+    (one :class:`DeprecationWarning` for the call) when it applied some and refused others.
     """
     _refuse_hwp_output(output_path)
+    _refuse_invalid_text(_written_texts(ops), argument="ops")
     source_bytes = _read_source_bytes(source)
+    whole = partial is False
     struct_ops = [o for o in ops if o.get("op") not in ("fill_cell", "set_cell_line_spacing")]
     spacing_ops = [o for o in ops if o.get("op") == "set_cell_line_spacing"]
     fill_ops = [{**o, "section_path": o.get("section_path") or o.get("sectionPath") or "Contents/section0.xml"}
@@ -2799,9 +2839,18 @@ def apply_table_ops(
         if intermediate != source_bytes:
             changed.update(e["sectionPath"] for e in sp_transcript if "would_apply" in e.get("status", "") or e.get("status") == "applied")
 
+    if whole and skipped:
+        return _nothing_applied(source_bytes, source, tuple(skipped), transcript, ())
+
     effective_output = None if dry_run else output_path
     if fill_ops:
-        fres = fill_cells(intermediate, fill_ops, output_path=effective_output)
+        # The fills are judged with this call's choice; the warning about it is this call's own.
+        fres = fill_cells(intermediate, fill_ops, output_path=effective_output,
+                          partial=True if partial is None else partial)
+        if whole and fres.skipped:
+            return _nothing_applied(source_bytes, source, fres.skipped, transcript, fres.discarded)
+        if partial is None and (skipped or fres.skipped) and (changed or fres.applied):
+            _warn_partial_apply("apply_table_ops", len(skipped) + len(fres.skipped))
         return CellFillResult(
             fres.data, fres.applied, tuple(skipped) + fres.skipped,
             tuple(sorted(changed | set(fres.changed_parts))),
@@ -2811,6 +2860,8 @@ def apply_table_ops(
             tuple(transcript),
         )
 
+    if partial is None and skipped and changed:
+        _warn_partial_apply("apply_table_ops", len(skipped))
     open_safety, _ = _finalize(intermediate, effective_output, source=source)
     return CellFillResult(
         intermediate, (), tuple(skipped), tuple(sorted(changed)),
@@ -2818,6 +2869,24 @@ def apply_table_ops(
         "partial-local-record-copy" if changed else "none", open_safety,
         tuple(transcript),
     )
+
+
+def _nothing_applied(
+    source_bytes: bytes,
+    source: str | Path | bytes,
+    skipped: tuple[CellSkipped, ...],
+    transcript: Sequence[dict[str, Any]],
+    discarded: tuple[CellApplied, ...],
+) -> CellFillResult:
+    """The result of an all-or-nothing ``apply_table_ops`` that refused an op: nothing applied or
+    written, the ops that would have applied marked ``"discarded"`` in the transcript."""
+
+    open_safety, _ = _finalize(source_bytes, None, source=source)
+    marked = tuple(
+        {**entry, "status": "discarded"} if entry.get("status") in ("applied", "would_apply") else entry
+        for entry in transcript
+    )
+    return CellFillResult(source_bytes, (), skipped, (), True, "none", open_safety, marked, discarded)
 
 
 # --- P3: real-Hancom oracle gate for form-fill (FR-005) -----------------------
@@ -2945,6 +3014,7 @@ _TC_AFTER_TBL = re.compile(
 _TC_CAPTION = re.compile(r"\(\d+\)\s*\S{1,8}")
 
 
+@_gate_refusal_returns_the_source
 def strip_trailing_table_captions(
     source: str | Path | bytes, *, output_path: str | Path | None = None
 ) -> CellFillResult:
@@ -2961,6 +3031,7 @@ def strip_trailing_table_captions(
     )
 
 
+@_gate_refusal_returns_the_source
 def strip_trailing_table_text(
     source: str | Path | bytes, *, predicate: Callable[[str], bool],
     output_path: str | Path | None = None,

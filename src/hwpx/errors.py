@@ -207,6 +207,16 @@ def argument_type_error(
     )
 
 
+def require_text_arguments(*pairs: tuple[str, object]) -> None:
+    """Refuse the first ``(argument, value)`` of *pairs* whose value is neither ``None`` nor a ``str``
+    (:func:`argument_type_error`): the value is written into XML as it is (a name, a word of the
+    schema), and a method checks it before it changes anything."""
+
+    for argument, value in pairs:
+        if value is not None and not isinstance(value, str):
+            raise argument_type_error(argument, value, "a str or None")
+
+
 _Func = TypeVar("_Func", bound=Callable[..., Any])
 
 
@@ -435,7 +445,9 @@ ERROR_CODES: dict[str, str] = {
     # -- 표 셀 -----------------------------------------------------------
     "cell-margin-value": "셀 여백 값이 0 이상 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부).",
     "cell-border-edit-unsupported": "셀 테두리 편집 대상 스타일이 없거나 모호하거나 네 변이 온전하지 않다(또는 색·선 종류가 잘못됐다).",
-    "table-margin-value": "표 바깥·안 여백 값이 0 이상 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부).",
+    "table-cell-span-invalid": "읽은 표 칸의 병합 값(hp:cellSpan 의 rowSpan·colSpan)이 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다.",
+    "table-cell-address-invalid": "읽은 표 칸의 주소(hp:cellAddr 의 rowAddr·colAddr)가 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다.",
+    "table-margin-value":"표 바깥·안 여백 값이 0 이상 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부).",
     "table-cell-vertical-alignment-value": "칸 세로 정렬(vertical_alignment)이 TOP·CENTER·BOTTOM 중 하나가 아니다.",
     "table-alignment-value": "표 가로 정렬(alignment)이 LEFT·CENTER·RIGHT 중 하나가 아니거나 문서 머리 정보가 없다.",
     "table-page-split-value": "표가 쪽 경계에서 나뉘는 방식(page_split)이 TABLE·CELL·NONE 중 하나가 아니다.",
@@ -476,11 +488,15 @@ ERROR_CODES: dict[str, str] = {
     # -- 문서 파트(doc.parts) ----------------------------------------------
     "parts-no-header-part": "문서에 header.xml 파트가 없다(doc.parts 경로).",
     "package-text-replacement-key-empty": "치환할 텍스트(키)가 비어 있다.",
+    "package-text-line-break-outside-paragraph": "replace_package_text 의 값에 줄바꿈이 있는데, 그 키가 문단 글(hp:t) 밖(content.hpf 메타데이터·필드 인자 등)에서 찾아졌다. 그곳에는 줄바꿈 요소가 없어 거부한다(아무것도 쓰지 않았다).",
+    "text-invalid-xml-character": "쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다).",
     "parts-auto-spacing-unknown-para-pr": "그 id 의 hh:paraPr 를 문서에서 찾지 못했다.",
     "header-compat-empty-target-program": "target_program 값이 비어 있다.",
     "header-compat-empty-flag-name": "layout compatibility 플래그 이름이 비어 있다.",
+    "header-compat-flag-name-invalid": "layout compatibility 플래그 이름이 XML 요소 이름이 될 수 없다(숫자로 시작, 빈칸·콜론). 아무것도 바꾸지 않았다.",
     "header-compat-empty-license-mark-type": "라이선스 표시 mark_type 값이 비어 있다.",
     "parts-license-mark-incomplete": "라이선스 표시가 없는 문서에 license_type·license_flag 를 함께 주지 않고 표시를 쓰려 했다.",
+    "parts-license-mark-invalid": "라이선스 표시의 license_flag·license_lang 이 정수로 읽히지 않는다. 아무것도 바꾸지 않았다.",
     "master-page-in-use": "지우려는 바탕쪽을 아직 어떤 절이 참조한다.",
     "master-page-manifest-missing": "content.hpf 매니페스트에 opf:manifest 요소가 없다.",
     "master-page-not-found": "그 id의 바탕쪽 파트가 문서에 없다.",
@@ -680,6 +696,7 @@ ERROR_CODES: dict[str, str] = {
     "track-match-not-found": "문단에서 찾을 문자열을 찾지 못했다.",
     "track-match-crosses-markup": "찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다.",
     "track-paragraph-empty": "지울 텍스트가 문단에 없다.",
+    "track-char-pr-invalid": "변경 추적 삽입의 char_pr_id_ref 가 글자 모양 번호(정수나 그 숫자 글)가 아니다. 아무것도 바꾸지 않았다.",
     "track-change-not-found": "그 id 의 변경 추적 항목이 문서에 없다(doc.tracking.changes 로 본다).",
     "track-format-change-unconfirmed": "글자·문단 모양 변경 추적(CharShape/ParaShape)은 쓰지도 거절하지도 않는다(본문이 가리키는 것은 수락도) — 한/글 2024는 스키마대로 쓴 서식 변경을 저장 때 버린다.",
     "track-selector-conflict": "수락·거절할 변경을 change 와 author 로 함께 골랐다(하나만 준다).",
@@ -707,6 +724,7 @@ ERROR_CODES: dict[str, str] = {
     "text-highlight-match-crosses-markup": "찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다.",
     "text-highlight-color-invalid": "형광펜 색이 #RRGGBB 6자리 16진 형식이 아니다.",
     "text-outline-budget": "outline 의 글자·항목 예산이 1보다 작다.",
+    "text-tracked-deletions-invalid": "export_text·doc.text.plain 의 tracked_deletions 가 'keep'(지운 글도 쓴다, 기본)·'drop'(뺀다) 밖이다.",
     "text-block-unknown": "outline 의 after 에 준 글 덩어리 id 가 문서에 없다.",
     # -- 저장·패키지 -----------------------------------------------------
     "save-failed": "저장 경로가 아무것도 쓰기 전에 fail-closed 했다.",
@@ -721,6 +739,9 @@ ERROR_CODES: dict[str, str] = {
     "save-target-folder-missing": "저장할 경로의 상위 폴더가 없다.",
     "save-target-is-folder": "저장할 경로가 폴더다.",
     "save-target-unwritable": "저장할 파일을 쓰지 못했다(운영체제 오류, 종류는 context.os_error).",
+    "save-target-stream-not-seekable": "저장할 스트림이 제자리(tell)와 되읽기·이동을 지원하지 않아, 실패했을 때 되돌릴 수 없다. 아무것도 쓰지 않았다. 경로나 io.BytesIO 같은 스트림에 저장한다.",
+    "save-target-stream-short-write": "저장할 스트림이 문서 바이트를 다 받지 않았다(write 가 준 것보다 적게 썼다). 스트림은 저장 전대로 되돌렸다.",
+    "save-quality-invalid-type": "doc.save 의 quality 가 hwpx.QualityPolicy 도 None 도 아니다. 문서를 바꾸기 전에 거부한다.",
     "open-safety-failed": "산출 패키지가 편집기 열기 안전성 검사를 통과하지 못했다.",
     "open-input-unsafe": "입력이 안전한 읽기 한도(ZIP 항목 수·크기·압축률·경로, XML 크기·깊이)를 넘었다(HwpxSecurityError, ValueError 이기도 하다).",
     "package-invalid":"패키지(HwpxPackage)가 계약을 어겼다(까닭을 따로 가리지 않은 HwpxPackageError 기본값).",
@@ -736,7 +757,7 @@ ERROR_CODES: dict[str, str] = {
     "open-is-folder": "문서 파일 대신 폴더 경로를 주었다(IsADirectoryError 이기도 하다).",
     "open-invalid-type": "HwpxDocument.open 에 경로·bytes·이진 스트림이 아닌 값을 주었다.",
     "open-encrypted": "암호가 걸린 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에).",
-    "open-hwp5-not-package": "HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다).",
+    "open-hwp5-not-package": "HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). TextExtractor·ObjectFinder·export_text 에 준 .hwp 도 이 코드다(그때는 zipfile.BadZipFile 그대로에 code·suggestion 만 단다).",
     "open-hwp3-unsupported": "HWP 3.x 이하 .hwp 문서다(열지 못한다).",
     "quality-gate-failed": "품질 게이트가 저장을 막았다(quality 코드는 context 에, 게이트의 VisualCompleteReport 는 SaveError.report).",
     "preservation-downgrade": "요청한 보존 등급을 저장이 달성하지 못했다.",

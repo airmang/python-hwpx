@@ -14,9 +14,10 @@ from collections.abc import Callable
 
 import io
 import re
+import zlib
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 from ..opc.security import guard_zip_file, parse_xml_stdlib, read_member
 from ..oxml._document_primitives import _text_element_content
@@ -321,10 +322,25 @@ def _labelled(text: str, label: str) -> str:
 def _section_xmls(source: HwpxDocument | bytes) -> list[ET.Element]:
     """Return a list of section root elements from *source*."""
     if isinstance(source, bytes):
-        with ZipFile(io.BytesIO(source)) as zf:
+        from .text_extractor import give_archive_code
+
+        try:
+            archive = ZipFile(io.BytesIO(source))
+        except BadZipFile as error:  # a .hwp, a cut file: the same error, with a code (#811)
+            give_archive_code(error, source)
+            raise
+        with archive as zf:
             guard_zip_file(zf)
             names = sorted(n for n in zf.namelist() if _SECTION_RE.match(n))
-            return [parse_xml_stdlib(read_member(zf, n), part_name=n) for n in names]
+            sections = []
+            for name in names:
+                try:
+                    data = read_member(zf, name)
+                except (BadZipFile, zlib.error, EOFError) as error:
+                    give_archive_code(error)
+                    raise
+                sections.append(parse_xml_stdlib(data, part_name=name))
+            return sections
     return [sec.element for sec in source._root.sections]
 
 
@@ -762,6 +778,7 @@ def export_text(
     masking_policy: "TextSanitizer | None" = None,
     list_labels: bool = False,
     notes: bool = False,
+    tracked_deletions: str = "keep",
 ) -> str:
     """Export document content as plain text.
 
@@ -774,8 +791,23 @@ def export_text(
     note's number (``1)``), then each paragraph of the note, starting with its number,
     and a line break. Notes are numbered in document order in their section's number
     format; notes numbered per page are numbered straight on.
+    Text deleted with change tracking (between ``hp:deleteBegin`` and ``hp:deleteEnd``) is written like
+    any other text by default (``tracked_deletions="keep"``, as 7.0 did); ``"drop"`` leaves it out, as
+    the text reads once the changes are accepted (``doc.tracking.accept()``). Which of the two Hancom's
+    text save writes has not been checked.
     """
+    if tracked_deletions not in ("keep", "drop"):
+        from ..errors import HwpxValueError
+
+        raise HwpxValueError(
+            f"tracked_deletions must be 'keep' or 'drop', got {tracked_deletions!r}",
+            code="text-tracked-deletions-invalid",
+            context={"requested": repr(tracked_deletions)[:80]},
+            suggestion="Pass tracked_deletions='keep' (deleted text written, the default) or 'drop' (left out).",
+        )
     sections = _section_xmls(source)
+    if tracked_deletions == "drop":
+        sections = [_without_tracked_deletions(section) for section in sections]
     labels = _ListLabels(_header_xml(source)) if list_labels else None
     note_labels = _NoteLabels(sections) if notes else None
     section_texts: list[str] = []
@@ -814,6 +846,43 @@ def export_text(
                 write_block(block)
         section_texts.append(paragraph_separator.join(para_texts))
     return section_separator.join(section_texts)
+
+
+_INLINE_ATOMS = frozenset({"tab", "lineBreak", "nbSpace", "fwSpace", "hyphen"})
+
+
+def _without_tracked_deletions(section: ET.Element) -> ET.Element:
+    """A copy of *section* without the text deleted with change tracking: what lies between a
+    ``hp:deleteBegin`` and its ``hp:deleteEnd`` (in one run, across runs or across paragraphs). Tables and
+    other objects in a deleted stretch stay, their text goes with it; the section itself is not touched."""
+
+    import copy
+
+    root = copy.deepcopy(section)
+    open_changes: set[str] = set()
+
+    def walk(element: ET.Element) -> None:
+        if open_changes:
+            element.text = None
+        for child in list(element):
+            name = child.tag.rsplit("}", 1)[-1] if isinstance(child.tag, str) else ""
+            key = child.get("TcId") or child.get("Id") or ""
+            if name == "deleteBegin":
+                open_changes.add(key)
+            elif name == "deleteEnd":
+                open_changes.discard(key)
+                if not key:
+                    open_changes.clear()
+            elif open_changes and name in _INLINE_ATOMS:
+                element.remove(child)  # a deleted tab or line break; its tail is deleted text too
+                continue
+            else:
+                walk(child)
+            if open_changes:
+                child.tail = None
+
+    walk(root)
+    return root
 
 
 def __getattr__(name: str) -> object:

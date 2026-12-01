@@ -123,7 +123,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | 묶음 11개(`doc.styles` …) | 멤버의 서명(꺼내기·세기 dunder 포함) | 201 |
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 423 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
-| `hwpx.objects` 87개 값 형식 | 필드 430 · 멤버 215 · enum 값 10 | 655 |
+| `hwpx.objects` 87개 값 형식 | 필드 432 · 멤버 215 · enum 값 10 | 657 |
 | 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 70 |
 <!-- public-surface-lock:end -->
 
@@ -423,10 +423,21 @@ MCP `analyze_form_fill`/`apply_form_fill`/`verify_form_fill`).
 주면 `hwpx.errors.HwpxValueError`(`save-format-unsupported`)입니다.
 
 이미 있는 `.hwp` 파일은 무엇으로도 덮어쓰지 않습니다(`Hwp5Error`, `hwp5-overwrite-existing`). 문서를 경로에 쓰는 길이 모두
-같은 판정(`hwpx.opc.package.refuse_existing_hwp_target`)을 거칩니다: `doc.save`(어느 형식이든), `doc.package.save`, 바이트 패치
+한 판정(`hwpx.opc.package.judge_document_target`)을 거칩니다: `doc.save`(어느 형식이든), `doc.package.save`, 바이트 패치
 (`paragraph_patch`·`fill_cells`·`apply_table_ops`·`apply_body_ops`·`replace_package_text` 등의 `output_path`, `dry_run` 포함),
 `apply_edit_plan`의 `output`, `hwpx-repair`·`hwpx-pack`(`--force`·`overwrite=True`여도). 거부하면 그 파일은 그대로입니다. 아직 없는
-`.hwp` 이름으로 쓰는 것(실험)은 그대로이고, 스트림 저장은 경로를 모르므로 보지 않습니다.
+`.hwp` 이름으로 쓰는 것(실험)은 그대로이고, 스트림 저장은 경로를 모르므로 보지 않습니다. 연 원본(`hwp5-overwrite-source`)과
+손실 원본(`hwp5-write-lossy-source`)도 이 판정이 거부합니다.
+
+이름과 쓰는 내용이 다르면 그 판정이 경고를 냅니다(파일은 씁니다): `.hwpx`로 끝나지 않는 이름에 쓰는 HWPX(바이트 패치의
+`out.txt`·새 `out.hwp` 등, `doc.save(..., format="hwpx")`처럼 형식을 밝혔고 이름이 `.hwp`가 아니면 조용함), `.hwp`로 끝나지 않는
+이름에 쓰는 HWP 5.0(`save("x.hwpx", format="hwp")`). 편집 계획은 같은 말을 `lints`(`output-name-not-hwpx`)에 싣습니다.
+
+바이트 패치가 열기 안전 검사에 떨어지면 쓰지 않고, 결과의 `data`는 호출에 들어온 원본 바이트입니다(`ok`는 `False`,
+`open_safety["code"]`는 `open-safety-failed`). `fill_cells`·`apply_table_ops`·`apply_body_ops`의 `partial=False`는 거부된 op가
+하나라도 있으면 아무것도 적용하지도 쓰지도 않습니다. **예고: 8.0에서 `partial=False`가 기본이 됩니다.** 7.x의 기본(`partial`을
+주지 않음)은 지금처럼 나머지를 적용해 쓰되, 거부된 op가 있어 그렇게 되면 `DeprecationWarning`을 냅니다. 지금 동작을 계속 원하면
+`partial=True`를 주십시오.
 
 문서가 아닌 것(글·JSON·XML)을 경로에 쓰는 명령줄 출력 인자도 쓰기 전에 같은 판정을 거칩니다: `hwpx-text-extract`의
 `--output`, `hwpx-analyze-template`의 `--output-json`·`--extract-header`·`--extract-section`·`--extract-section-dir`

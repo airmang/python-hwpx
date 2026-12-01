@@ -121,7 +121,13 @@ class TablesNamespace(_Namespace):
             ) from None
 
     def map(self) -> "_table_navigation.TableMapResult":
-        """모든 표의 위치·모양·헤더 미리보기를 담은 간결 지도."""
+        """모든 표의 위치·모양·헤더 미리보기를 담은 간결 지도.
+
+        ``cells`` 는 논리 격자의 자리마다 한 항목이다. 병합 칸은 그것이 덮는 자리마다 같은 글로
+        나오므로, 자리마다 덮는 칸의 시작(``anchor_row``·``anchor_col``)과 크기(``row_span``·
+        ``col_span``)를 함께 싣는다. ``is_anchor`` 가 참인 항목이 그 칸 자신이고, 거짓인 항목은 병합
+        칸이 덮은 자리다(그 글은 앞 항목의 되풀이다).
+        """
 
         from ...tools.table_navigation import get_table_map
 

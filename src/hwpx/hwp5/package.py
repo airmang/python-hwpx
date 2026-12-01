@@ -480,7 +480,30 @@ def _convert(data: bytes) -> Converted:
     # keeps as DocHistory parts, are not converted.
     if any(path.startswith("DocHistory/") for path in doc.compound.stream_paths()):
         report.skip("doc-history")
+    _note_damage(doc, report)
     return Converted(files, report, doc)
+
+
+#: What the reader noted (``Hwp5File.notes``) that is a sign of damage, and the name it goes by in the report;
+#: ``view_text`` (the body read from ViewText, as a document tracking changes keeps it) is none.
+_DAMAGE_NOTES = {
+    "docinfo_level_jumps": "docinfo-level-jumps",
+    "section_level_jumps": "section-level-jumps",
+    "section_count_mismatch": "section-count-mismatch",
+}
+
+
+def _note_damage(doc: Hwp5File, report: ConversionReport) -> None:
+    """Carry the signs of damage the reader collected into *report* (``damaged``): they were collected and
+    then read nowhere, so a partly damaged file opened as a sound one with less in it (ENG-13)."""
+
+    for note, kind in _DAMAGE_NOTES.items():
+        report.damage(kind, int(doc.notes.get(note, 0)))
+    for section in doc.sections:
+        for paragraph in bt.iter_paragraphs(section.roots):
+            report.damage("malformed-controls", paragraph.malformed_controls)
+            if paragraph.text_record is not None and paragraph.text_units < paragraph.char_count:
+                report.damage("paragraph-text-short")
 
 
 def to_hwpx_bytes(files: dict[str, bytes]) -> bytes:

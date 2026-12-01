@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import binascii
+import functools
 import html
 import io
 import re
 import struct
 import zlib
 from dataclasses import dataclass
+from dataclasses import replace as dataclass_replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping, Sequence
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence, TypeVar
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, is_zipfile
 
-from .opc.package import duplicate_entry_names, refuse_duplicate_entry_names, refuse_existing_hwp_target
+from .opc.package import duplicate_entry_names, judge_document_target, refuse_duplicate_entry_names
 from .opc.security import guard_zip_file, read_member, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice, visual_value_from_status
 from .oxml.namespaces import NAMESPACE_URIS
@@ -164,6 +166,56 @@ class BytePreservingPatchResult:
         )
 
 
+_R = TypeVar("_R")
+
+
+def _gate_refusal_returns_the_source(function: Callable[..., _R]) -> Callable[..., _R]:
+    """Wrap a byte patch so a result whose bytes failed the open-safety gate hands back the source.
+
+    Bytes that fail the gate are not written (``_finalize`` publishes only on a pass), and they are
+    not handed back either: the result's ``data`` is the source the call was given (as bytes),
+    ``byte_identical`` is ``True`` and ``changed_parts`` is empty -- the document as it stands after a
+    refused call, which changed nothing -- beside ``open_safety`` with ``ok`` ``False`` (and ``code``
+    ``open-safety-failed`` where the gate ran). Through 7.0.3 ``data`` held the refused bytes, which
+    Hancom would not open, so a caller that took ``.data`` without reading ``ok`` carried a broken
+    document on. Every byte patch (:mod:`hwpx.patch`, :mod:`hwpx.table_patch`,
+    :mod:`hwpx.body_patch`, :func:`hwpx.tools.repair.normalize_package_namespaces`) returns through
+    this.
+    """
+
+    @functools.wraps(function)
+    def run(*args: Any, **kwargs: Any) -> _R:
+        result = function(*args, **kwargs)
+        open_safety = getattr(result, "open_safety", None)
+        if not isinstance(open_safety, Mapping) or open_safety.get("ok"):
+            return result
+        if getattr(result, "byte_identical", False):
+            return result  # nothing was made: the bytes are already the caller's own source
+        source = kwargs["source"] if "source" in kwargs else args[0]
+        changes: dict[str, Any] = {"data": _read_source_bytes(source)}
+        if hasattr(result, "byte_identical"):
+            changes["byte_identical"] = True
+        if hasattr(result, "changed_parts"):
+            changes["changed_parts"] = ()
+        return dataclass_replace(result, **changes)  # type: ignore[type-var]
+
+    return run
+
+
+def _warn_partial_apply(function: str, refused: int) -> None:
+    """Say that a call that did not choose ``partial`` applied some ops and refused others."""
+
+    import warnings
+
+    warnings.warn(
+        f"{function}: {refused} op(s) were refused and the rest were applied and written. "
+        "In 8.0 partial=False (all or nothing) becomes the default; pass partial=True to keep "
+        "applying the rest, or partial=False to apply nothing when one op is refused.",
+        DeprecationWarning,
+        stacklevel=4,  # this, the function, the gate wrapper, the caller
+    )
+
+
 @dataclass(frozen=True)
 class _ParagraphSpan:
     index: int
@@ -172,6 +224,7 @@ class _ParagraphSpan:
     payload: bytes
 
 
+@_gate_refusal_returns_the_source
 def paragraph_patch(
     source: str | Path | bytes,
     patches: Sequence[ParagraphTextPatch | Mapping[str, Any]],
@@ -193,8 +246,9 @@ def paragraph_patch(
     """
 
     _refuse_hwp_output(output_path)
-    source_bytes = _read_source_bytes(source)
     normalized_patches = tuple(_normalize_patch(item) for item in patches)
+    _refuse_invalid_text([patch.text for patch in normalized_patches], argument="patches")
+    source_bytes = _read_source_bytes(source)
     if not normalized_patches:
         # The early return still hands the source to the save pipeline, so it has
         # to clear the same limits as the patching path below.
@@ -294,17 +348,57 @@ def paragraph_patch(
 
 
 def _refuse_hwp_output(output_path: str | Path | None) -> None:
-    """What every byte patch asks of its *output_path* before it reads the source, a dry run included:
-    an ``.hwp`` file already there is not written over (the bytes a patch writes are HWPX)."""
+    """What every byte patch asks of its *output_path* before it reads the source, a dry run included
+    (:func:`hwpx.opc.package.judge_document_target`): an ``.hwp`` file already there is not written
+    over, and a name that does not end in ``.hwpx`` (``out.txt``, a new ``out.hwp``) gets a warning
+    that the file holds HWPX -- the bytes a patch writes are HWPX whatever the name says."""
 
-    if output_path is not None:
-        refuse_existing_hwp_target(output_path)
+    if output_path is None:
+        return
+    import warnings
+
+    for message in judge_document_target(output_path, writes="hwpx"):
+        warnings.warn(message, UserWarning, stacklevel=3)
 
 
 def _read_source_bytes(source: str | Path | bytes) -> bytes:
-    if isinstance(source, bytes):
-        return source
-    return Path(source).read_bytes()
+    """The source's bytes, refused with a coded error when they are not a ZIP archive: an ``.hwp``
+    (HWP 5.0) file gives ``open-hwp5-not-package``, an empty or other file its own
+    ``open-*`` code (:class:`~hwpx.opc.package.HwpxArchiveError`, still a ``BadZipFile``). Through
+    7.0.3 a byte patch of an ``.hwp`` raised ``zipfile``'s bare ``BadZipFile``."""
+
+    data = source if isinstance(source, bytes) else Path(source).read_bytes()
+    if not is_zipfile(io.BytesIO(data)):
+        from .opc.package import HwpxPackage
+
+        named = source if not isinstance(source, bytes) else io.BytesIO(data)
+        raise HwpxPackage._not_an_archive(named, BadZipFile("File is not a zip file"))
+    return data
+
+
+def _written_texts(items: Sequence[object]) -> list[str]:
+    """The text values a byte patch would write from *items* (cells, ops): ``text``, ``replace`` and each
+    of ``texts``, in a mapping or as attributes."""
+
+    found: list[str] = []
+    for item in items:
+        get = item.get if isinstance(item, Mapping) else (lambda key, _item=item: getattr(_item, key, None))
+        for key in ("text", "replace"):
+            value = get(key)
+            if isinstance(value, str):
+                found.append(value)
+        many = get("texts")
+        if isinstance(many, (list, tuple)):
+            found.extend(value for value in many if isinstance(value, str))
+    return found
+
+
+def _refuse_invalid_text(texts: Sequence[object], *, argument: str) -> None:
+    """Refuse, before anything is built, text a byte patch would write that XML cannot hold
+    (``text-invalid-xml-character``); through 7.0.3 it surfaced as a bare ``ValueError`` from the gate's
+    XML parser."""
+
+    _refuse_invalid_xml_characters([text for text in texts if isinstance(text, str)], argument=argument)
 
 
 def _finalize(
@@ -791,40 +885,132 @@ def _escape_xml_text(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+#: Stand-ins for a line break and a tab that come from a replacement value while the text is replaced:
+#: both are characters XML 1.0 does not allow (values holding them are refused first), so neither can
+#: come from the document's own text.
+_VALUE_LINE_BREAK = "\x00"
+_VALUE_TAB = "\x01"
+_VALUE_LINE_BREAK_RE = re.compile(r"\r\n|\r|\n")
+
+
+def _value_marks(value: str) -> str:
+    """*value* with each line break and tab replaced by its stand-in."""
+
+    return _VALUE_LINE_BREAK_RE.sub(_VALUE_LINE_BREAK, value).replace("\t", _VALUE_TAB)
+
+
 def _replace_in_text_nodes(xml: str, replacements: Mapping[str, str]) -> tuple[str, int, list[int]]:
     """Replace inside character data only; tags, attributes, comments and CDATA stay as they are.
 
     Returns the new text, the number of replacements, and where in the new text each changed run of
     character data starts (so the caller can tell which paragraph's text changed).
+
+    A line break or a tab in a value goes in as Hancom writes it when the text sits in a paragraph's
+    text element (``hp:t``): an ``hp:lineBreak`` or ``hp:tab`` element of that ``t``'s prefix. A raw
+    newline inside ``hp:t`` is not a line break to Hancom, and a raw tab keeps it laying the paragraph
+    out. Anywhere else (metadata, a field's parameters) there is no element for a line break, so a
+    value with one that lands there is refused (``package-text-line-break-outside-paragraph``) before
+    anything is written; a tab there stays a tab character, as before.
     """
 
+    marked = {old: _value_marks(new) for old, new in replacements.items()}
     pieces: list[str] = []
     changed_at: list[int] = []
     written = 0
     count = 0
     cursor = 0
+    # One entry per open element: its namespace declarations, its prefix and whether it is a paragraph's
+    # text element (``t`` in the paragraph namespace).
+    open_elements: list[tuple[dict[str, str], str, bool]] = []
     for markup in (*_MARKUP_RE.finditer(xml), None):
         end = len(xml) if markup is None else markup.start()
         segment = xml[cursor:end]
         if segment:
             text = _unescape_xml_text(segment)
             replaced = text
-            for old, new in replacements.items():
+            for old, new in marked.items():
                 hits = replaced.count(old)
                 if hits:
                     replaced = replaced.replace(old, new)
                     count += hits
-            piece = segment if replaced == text else _escape_xml_text(replaced)
+            if replaced == text:
+                piece = segment
+            else:
+                piece = _escape_xml_text(replaced)
+                in_text = bool(open_elements) and open_elements[-1][2]
+                if in_text:
+                    prefix = open_elements[-1][1]
+                    tag = prefix + ":" if prefix else ""
+                    piece = piece.replace(_VALUE_LINE_BREAK, f"<{tag}lineBreak/>").replace(_VALUE_TAB, f"<{tag}tab/>")
+                elif _VALUE_LINE_BREAK in piece:
+                    _refuse_line_break_outside_paragraph(open_elements[-1][1] if open_elements else "")
+                else:
+                    piece = piece.replace(_VALUE_TAB, "\t")
             if piece != segment:
                 changed_at.append(written)
             pieces.append(piece)
             written += len(piece)
         if markup is None:
             break
-        pieces.append(markup.group(0))
-        written += len(markup.group(0))
+        token = markup.group(0)
+        pieces.append(token)
+        written += len(token)
         cursor = markup.end()
+        name = _TAG_NAME_RE.match(token)
+        if name is None or token.startswith(("<!", "<?")):
+            continue
+        if name.group(1):
+            if open_elements:
+                open_elements.pop()
+            continue
+        if token.endswith("/>"):
+            continue
+        declared = _namespace_declarations(token, name.end())
+        prefix, _, local = name.group(2).rpartition(":")
+        uri = declared.get(prefix)
+        if uri is None:
+            uri = next((scope[prefix] for scope, _p, _t in reversed(open_elements) if prefix in scope), None)
+        if uri is None:
+            uri = _FALLBACK_SCOPE.get(prefix)
+        open_elements.append((declared, prefix, local == "t" and uri in _PARAGRAPH_NAMESPACES))
     return "".join(pieces), count, changed_at
+
+
+def _refuse_line_break_outside_paragraph(element: str) -> None:
+    from .errors import HwpxValueError
+
+    raise HwpxValueError(
+        "a replacement value holds a line break, and the text it replaces is not paragraph text "
+        "(there is no line break element there); nothing was written",
+        code="package-text-line-break-outside-paragraph",
+        context={"elementPrefix": element},
+        suggestion=(
+            "Give that key a value without line breaks, or replace the paragraph text with "
+            "paragraph_patch / doc.text.replace, where a line break becomes an hp:lineBreak."
+        ),
+    )
+
+
+def _refuse_invalid_xml_characters(values: Mapping[str, str] | Sequence[str], *, argument: str) -> None:
+    """Refuse text holding a character XML 1.0 does not allow (U+0000-U+0008, U+000B, U+000C, U+000E-U+001F,
+    U+FFFE, U+FFFF) before anything is built: written into a part it makes the XML unreadable."""
+
+    from .errors import HwpxValueError
+
+    for value in values:
+        found = _INVALID_XML_CHARACTER_RE.search(value)
+        if found is not None:
+            raise HwpxValueError(
+                f"{argument} holds the character U+{ord(found.group(0)):04X}, which XML cannot hold; "
+                "nothing was written",
+                code="text-invalid-xml-character",
+                context={"argument": argument, "character": f"U+{ord(found.group(0)):04X}", "at": found.start()},
+                suggestion="Remove control characters from the text (a tab and a line break are allowed).",
+            )
+
+
+#: Characters XML 1.0 does not allow in text (a tab, a line feed and a carriage return are allowed).
+_INVALID_XML_CHARACTER_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 
 def _namespace_declarations(tag: str, start: int) -> dict[str, str]:
@@ -1019,6 +1205,7 @@ def _gate_and_publish(
     return open_safety, report
 
 
+@_gate_refusal_returns_the_source
 def replace_package_text(
     source: str | Path | bytes,
     replacements: Mapping[str, str],
@@ -1036,6 +1223,15 @@ def replace_package_text(
     plain text: ``&`` or ``<`` in them is escaped on the way in. A key split
     across elements (two runs, say) is not found. *replacements* apply in
     order, each to the text the previous one left.
+
+    A line break (``"\\n"``, ``"\\r\\n"`` or ``"\\r"``) or a tab in a value goes into a
+    paragraph's text (``hp:t``) as an ``hp:lineBreak`` / ``hp:tab`` element, the way
+    Hancom writes them (through 7.0.3 it was written as a raw character, which Hancom
+    does not break on). A value with a line break that would land anywhere else
+    (``content.hpf`` metadata, a field parameter) is refused before anything is
+    written: :class:`~hwpx.errors.HwpxValueError`
+    ``package-text-line-break-outside-paragraph``. A key or value holding a character
+    XML cannot hold (U+0001, say) is refused the same way (``text-invalid-xml-character``).
 
     Each paragraph whose own text changed loses its ``hp:linesegarray`` layout
     cache, so Hangul lays out the new text again instead of drawing it into
@@ -1059,6 +1255,7 @@ def replace_package_text(
             code="package-text-replacement-key-empty",
             suggestion="Drop the empty key; every key is text to find.",
         )
+    _refuse_invalid_xml_characters([*replacements, *replacements.values()], argument="replacements")
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
     suffixes = tuple(suffix.lower() for suffix in part_suffixes)

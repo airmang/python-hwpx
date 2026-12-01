@@ -5,18 +5,17 @@ Stages (plan task 2): integrity → XML well-formedness → OPC/ref/ID → seman
 form assertions → layout lint → open-safety → visual oracle (Phase A, when
 available/required) → compose ``VisualCompleteReport`` → atomic save or rollback.
 
-The pipeline has an atomic writer for HWPX output (:func:`write_bytes_atomically`),
-and :meth:`SavePipeline.run` is the gate the document save and the byte patches
-(``hwpx.patch`` and those built on it) write through. It is not the only way bytes
-reach a destination. As of 7.0.2 these write outside ``run``:
-``HwpxPackage.save`` (``opc/package.py``, its own temp file + ``os.replace``), the
-edit plan (``plan/_execute.py``, which calls :func:`write_bytes_atomically` after
-its own open-safety check), the HWP 5.0 (``.hwp``) save in ``_document/persistence.py``
-(the same function, once the gate has passed), and ``hwpx-repair`` / ``hwpx-pack``
-(``tools/repair.py``, ``tools/archive_cli.py``, each with its own temp file +
-``os.replace``). No test asserts a "zero bypass" property now: the one that did
-(``tests/test_save_pipeline_no_bypass.py``) was removed in 5.0. Restoring a
-write-path ratchet and reducing the atomic writers to one is issue #828.
+:meth:`SavePipeline.run` is the gate the document save and the byte patches
+(``hwpx.patch`` and those built on it) write through. Not every write passes ``run``:
+``HwpxPackage.save`` checks its own archive (integrity and open safety), the edit plan
+runs its own open-safety check, the HWP 5.0 (``.hwp``) save writes after ``run`` has
+passed the HWPX it was made from, and ``hwpx-repair`` / ``hwpx-pack`` validate their
+archive themselves. All of them -- ``run`` included -- put the file on disk through the
+one atomic writer here, :func:`write_bytes_atomically` (temp file beside the target +
+``os.replace``, which asks :func:`hwpx.opc.package.judge_document_target` first).
+``tests/test_write_call_ratchet.py`` lists every call under ``src/hwpx`` that writes to
+the file system by (file, function) and kind, and fails on one that is not listed: no
+document file is written anywhere else.
 
 Assurance is tiered and never blurred (plan §0.0): ``visual_complete`` is ``True``
 only on the oracle-verified tier; off-oracle the gate degrades to a labelled
@@ -54,7 +53,8 @@ from .report import (
     VisualCompleteReport,
     VisualCompleteStatus,
 )
-from ..opc.package import refuse_existing_hwp_target
+from ..errors import HwpxError, SaveTargetError
+from ..opc.package import judge_document_target
 from ..opc.security import guard_zip_file, is_known_well_formed, open_archive, parse_xml_stdlib, read_member
 
 PublishMode = Literal["on_pass", "always", "never"]
@@ -71,28 +71,118 @@ STREAM_NOT_READ_BACK = (
 
 
 # --------------------------------------------------------------------------- #
-# The pipeline's atomic writer (other write paths keep their own: see the module docstring).
+# The engine's one atomic writer of a document file (tests/test_write_call_ratchet.py holds it so).
 # --------------------------------------------------------------------------- #
-def write_bytes_atomically(path: str | PathLike[str], data: bytes) -> None:
-    """Write *data* to *path* via a temp file + ``os.replace`` (crash-safe).
+def write_bytes_atomically(path: str | PathLike[str], data: bytes, *, make_parents: bool = False) -> None:
+    """Write *data* to *path* via a temp file beside it + ``os.replace`` (crash-safe): the one way a
+    document file reaches disk in this library.
 
-    An ``.hwp`` file that is already at *path* is not written over
-    (:func:`hwpx.opc.package.refuse_existing_hwp_target`, ``hwp5-overwrite-existing``).
+    The document save, ``HwpxPackage.save``, the byte patches (through :class:`SavePipeline`), the
+    edit plan, the HWP 5.0 save, ``hwpx-repair``, ``hwpx-pack`` and the pipeline's debug copy all
+    publish through it. Before it touches anything it asks
+    :func:`hwpx.opc.package.judge_document_target`: an ``.hwp`` file already at *path* is not
+    written over (``hwp5-overwrite-existing``).
+
+    *make_parents* makes the missing folders above *path* first, and takes them back when the write
+    fails: a call that writes no file leaves no folder either. Without it a missing folder is the
+    error it always was. On any failure the temporary file is removed and *path* keeps what it held.
     """
 
-    refuse_existing_hwp_target(path)
+    judge_document_target(path, writes="other")
     target = Path(path)
-    fd, tmp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".hwpx.tmp")
     try:
-        with os.fdopen(fd, "wb") as tmp_fh:
-            tmp_fh.write(data)
-        os.replace(tmp_path, str(target))
-    except BaseException:
+        made = _make_missing_folders(target.parent) if make_parents else []
+    except OSError as error:
+        raise save_target_error(path, error) from error
+    try:
+        fd, tmp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".hwpx.tmp")
         try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+            with os.fdopen(fd, "wb") as tmp_fh:
+                tmp_fh.write(data)
+            os.replace(tmp_path, str(target))
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
+    except OSError as error:
+        _remove_made_folders(made)
+        if isinstance(error, HwpxError):
+            raise
+        raise save_target_error(path, error) from error
+    except BaseException:
+        _remove_made_folders(made)
         raise
+
+
+_SAVE_TARGET_ERRORS: dict[type[OSError], type[SaveTargetError]] = {}
+
+
+def _save_target_error_type(base: type[OSError]) -> type[SaveTargetError]:
+    if base is OSError or issubclass(base, SaveTargetError):
+        return SaveTargetError
+    found = _SAVE_TARGET_ERRORS.get(base)
+    if found is None:
+        found = type(f"SaveTarget{base.__name__}", (SaveTargetError, base), {"__module__": "hwpx._document.persistence"})
+        _SAVE_TARGET_ERRORS[base] = found
+    return found
+
+
+def save_target_error(path: str | PathLike[str], error: OSError) -> SaveTargetError:
+    """The coded error for a target the file system would not write: a folder at the path
+    (``save-target-is-folder``), a missing folder (``save-target-folder-missing``), no permission
+    (``save-target-denied``) or another OS error (``save-target-unwritable``). The class is also the
+    :class:`OSError` subclass Python raised (``PermissionError``...), so ``except PermissionError``
+    still catches it, and the message names the target, not the temporary file written first."""
+
+    target = os.path.abspath(os.fspath(path))
+    parent = os.path.dirname(target)
+    if os.path.isdir(target):
+        message = f"Cannot save to {target}: it is a folder."
+        code, suggestion = "save-target-is-folder", "Give a file path, for example a name ending in .hwpx inside that folder."
+    elif not os.path.isdir(parent):
+        message = f"Cannot save to {target}: the folder {parent} does not exist."
+        code, suggestion = "save-target-folder-missing", "Create the folder first (Path(...).parent.mkdir(parents=True)) or save elsewhere."
+    elif isinstance(error, PermissionError):
+        message = f"Cannot save to {target}: permission denied (the file may be read-only or open in another program)."
+        code, suggestion = "save-target-denied", "Close the file in Hancom or other programs, clear its read-only flag, or save under another name."
+    else:
+        message = f"Cannot save to {target}: {error.strerror or error}."
+        code, suggestion = "save-target-unwritable", "Check the path, free disk space and permissions, or save elsewhere."
+    return _save_target_error_type(type(error))(
+        message,
+        code=code,
+        context={"path": target, "os_error": type(error).__name__, "errno": error.errno},
+        suggestion=suggestion,
+    )
+
+
+def _make_missing_folders(folder: Path) -> list[Path]:
+    """Create *folder* and its missing parents; return the folders made, outermost first."""
+
+    missing: list[Path] = []
+    current = Path(os.path.abspath(folder))
+    while not current.exists() and current != current.parent:
+        missing.append(current)
+        current = current.parent
+    missing.reverse()
+    try:
+        Path(os.path.abspath(folder)).mkdir(parents=True, exist_ok=True)
+    except BaseException:
+        _remove_made_folders(missing)
+        raise
+    return missing
+
+
+def _remove_made_folders(made: list[Path]) -> None:
+    """Take back the folders a failed call made, each only while it is empty."""
+
+    for folder in reversed(made):
+        try:
+            folder.rmdir()
+        except OSError:
+            continue
 
 
 def _capture_stream_checkpoint(stream: BinaryIO) -> tuple[int, bytes, int | None] | None:
@@ -251,16 +341,22 @@ def write_stream_or_rollback(stream: BinaryIO, data: bytes) -> bool:
 
     checkpoint = _capture_stream_checkpoint(stream)
     if checkpoint is None:
-        raise OSError(
+        raise SaveTargetError(
             "stream save requires a checkpointable stream; "
-            "save to a path (doc.save(path)) for non-seekable outputs"
+            "save to a path (doc.save(path)) for non-seekable outputs",
+            code="save-target-stream-not-seekable",
+            context={"type": type(stream).__name__},
+            suggestion="Save to a path, or to a stream that can tell() and read or seek (io.BytesIO, an open file).",
         )
     try:
         written = stream.write(data)
         if written is not None and written != len(data):
-            raise OSError(
+            raise SaveTargetError(
                 "short write while saving to a stream: "
-                f"wrote {written} of {len(data)} bytes"
+                f"wrote {written} of {len(data)} bytes",
+                code="save-target-stream-short-write",
+                context={"written": written, "size": len(data)},
+                suggestion="The stream was put back as it was; save to a path or to a stream that takes all the bytes.",
             )
         read_back = settle_written_stream(stream, checkpoint[0], data, checkpoint[1])
     except BaseException as error:
@@ -690,10 +786,8 @@ class SavePipeline:
     def _write_debug(
         self, data: bytes, debug_dir: str | PathLike[str], source_label: str
     ) -> str:
-        directory = Path(debug_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        target = directory / f"{source_label}.rejected.hwpx"
-        target.write_bytes(data)
+        target = Path(debug_dir) / f"{source_label}.rejected.hwpx"
+        write_bytes_atomically(target, data, make_parents=True)
         return str(target)
 
     @staticmethod

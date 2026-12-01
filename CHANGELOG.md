@@ -29,12 +29,111 @@
 
 ### 고침
 
+- 쓰기 대상 판정을 한 곳(`hwpx.opc.package.judge_document_target`)에 모았다: 연 원본 `.hwp`(`hwp5-overwrite-source`),
+  이미 있는 `.hwp`(`hwp5-overwrite-existing`), 손실 원본의 `.hwp` 쓰기(`hwp5-write-lossy-source`), 이름과 내용이 다름(경고).
+  문서를 경로에 쓰는 모든 길(`doc.save`·`to_bytes(format="hwp")`·`doc.package.save`·바이트 패치·편집 계획·`hwpx-repair`·
+  `hwpx-pack`·원자 쓰기)이 이 함수를 부른다. 지금까지 경고가 없던 두 경우에 경고를 더했다: `save("x.hwpx", format="hwp")`
+  (HWP 5.0을 `.hwp`가 아닌 이름에), 바이트 패치·`hwpx-repair`·`hwpx-pack`·`doc.package.save`의 `.hwpx`가 아닌 출력 이름
+  (`out.txt`, 새 `out.hwp`). 편집 계획은 같은 말을 `lints`(`output-name-not-hwpx`)로 돌려준다. 거부 동작은 바뀌지 않았다
+  (#827).
+- 바이트 패치(`paragraph_patch`·`fill_cells`·`apply_table_ops`·`apply_body_ops`·색 지우기·바꾸기·표 뒤 글 지우기·
+  `replace_package_text`·`normalize_package_namespaces`)가 열기 안전 검사에 떨어진 바이트를 결과의 `data`로 돌려주지
+  않는다: `data`는 호출에 들어온 원본 바이트, `byte_identical`은 `True`, `changed_parts`는 비어 있다(거부는 문서를 바꾸지
+  않는다; 쓰지 않는 것은 7.0.2부터). 7.0.3까지는 한/글이 열지 못하는 바이트를
+  실어, `ok`를 읽지 않고 `.data`를 쓰는 호출자에게 깨진 문서가 넘어갔다 (#826).
+- `replace_package_text`가 값 속 줄바꿈(`\n`·`\r\n`·`\r`)을 문단 글(`hp:t`) 안에서 `hp:lineBreak`로, 탭을 `hp:tab`으로 쓴다
+  (지금까지는 글자 그대로 써서 한/글이 줄을 바꾸지 않았다). 줄바꿈이 문단 글 밖(메타데이터 등)에 들어가게 되면 아무것도 쓰지 않고
+  `HwpxValueError`(`package-text-line-break-outside-paragraph`)로 거부한다. XML이 담을 수 없는 문자가 든 키·값은
+  `text-invalid-xml-character`로 거부한다(지금까지는 열지 못하는 결과를 만들고 `ok=False`였다) (#826).
+
+- 문서 파일을 디스크에 쓰는 구현이 하나(`hwpx.quality.write_bytes_atomically`)가 됐다: `HwpxPackage.save`·`hwpx-repair`·
+  `hwpx-pack`·저장 관문의 진단 사본이 저마다 갖던 임시 파일 + `os.replace`를 버리고 이 함수로 쓴다. `hwpx-repair`·`hwpx-pack`은
+  보관 파일을 메모리에서 만들고 검사한 뒤에만 쓰므로 실패해도 임시 파일이 남지 않는다. 시험
+  `tests/test_write_call_ratchet.py`가 `src/hwpx`의 파일 시스템 쓰기 호출을 (파일, 함수)와 종류(쓰기 함수·메모리·임시·호출자
+  스트림·문서 아님)로 잡아 두고, 목록 밖 호출이 생기면 실패한다. `save_pipeline` 머리말을 이에 맞게 고쳤다 (#828).
+- 거부되거나 실패한 `hwpx-repair`(`repair_repack`·`repair_from_recovered`)가 출력의 부모 폴더를 만들어 두지 않는다. 폴더는
+  파일을 쓸 때 만들고, 쓰기가 실패하면 되돌린다 (#828).
+- `tools/toc_fidelity`가 바이트로 받은 문서를 렌더하려고 만든 임시 사본을 렌더 뒤 지운다(지금까지는 핸들도 닫지 않고 남겼다)
+  (#828).
+
+- `to_bytes()`(와 내부 `_to_bytes_raw`)가 보존 측정의 기준점을 옮기지 않는다. 지금까지는 편집 → `to_bytes()` → `save()`의
+  영수증이 `changedParts: []`, `wholePackageIdentical: True`였고, 낮은 수준 `set_part` 변경도 `to_bytes()` 한 번 뒤에는
+  `mode="patch"` 거부를 통과했다. 이제 기준점은 저장(경로·스트림)만 옮기고, `to_bytes()`가 넘긴 문서 편집은 다음 저장 영수증에
+  `dirty-part`로 남는다 (#829).
+- `doc.package.save(...)`가 문서로 고쳤지만 아직 패키지에 넣지 않은 편집이 있으면 `UserWarning`
+  (`package-save-without-document-edits`, 빠진 부품 이름)을 낸다. 쓰는 내용은 그대로다(패키지가 가진 것). 지금까지는 편집이 빠진
+  파일을 말없이 썼다 (#829).
+
+- 쓰기 길의 거부가 코드 있는 오류다(지금까지는 맨 Python 오류) (#831):
+  - 바이트 패치·`HwpxPackage.save`·repair·pack 등 모든 파일 쓰기(원자 쓰기 한 곳)의 대상 오류: `SaveTargetError`
+    (`save-target-is-folder`·`save-target-folder-missing`·`save-target-denied`·`save-target-unwritable`). 여전히 Python이 낸
+    `PermissionError`·`FileNotFoundError` 등의 하위 클래스라 기존 `except`는 그대로 잡는다.
+  - 바이트 패치에 줄 글(`paragraph_patch`·`fill_cells`·`apply_table_ops`의 `fill_cell`·`apply_body_ops`의 `text`·`replace`·`texts`)에
+    XML이 담을 수 없는 문자가 있으면 아무것도 만들기 전에 `HwpxValueError`(`text-invalid-xml-character`).
+  - 바이트 패치·`normalize_package_namespaces`의 원본이 ZIP이 아니면(`.hwp` 등) 여는 길과 같은 `HwpxArchiveError`
+    (`open-hwp5-not-package`·`open-empty-file` 등, 여전히 `BadZipFile`).
+  - 편집 계획의 `output`이 폴더면 계획 검사에서 `PlanValidationError`(`plan-invalid`, dry_run 포함).
+  - 되돌릴 수 없는 스트림(`save-target-stream-not-seekable`)과 덜 받은 스트림(`save-target-stream-short-write`)에 저장:
+    `SaveTargetError`(여전히 `OSError`).
+  - `doc.save(..., quality=<QualityPolicy가 아닌 값>)`: 문서를 바꾸기 전에 `HwpxTypeError`(`save-quality-invalid-type`).
+
+### 더함
+
+- 저장 영수증(`MutationReport`)에 `notices` 필드: 저장이 호출자의 편집 말고 스스로 한 일을 한 줄씩(앞에 코드). 구역 설정(`hp:secPr`)을
+  첫 문단으로 옮기면 `section-properties-not-first: <부품> ...`이 실린다(지금까지는 파이썬 경고뿐). 없으면 `to_dict()`에 키가
+  없다. `hwpx.mutation-report/v1` 스키마에 선택 속성으로 더했다 (#829).
+- `write_bytes_atomically(..., make_parents=True)`: 없는 부모 폴더를 만들고, 쓰기가 실패하면 만든 폴더를 되돌린다 (#828).
+- `fill_cells`·`apply_table_ops`·`apply_body_ops`에 `partial=` 키워드: `partial=False`면 거부된 op가 하나라도 있을 때 아무것도
+  적용하지도 쓰지도 않는다(대상·폴더 그대로, `data`는 원본, 적용될 뻔한 것은 새 필드 `discarded`와 transcript의 `"discarded"`).
+  주지 않으면(`None`)·`True`면 7.0처럼 나머지를 적용해 쓴다. **8.0에서 `partial=False`가 기본이 된다**: `partial`을 주지 않은
+  호출에서 거부된 op가 있어 나머지만 적용되면 `DeprecationWarning`이 난다(거부된 op가 없으면 없다). 지금 동작을 원하면
+  `partial=True` (#826).
 - `table.page_split`과 `TABLE_PAGE_SPLITS`의 설명이 `CELL`과 `TABLE`을 거꾸로 적었다. 한/글에서 확인한 대로 `CELL`(셀 단위로
   나눔)은 행 사이와 행 안의 줄 사이에서, `TABLE`(나눔)은 행 사이에서만 나눈다. 글자처럼 취급한 표는 어느 값이든 나뉘지 않는다.
   동작은 바뀌지 않았다(배치 추정과 `lint_layout`은 이미 이 뜻으로 셌다).
 - `lint_layout`의 `TABLE_TALLER_THAN_PAGE`가 고치는 법을 XML 속성(`pageBreak="CELL"`)으로 안내했다. 이제 공개 API로 안내하고
   (`table.treat_as_char = False`, `table.page_split = "CELL"`), 글자처럼 취급하면서 나누지 않는 표에는 둘 다 바꾸라고 알린다.
   finding의 `detail`에 표 id(`table_id`)를 담는다.
+- 잘못된 형식의 값에 코드 없는 `TypeError`·`ValueError`·`AttributeError`를 내며 문서에 무언가를 남기던 공개 호출 14곳
+  (`cell.set_span`, `doc.notes.add_memo`, `section.add_memo`, `doc.page.set_columns`·`set_grid`·`set_visibility`·
+  `set_footnote_shape`·`set_endnote_shape`, `doc.parts.set_document_options`, `doc.styles.ensure_style`,
+  `doc.tracking.insert`·`delete`, `paragraph.add_column_definition`, `shape.set_draw_text`)이 쓰기 전에 값을 보고 코드 있는
+  오류로 거부한다(#831). 형식이 틀리면 `HwpxTypeError`(`TypeError`이기도 하다), 값이 틀리면 `HwpxValueError`
+  (`ValueError`이기도 하다)이고 문서는 그대로다. 새 코드 `header-compat-flag-name-invalid`(XML 이름이 될 수 없는 호환 플래그),
+  `parts-license-mark-invalid`(정수가 아닌 `license_flag`·`license_lang`), `track-char-pr-invalid`(번호가 아닌 변경 추적
+  `char_pr_id_ref`). 이름·낱말 자리에 `str`가 아닌 값(전에는 `AttributeError`로 끝나던 `author=1` 따위)은 이제 `HwpxTypeError`다.
+  `tests/test_refused_calls_sweep.py`의 `KNOWN_UNTYPED`가 비었고, 같은 시험이 `save`·`to_bytes`·`doc.package` 거부 전후의
+  트리·패키지 파트·폴더가 같은지도 본다.
+- `TextExtractor`·`ObjectFinder`·`export_text`가 `.hwp`·잘린 파일·빈 파일·ZIP이 아닌 파일에 내던 `zipfile.BadZipFile`, 글
+  추출 경로가 XML이 아닌 구역에 내던 `ValueError`, `doc.tables.map()` 등이 수가 아닌 칸 병합·주소 값에 내던 `ValueError`에
+  `code`·`suggestion`이 달린다(#831, #811). 예외는 7.0과 같은 것이다(형·메시지·인자·원인·pickle이 같다). 코드는
+  `HwpxDocument.open`이 같은 입력에 주는 것(`open-hwp5-not-package`·`open-archive-damaged`·`open-empty-file`·
+  `open-not-hwpx`·`package-xml-invalid`)과 새 `table-cell-span-invalid`·`table-cell-address-invalid`다.
+- 읽기·어림 API가 빠뜨리거나 어림한 것을 결과에 적는다(#830). 지금까지의 값은 그대로이고 표시만 더했다.
+  - `ObjectFinder`의 `FoundElement.text`는 인라인 자식(탭, 변경 추적·형광펜 표시) 앞의 글뿐이다. 이를 알리는
+    `text_partial`과 요소의 글 전부인 `full_text`를 더했다.
+  - `doc.tables.map()`의 `cells` 항목마다 그 자리를 덮는 칸의 `row_span`·`col_span`·`anchor_row`·`anchor_col`과
+    `is_anchor`를 싣는다. 병합 칸이 덮은 자리(`is_anchor=False`)의 글은 그 칸 글의 되풀이다. 있던 키는 그대로다.
+  - `doc.text.plain()`·`export_text()`에 `tracked_deletions=`를 더했다. 기본 `"keep"`은 7.0처럼 변경 추적으로 지운 글도
+    쓰고, `"drop"`은 뺀다(모두 수락한 뒤의 글과 같다). 한/글 "텍스트로 저장"이 어느 쪽인지는 확인하지 못했다.
+    다른 값은 `text-tracked-deletions-invalid`.
+  - form-fit이 세로쓰기 칸(`textDirection` `VERTICAL`·`VERTICALALL`)을 가로 줄로 재면서 `confidence: "high"`를 주던 것을
+    `"low"`와 그 까닭(`warnings`/`notes`)으로 바꿨다. `SlotMetrics.vertical_text`를 더했다. 그런 칸은 글자 줄이기도 하지 않는다
+    (높은 신뢰도의 측정이 없으므로).
+  - `hwpx.equation.measure.measure_equation()`이 구조를 따라가지 못해 글자 수로 어림한 상자는 `fallback`
+    (`"too-long"`·`"too-deep"`·`"unreadable"`)과 `estimated`가 그렇다고 말한다. 값(세 수)은 같다. 공개
+    `estimate_equation_size()`의 반환(두 수)은 그대로이고, 어림 여부는 `measure_equation(...).estimated`로 본다고 문서에 적었다.
+  - 쪽 어림(`estimate_pages`)에 `PageEstimate.warnings`를 더했다. 글이 든 글상자(안은 배치하지 않고 저장된 크기로 놓는다)와
+    너비 표에 없는 글꼴(한컴의 없는 글꼴 대체 폭으로 잰다)을 적는다. 지원하는 문서의 `pages`·`lines`·`unsupported`는 바뀌지 않았다
+    (문서 3,550개 지문 비교로 확인).
+- `MutationReport.ok`의 뜻("검사 가운데 실패한 것이 없다", 돌지 않은 검사는 통과가 아니다)을 문서에 적고, 돌지 않은 검사를 적는
+  `unverified`와 네 검사가 모두 돌아 통과했을 때만 참인 `verified`를 더했다(#829). `ok` 값과 `to_dict()`(`hwpx.mutation-report/v1`의
+  최상위 키)는 그대로다. 돌지 않은 검사는 `verification` 객체의 `not_performed`로도 읽힌다.
+- `doc.text.apply_changes()`가 높이를 잴 수 없는 칸(행 병합 칸 등)을 바꾸면 `overflow`에도 `warnings`에도 없던 것을
+  `unmeasured`(`{"id", "where", "reason"}`, `to_dict()`에도 같은 키)와 `warnings`에 싣는다(#829).
+- `.hwp`를 열 때 리더가 모아 두고 아무 데도 전하지 않던 손상 징후(깨진 컨트롤 문자, 머리보다 짧은 문단 글, 레코드 단계 건너뜀,
+  구역 수 불일치)를 `conversion_report.damaged`에 세고 `Hwp5ConversionWarning`으로 알린다(#829). 공개 .hwp 시험 파일 18개와
+  비공개 597개에서는 0건이다.
 
 ## [7.0.3] - 2026-11-28
 
