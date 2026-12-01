@@ -68,7 +68,7 @@ _PREVIEW_IMAGE_PART = "Preview/PrvImage.png"
 def _xml_name(name: str) -> bool:
     """Whether *name* can be an element's local name (a layout compatibility flag is written as one)."""
 
-    from lxml import etree
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]
 
     try:
         etree.QName(name)
