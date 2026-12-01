@@ -162,40 +162,58 @@ class BytePreservingPatchResult:
             byte_identical=self.byte_identical,
             open_safety=self.open_safety,
             visual=visual,
-            # no bytes (the gate refused them): nothing to measure against the source
-            source=source if self.data else None,
+            source=source,
         )
 
 
 _R = TypeVar("_R")
 
 
-def _no_bytes_that_failed_the_gate(function: Callable[..., _R]) -> Callable[..., _R]:
-    """Wrap a byte patch so a result whose bytes failed the open-safety gate carries no bytes.
+def _gate_refusal_returns_the_source(function: Callable[..., _R]) -> Callable[..., _R]:
+    """Wrap a byte patch so a result whose bytes failed the open-safety gate hands back the source.
 
-    Bytes that fail the gate are not written (``_finalize`` publishes only on a pass), and
-    they are not handed back either: the result's ``data`` is ``b""`` and ``byte_identical`` is
-    ``False`` (a result that changed nothing keeps ``data`` -- the caller's own source), beside ``open_safety`` with ``ok`` ``False`` (and ``code`` ``open-safety-failed`` where
-    the gate ran). Through 7.0.3 ``data`` held the refused bytes, which Hancom would not open, so a
-    caller that took ``.data`` without reading ``ok`` carried a broken document on. Every byte patch
-    (:mod:`hwpx.patch`, :mod:`hwpx.table_patch`, :mod:`hwpx.body_patch`,
-    :func:`hwpx.tools.repair.normalize_package_namespaces`) returns through this.
+    Bytes that fail the gate are not written (``_finalize`` publishes only on a pass), and they are
+    not handed back either: the result's ``data`` is the source the call was given (as bytes),
+    ``byte_identical`` is ``True`` and ``changed_parts`` is empty -- the document as it stands after a
+    refused call, which changed nothing -- beside ``open_safety`` with ``ok`` ``False`` (and ``code``
+    ``open-safety-failed`` where the gate ran). Through 7.0.3 ``data`` held the refused bytes, which
+    Hancom would not open, so a caller that took ``.data`` without reading ``ok`` carried a broken
+    document on. Every byte patch (:mod:`hwpx.patch`, :mod:`hwpx.table_patch`,
+    :mod:`hwpx.body_patch`, :func:`hwpx.tools.repair.normalize_package_namespaces`) returns through
+    this.
     """
 
     @functools.wraps(function)
     def run(*args: Any, **kwargs: Any) -> _R:
         result = function(*args, **kwargs)
         open_safety = getattr(result, "open_safety", None)
-        if not isinstance(open_safety, Mapping) or open_safety.get("ok") or not getattr(result, "data", b""):
+        if not isinstance(open_safety, Mapping) or open_safety.get("ok"):
             return result
         if getattr(result, "byte_identical", False):
-            return result  # nothing was made: the bytes are the caller's own source, handed back as given
-        changes: dict[str, Any] = {"data": b""}
+            return result  # nothing was made: the bytes are already the caller's own source
+        source = kwargs["source"] if "source" in kwargs else args[0]
+        changes: dict[str, Any] = {"data": _read_source_bytes(source)}
         if hasattr(result, "byte_identical"):
-            changes["byte_identical"] = False
+            changes["byte_identical"] = True
+        if hasattr(result, "changed_parts"):
+            changes["changed_parts"] = ()
         return dataclass_replace(result, **changes)  # type: ignore[type-var]
 
     return run
+
+
+def _warn_partial_apply(function: str, refused: int) -> None:
+    """Say that a call that did not choose ``partial`` applied some ops and refused others."""
+
+    import warnings
+
+    warnings.warn(
+        f"{function}: {refused} op(s) were refused and the rest were applied and written. "
+        "In 8.0 partial=False (all or nothing) becomes the default; pass partial=True to keep "
+        "applying the rest, or partial=False to apply nothing when one op is refused.",
+        DeprecationWarning,
+        stacklevel=4,  # this, the function, the gate wrapper, the caller
+    )
 
 
 @dataclass(frozen=True)
@@ -206,7 +224,7 @@ class _ParagraphSpan:
     payload: bytes
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def paragraph_patch(
     source: str | Path | bytes,
     patches: Sequence[ParagraphTextPatch | Mapping[str, Any]],
@@ -812,8 +830,7 @@ class PackageTextReplaceResult:
             byte_identical=self.byte_identical,
             open_safety=self.open_safety,
             visual=visual,
-            # no bytes (the gate refused them): nothing to measure against the source
-            source=source if self.data else None,
+            source=source,
         )
 
 
@@ -1153,7 +1170,7 @@ def _gate_and_publish(
     return open_safety, report
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def replace_package_text(
     source: str | Path | bytes,
     replacements: Mapping[str, str],

@@ -272,7 +272,7 @@ def test_normalize_namespaces_keeps_a_part_that_does_not_parse() -> None:
     result = normalize_package_namespaces(broken)
     assert result.unparsed_parts == ("Contents/broken.xml",)
     assert not result.ok  # the gate still refuses malformed XML
-    assert result.data == b""  # and bytes it refused are not handed back (issue 826)
+    assert result.data == broken  # bytes it refused are not handed back: the source is (issue 826)
 
 
 def test_normalize_namespaces_withholds_an_unsafe_output(tmp_path: Path) -> None:

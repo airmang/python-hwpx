@@ -46,7 +46,8 @@ from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _escaped_text,
     _finalize,
-    _no_bytes_that_failed_the_gate,
+    _gate_refusal_returns_the_source,
+    _warn_partial_apply,
     _layout_cache_spans,
     _patch_zip_entries,
     _read_source_bytes,
@@ -286,8 +287,7 @@ class BodyOpsResult:
             changed_part_names=self.changed_parts,
             byte_identical=self.byte_identical,
             open_safety=self.open_safety,
-            # no bytes (the gate refused them): nothing to measure against the source
-            source=source if self.data else None,
+            source=source,
         )
 
 
@@ -583,7 +583,7 @@ _OPS = {
 }
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def recolor_runs_by_color(
     source: str | Path | bytes,
     from_hexes: Sequence[str],
@@ -658,7 +658,7 @@ def recolor_runs_by_color(
                          intermediate == source_bytes, open_safety)
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def strip_runs_by_color(
     source: str | Path | bytes,
     hex_colors: Sequence[str],
@@ -753,7 +753,7 @@ def strip_runs_by_color(
                          intermediate == source_bytes, open_safety)
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def apply_body_ops(
     source: str | Path | bytes,
     ops: Sequence[Mapping[str, Any]],
@@ -767,8 +767,9 @@ def apply_body_ops(
     *partial*: ``False``면 전부 아니면 전무다. 거부된 op가 하나라도 있으면 아무것도 적용하지도 쓰지도
     않는다(대상·폴더 그대로, ``data``는 원본, 적용될 뻔한 op는 ``discarded``와 transcript의
     ``"discarded"``). ``None``(기본)과 ``True``는 7.0까지처럼 나머지를 적용해 쓰고 거부된 op를
-    ``skipped``에 싣는다(``ok`` False, 다시 부르면 두 번 적용된다). 기본값은 다음 메이저에서 전부
-    아니면 전무로 바뀔 수 있으니 ``partial``을 밝혀 부르라.
+    ``skipped``에 싣는다(``ok`` False, 다시 부르면 두 번 적용된다). 8.0에서 ``partial=False``가
+    기본이 된다: ``partial``을 주지 않은 호출에서 거부된 op가 있어 나머지만 적용되면
+    ``DeprecationWarning``이 난다(거부된 op가 없으면 나지 않는다).
     """
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
@@ -830,6 +831,9 @@ def apply_body_ops(
                        else entry for entry in transcript)
         open_safety, _ = _finalize(source_bytes, None, source=source)
         return BodyOpsResult(source_bytes, tuple(skipped), marked, (), True, open_safety, discarded)
+
+    if partial is None and skipped and changed:
+        _warn_partial_apply("apply_body_ops", len(skipped))
 
     intermediate = source_bytes
     if changed or ctx["header_changed"]:

@@ -32,7 +32,8 @@
   (#827).
 - 바이트 패치(`paragraph_patch`·`fill_cells`·`apply_table_ops`·`apply_body_ops`·색 지우기·바꾸기·표 뒤 글 지우기·
   `replace_package_text`·`normalize_package_namespaces`)가 열기 안전 검사에 떨어진 바이트를 결과의 `data`로 돌려주지
-  않는다: `data`는 `b""`, `byte_identical`은 `False`다(쓰지 않는 것은 7.0.2부터). 7.0.3까지는 한/글이 열지 못하는 바이트를
+  않는다: `data`는 호출에 들어온 원본 바이트, `byte_identical`은 `True`, `changed_parts`는 비어 있다(거부는 문서를 바꾸지
+  않는다; 쓰지 않는 것은 7.0.2부터). 7.0.3까지는 한/글이 열지 못하는 바이트를
   실어, `ok`를 읽지 않고 `.data`를 쓰는 호출자에게 깨진 문서가 넘어갔다 (#826).
 - `replace_package_text`가 값 속 줄바꿈(`\n`·`\r\n`·`\r`)을 문단 글(`hp:t`) 안에서 `hp:lineBreak`로, 탭을 `hp:tab`으로 쓴다
   (지금까지는 글자 그대로 써서 한/글이 줄을 바꾸지 않았다). 줄바꿈이 문단 글 밖(메타데이터 등)에 들어가게 되면 아무것도 쓰지 않고
@@ -43,7 +44,9 @@
 
 - `fill_cells`·`apply_table_ops`·`apply_body_ops`에 `partial=` 키워드: `partial=False`면 거부된 op가 하나라도 있을 때 아무것도
   적용하지도 쓰지도 않는다(대상·폴더 그대로, `data`는 원본, 적용될 뻔한 것은 새 필드 `discarded`와 transcript의 `"discarded"`).
-  주지 않으면(`None`)·`True`면 7.0처럼 나머지를 적용해 쓴다. 기본값은 바꾸지 않았다(하류 evalplan이 부분 적용에 기댄다) (#826).
+  주지 않으면(`None`)·`True`면 7.0처럼 나머지를 적용해 쓴다. **8.0에서 `partial=False`가 기본이 된다**: `partial`을 주지 않은
+  호출에서 거부된 op가 있어 나머지만 적용되면 `DeprecationWarning`이 난다(거부된 op가 없으면 없다). 지금 동작을 원하면
+  `partial=True` (#826).
 - `table.page_split`과 `TABLE_PAGE_SPLITS`의 설명이 `CELL`과 `TABLE`을 거꾸로 적었다. 한/글에서 확인한 대로 `CELL`(셀 단위로
   나눔)은 행 사이와 행 안의 줄 사이에서, `TABLE`(나눔)은 행 사이에서만 나눈다. 글자처럼 취급한 표는 어느 값이든 나뉘지 않는다.
   동작은 바뀌지 않았다(배치 추정과 `lint_layout`은 이미 이 뜻으로 셌다).

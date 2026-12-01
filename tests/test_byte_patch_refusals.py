@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Byte patches that refuse (issue 826): bytes that fail the open-safety gate are neither written nor
-handed back, all or nothing is a choice the caller can make (``partial=False``), and a line break in a
+handed back (``data`` is the source the call was given), all or nothing is a choice the caller can make (``partial=False``), and a line break in a
 ``replace_package_text`` value goes in as Hancom writes it. Documents are built in the test.
 """
 
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -71,18 +72,11 @@ _ROUTES = {
 }
 
 
-#: The routes above that change the synthetic document.
-_CHANGES_THE_DOCUMENT = {
-    "paragraph_patch", "fill_cells", "apply_table_ops", "apply_table_ops dry_run", "apply_table_ops fill_cell",
-    "apply_body_ops", "apply_body_ops dry_run", "replace_package_text",
-}
-
-
 # --------------------------------------------------------------------------- #
 # Bytes that fail the gate: not written, and not handed back.
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("route", list(_ROUTES))
-def test_bytes_that_fail_the_gate_are_not_handed_back(route: str, tmp_path: Path, monkeypatch) -> None:
+def test_bytes_that_fail_the_gate_are_not_handed_back_the_source_is(route: str, tmp_path: Path, monkeypatch) -> None:
     original = _base()
     source = tmp_path / "doc.hwpx"
     source.write_bytes(original)
@@ -94,16 +88,21 @@ def test_bytes_that_fail_the_gate_are_not_handed_back(route: str, tmp_path: Path
     result = _ROUTES[route](source, source)
 
     assert not result.ok and result.open_safety["ok"] is False
-    if route in _CHANGES_THE_DOCUMENT:
-        assert result.data == b""
-        assert getattr(result, "byte_identical", False) is False
-    else:  # nothing was made (the source was handed in failing): the caller's own bytes come back
-        assert result.data in (b"", original)
+    # the document as it stands after a refused call: what the call was given, unchanged
+    assert result.data == original
+    assert getattr(result, "byte_identical", True) is True
+    assert tuple(getattr(result, "changed_parts", ())) == ()
     assert source.read_bytes() == original
     assert _names(tmp_path) == ["doc.hwpx"]
     if hasattr(result, "as_mutation_report"):
-        # nothing to measure against the source, and the projection still says the gate failed
         assert result.as_mutation_report(source=original).verification.open_safety == "failed"
+
+
+def test_bytes_that_fail_the_gate_given_as_bytes_come_back_as_given(monkeypatch) -> None:
+    original = _base()
+    monkeypatch.setattr(validator_module, "validate_document", lambda _s: (_ for _ in ()).throw(RuntimeError("x")))
+    result = fill_cells(original, [{"table_index": 0, "row": 0, "col": 0, "text": "NEW"}])
+    assert not result.ok and result.data is original
 
 
 @pytest.mark.parametrize("route", list(_ROUTES))
@@ -185,18 +184,54 @@ def test_all_or_nothing_called_twice_gives_the_same_answer(route: str, tmp_path:
 
 @pytest.mark.parametrize("partial", [None, True], ids=["default", "partial=True"])
 @pytest.mark.parametrize("route", [name for name in _MIXED if "dry_run" not in name])
-def test_the_default_still_applies_the_rest_as_in_7_0(route: str, partial, tmp_path: Path) -> None:
-    # 7.x keeps the default (python-hwpx-automation's evalplan relies on it); partial=False is the choice.
+def test_the_7_x_default_still_applies_the_rest_and_says_8_0_will_not(route: str, partial, tmp_path: Path) -> None:
     original = _base()
     source = tmp_path / "doc.hwpx"
     source.write_bytes(original)
     kwargs = {} if partial is None else {"partial": partial}
 
-    result = _MIXED[route](source, source, **kwargs)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = _MIXED[route](source, source, **kwargs)
 
     assert not result.ok and result.skipped
     assert source.read_bytes() == result.data != original
     assert not getattr(result, "discarded", ())
+    said = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
+    if partial is None:
+        assert len(said) == 1, said
+        assert "In 8.0 partial=False (all or nothing) becomes the default" in said[0]
+        assert "partial=True" in said[0]
+    else:
+        assert said == []
+
+
+@pytest.mark.parametrize("route", ["fill_cells", "apply_table_ops", "apply_body_ops"])
+def test_no_warning_when_no_op_is_refused(route: str, tmp_path: Path) -> None:
+    source = tmp_path / "doc.hwpx"
+    source.write_bytes(_base())
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = _ROUTES[route](source, source)
+    assert result.ok
+    assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
+
+
+@pytest.mark.parametrize("route", ["fill_cells", "apply_table_ops structure", "apply_body_ops"])
+def test_no_warning_when_every_op_is_refused(route: str, tmp_path: Path) -> None:
+    # nothing applied is not a partial apply
+    source = tmp_path / "doc.hwpx"
+    source.write_bytes(_base())
+    only_refused = {
+        "fill_cells": lambda: fill_cells(source, [{"table_index": 9, "row": 0, "col": 0, "text": "X"}]),
+        "apply_table_ops structure": lambda: apply_table_ops(source, [{"op": "delete_row", "table_index": 9, "row": 1}]),
+        "apply_body_ops": lambda: apply_body_ops(source, [{"op": "no_such_op"}]),
+    }
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = only_refused[route]()
+    assert not result.ok
+    assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
 
 
 # --------------------------------------------------------------------------- #

@@ -47,7 +47,8 @@ from .patch import (
     _strip_paragraph_layout_cache,
     _text_edit_for_paragraph,
     _finalize,
-    _no_bytes_that_failed_the_gate,
+    _gate_refusal_returns_the_source,
+    _warn_partial_apply,
     _refuse_hwp_output,
 )
 
@@ -557,8 +558,7 @@ class CellFillResult:
             changed_part_names=self.changed_parts,
             byte_identical=self.byte_identical,
             open_safety=self.open_safety,
-            # no bytes (the gate refused them): nothing to measure against the source
-            source=source if self.data else None,
+            source=source,
         )
 
 
@@ -793,7 +793,7 @@ def resolve_cell_target(
     )
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def fill_cells(
     source: str | Path | bytes,
     cells: Sequence[Mapping[str, Any] | Any],
@@ -821,8 +821,9 @@ def fill_cells(
     one refused address and nothing is applied or written (the target and folder stay as they were,
     ``data`` is the source, the fills that matched are in ``discarded``). ``None`` (the default) and
     ``True`` apply the rest and write it, reporting the refused ones in ``skipped`` with ``ok`` False,
-    as through 7.0 -- so calling again applies those fills twice. Pass ``partial`` to choose; the
-    default may become all or nothing in a later major version.
+    as through 7.0 -- so calling again applies those fills twice. In 8.0 ``partial=False`` becomes
+    the default: a call that leaves ``partial`` out and has an address refused while others are
+    applied gets a :class:`DeprecationWarning` (none when nothing is refused).
     """
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
@@ -939,6 +940,8 @@ def fill_cells(
         return CellFillResult(
             source_bytes, (), tuple(skipped), (), True, "none", open_safety, discarded=tuple(applied)
         )
+    if partial is None and skipped and applied:
+        _warn_partial_apply("fill_cells", len(skipped))
 
     if header_changed and header_name and header_xml is not None:
         changed_parts[header_name] = header_xml
@@ -2646,7 +2649,7 @@ def _table_dims(table: str | bytes) -> str:
     return f"{m.group(4)}x{m.group(3)}"
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def apply_table_ops(
     source: str | Path | bytes,
     ops: Sequence[Mapping[str, Any]],
@@ -2701,7 +2704,8 @@ def apply_table_ops(
     *partial* is what :func:`fill_cells` takes: ``partial=False`` applies and writes nothing when any
     op (structure, line spacing or fill) is refused -- the target stays as it was, ``data`` is the
     source and the transcript marks the ops that would have applied ``"discarded"``. ``None`` (the
-    default) and ``True`` apply the rest, as through 7.0.
+    default) and ``True`` apply the rest, as through 7.0; ``None`` warns as :func:`fill_cells` does
+    (one :class:`DeprecationWarning` for the call) when it applied some and refused others.
     """
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
@@ -2836,9 +2840,13 @@ def apply_table_ops(
 
     effective_output = None if dry_run else output_path
     if fill_ops:
-        fres = fill_cells(intermediate, fill_ops, output_path=effective_output, partial=partial)
+        # The fills are judged with this call's choice; the warning about it is this call's own.
+        fres = fill_cells(intermediate, fill_ops, output_path=effective_output,
+                          partial=True if partial is None else partial)
         if whole and fres.skipped:
             return _nothing_applied(source_bytes, source, fres.skipped, transcript, fres.discarded)
+        if partial is None and (skipped or fres.skipped) and (changed or fres.applied):
+            _warn_partial_apply("apply_table_ops", len(skipped) + len(fres.skipped))
         return CellFillResult(
             fres.data, fres.applied, tuple(skipped) + fres.skipped,
             tuple(sorted(changed | set(fres.changed_parts))),
@@ -2848,6 +2856,8 @@ def apply_table_ops(
             tuple(transcript),
         )
 
+    if partial is None and skipped and changed:
+        _warn_partial_apply("apply_table_ops", len(skipped))
     open_safety, _ = _finalize(intermediate, effective_output, source=source)
     return CellFillResult(
         intermediate, (), tuple(skipped), tuple(sorted(changed)),
@@ -3000,7 +3010,7 @@ _TC_AFTER_TBL = re.compile(
 _TC_CAPTION = re.compile(r"\(\d+\)\s*\S{1,8}")
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def strip_trailing_table_captions(
     source: str | Path | bytes, *, output_path: str | Path | None = None
 ) -> CellFillResult:
@@ -3017,7 +3027,7 @@ def strip_trailing_table_captions(
     )
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def strip_trailing_table_text(
     source: str | Path | bytes, *, predicate: Callable[[str], bool],
     output_path: str | Path | None = None,

@@ -14,7 +14,7 @@ from lxml import etree
 
 from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
-from ..patch import _gate_and_publish, _no_bytes_that_failed_the_gate, _refuse_hwp_output
+from ..patch import _gate_and_publish, _gate_refusal_returns_the_source, _refuse_hwp_output
 from ..quality.report import VisualCompleteReport
 from .package_validator import MIMETYPE_PATH, validate_editor_open_safety, validate_package
 from .recover import recover_entries
@@ -404,7 +404,7 @@ def _normalized_xml_part(part_name: str, payload: bytes) -> bytes | None:
     return etree.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-@_no_bytes_that_failed_the_gate
+@_gate_refusal_returns_the_source
 def normalize_package_namespaces(
     source: str | Path | bytes,
     *,

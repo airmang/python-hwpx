@@ -433,6 +433,12 @@ MCP `analyze_form_fill`/`apply_form_fill`/`verify_form_fill`).
 `out.txt`·새 `out.hwp` 등, `doc.save(..., format="hwpx")`처럼 형식을 밝혔고 이름이 `.hwp`가 아니면 조용함), `.hwp`로 끝나지 않는
 이름에 쓰는 HWP 5.0(`save("x.hwpx", format="hwp")`). 편집 계획은 같은 말을 `lints`(`output-name-not-hwpx`)에 싣습니다.
 
+바이트 패치가 열기 안전 검사에 떨어지면 쓰지 않고, 결과의 `data`는 호출에 들어온 원본 바이트입니다(`ok`는 `False`,
+`open_safety["code"]`는 `open-safety-failed`). `fill_cells`·`apply_table_ops`·`apply_body_ops`의 `partial=False`는 거부된 op가
+하나라도 있으면 아무것도 적용하지도 쓰지도 않습니다. **예고: 8.0에서 `partial=False`가 기본이 됩니다.** 7.x의 기본(`partial`을
+주지 않음)은 지금처럼 나머지를 적용해 쓰되, 거부된 op가 있어 그렇게 되면 `DeprecationWarning`을 냅니다. 지금 동작을 계속 원하면
+`partial=True`를 주십시오.
+
 문서가 아닌 것(글·JSON·XML)을 경로에 쓰는 명령줄 출력 인자도 쓰기 전에 같은 판정을 거칩니다: `hwpx-text-extract`의
 `--output`, `hwpx-analyze-template`의 `--output-json`·`--extract-header`·`--extract-section`·`--extract-section-dir`
 (`extract_template_parts`의 같은 인자), `python -m hwpx.tools.generic_inventory`의 `--output`. 이미 있는 `.hwp`는
