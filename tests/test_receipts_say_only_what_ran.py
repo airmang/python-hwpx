@@ -48,7 +48,8 @@ def test_a_check_that_did_not_run_never_reads_as_a_pass(values: tuple[str, str, 
     assert receipt.ok == ("failed" not in values)  # ok: no check failed -- what it has always meant
     assert receipt.unverified == tuple(key for key, value in zip(keys, values) if value == "not_performed")
     assert receipt.verified == all(value == "passed" for value in values)
-    assert receipt.to_dict()["ok"] == receipt.ok  # the v1 receipt is as it was
+    assert receipt.to_dict()["ok"] == receipt.ok  # ok means what it meant in 7.0
+    assert receipt.to_dict()["unverified"] == list(receipt.unverified)
 
 
 def test_a_save_receipt_names_the_checks_it_did_not_run(tmp_path) -> None:
@@ -81,7 +82,7 @@ def test_a_cell_whose_room_is_not_measured_is_reported() -> None:
     assert any(ids["r0c0"] in warning for warning in report.warnings)
     assert overflow[ids["r2c1"]]["confidence"] == "high"
     assert overflow[ids["r2c0"]]["confidence"] == "low"  # vertical text: measured as horizontal lines
-    assert "unmeasured" not in report.to_dict()  # the dict keeps its 7.0 keys; warnings carries it
+    assert report.to_dict()["unmeasured"] == [dict(entry) for entry in report.unmeasured]
     assert any(ids["r0c0"] in warning for warning in report.to_dict()["warnings"])
 
 

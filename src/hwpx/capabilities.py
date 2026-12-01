@@ -660,8 +660,8 @@ def _mutation_report_json_schema() -> dict[str, Any]:
 
     형태의 진실 원천은 :mod:`hwpx.mutation_report`의 ``to_dict()``들이다 —
     테스트가 실제 리포트 사영을 이 스키마로 검증해 두 표현의 드리프트를 막는다.
-    최상위 필수 키 9개는 automation의 동결 계약(FROZEN_MUTATION_REPORT_KEYS)과
-    같다.
+    최상위 필수 키는 automation의 동결 계약(FROZEN_MUTATION_REPORT_KEYS) 9개에 7.1의
+    ``unverified``(돌지 않은 검사, #829)를 더한 10개다.
     """
 
     verification_value = {"enum": ["passed", "failed", "not_performed"]}
@@ -688,6 +688,7 @@ def _mutation_report_json_schema() -> dict[str, Any]:
             "changedParts",
             "preservation",
             "verification",
+            "unverified",
         ],
         "properties": {
             "schemaVersion": {"const": "hwpx.mutation-report/v1"},
@@ -746,8 +747,13 @@ def _mutation_report_json_schema() -> dict[str, Any]:
                     "visual": verification_value,
                 },
             },
+            # 7.1: 돌지 않은(not_performed) 검사의 verification 키. "ok" 는 "실패한 검사가 없다"일 뿐이다.
+            "unverified": {
+                "type": "array",
+                "items": {"enum": ["package", "openSafety", "reopen", "visual"]},
+            },
             # 7.0: doc.save(..., quality=policy) 가 돌린 품질 게이트의 VisualCompleteReport.
-            # 선택 키라서 필수 키 9개(동결 계약)는 그대로다.
+            # 선택 키라서 필수 키(동결 계약 9개 + 7.1 의 unverified)에 들지 않는다.
             "quality": {"type": "object"},
         },
     }

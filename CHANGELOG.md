@@ -56,14 +56,16 @@
     `"low"`와 그 까닭(`warnings`/`notes`)으로 바꿨다. `SlotMetrics.vertical_text`를 더했다. 그런 칸은 글자 줄이기도 하지 않는다
     (높은 신뢰도의 측정이 없으므로).
   - `hwpx.equation.measure.measure_equation()`이 구조를 따라가지 못해 글자 수로 어림한 상자는 `fallback`
-    (`"too-long"`·`"too-deep"`·`"unreadable"`)과 `estimated`가 그렇다고 말한다. 값(세 수)은 같다.
+    (`"too-long"`·`"too-deep"`·`"unreadable"`)과 `estimated`가 그렇다고 말한다. 값(세 수)은 같다. 공개
+    `estimate_equation_size()`의 반환(두 수)은 그대로이고, 어림 여부는 `measure_equation(...).estimated`로 본다고 문서에 적었다.
   - 쪽 어림(`estimate_pages`)에 `PageEstimate.warnings`를 더했다. 글이 든 글상자(안은 배치하지 않고 저장된 크기로 놓는다)와
     너비 표에 없는 글꼴(한컴의 없는 글꼴 대체 폭으로 잰다)을 적는다. 지원하는 문서의 `pages`·`lines`·`unsupported`는 바뀌지 않았다
     (문서 3,550개 지문 비교로 확인).
 - `MutationReport.ok`의 뜻("검사 가운데 실패한 것이 없다", 돌지 않은 검사는 통과가 아니다)을 문서에 적고, 돌지 않은 검사를 적는
-  `unverified`와 네 검사가 모두 돌아 통과했을 때만 참인 `verified`를 더했다(#829). `to_dict()`는 그대로다.
+  `unverified`와 네 검사가 모두 돌아 통과했을 때만 참인 `verified`를 더했다(#829). `ok` 값은 그대로다. `to_dict()`에 `unverified`
+  키(돌지 않은 검사의 `verification` 키 목록)가 생겼고 `hwpx.mutation-report/v1` 스키마의 필수 키가 10개가 됐다.
 - `doc.text.apply_changes()`가 높이를 잴 수 없는 칸(행 병합 칸 등)을 바꾸면 `overflow`에도 `warnings`에도 없던 것을
-  `unmeasured`(`{"id", "where", "reason"}`)와 `warnings`에 싣는다(#829). `to_dict()`의 키는 그대로이고 `warnings`로 전한다.
+  `unmeasured`(`{"id", "where", "reason"}`, `to_dict()`에도 같은 키)와 `warnings`에 싣는다(#829).
 - `.hwp`를 열 때 리더가 모아 두고 아무 데도 전하지 않던 손상 징후(깨진 컨트롤 문자, 머리보다 짧은 문단 글, 레코드 단계 건너뜀,
   구역 수 불일치)를 `conversion_report.damaged`에 세고 `Hwp5ConversionWarning`으로 알린다(#829). 공개 .hwp 시험 파일 18개와
   비공개 597개에서는 0건이다.

@@ -211,6 +211,7 @@ def test_report_to_dict_camel_case_round_trip(tmp_path: Path) -> None:
         "changedParts",
         "preservation",
         "verification",
+        "unverified",  # 7.1 (#829)
     }
     assert payload["requestedMode"] == "auto"
     assert set(payload["preservation"]) == {

@@ -253,8 +253,7 @@ class TextChangeReport:
     overflow: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     #: Changed cells whose room could not be measured, so ``overflow`` says nothing of them (#829):
-    #: ``{"id", "where", "reason"}``. Each is in ``warnings`` too, which is how ``to_dict()`` (its keys as in
-    #: 7.0) carries it.
+    #: ``{"id", "where", "reason"}``. Each is in ``warnings`` too.
     unmeasured: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -273,6 +272,7 @@ class TextChangeReport:
             "rewritten": list(self.rewritten),
             "overflow": [dict(entry) for entry in self.overflow],
             "warnings": list(self.warnings),
+            "unmeasured": [dict(entry) for entry in self.unmeasured],
         }
 
 
