@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 # Defined in hwpx.errors so that ``import hwpx`` does not load this package;
@@ -38,7 +38,7 @@ class Hwp5ConversionReport:
     #: ``section-level-jumps``, ``docinfo-level-jumps``, ``section-count-mismatch``): the document opened may
     #: lack content of the file. Opening warns about them (:class:`Hwp5ConversionWarning`). Empty for a sound
     #: file (#829).
-    damaged: Mapping[str, int] = MappingProxyType({})
+    damaged: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod
     def of(
