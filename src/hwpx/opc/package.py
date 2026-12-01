@@ -10,7 +10,6 @@ from collections import Counter
 import warnings
 import os
 import re
-import tempfile
 import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -2028,24 +2027,11 @@ class HwpxPackage:
                 self._verified_archive_digest = hashlib.sha256(payload).digest() if verified else None
                 self._verified_archive_report = report if verified else None
 
-        if isinstance(pkg_file, (str, Path)):
-            refuse_existing_hwp_target(pkg_file)
-            # Atomic write: write to a temp file first, then rename.
-            target = Path(pkg_file)
-            fd, tmp_path = tempfile.mkstemp(
-                dir=str(target.parent), suffix=".hwpx.tmp"
-            )
-            try:
-                with os.fdopen(fd, "wb") as tmp_fh:
-                    tmp_fh.write(payload)
-                os.replace(tmp_path, str(target))
-            except BaseException:
-                # Clean up the temp file on any error.
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
-                raise
+        if isinstance(pkg_file, (str, os.PathLike)):
+            # The engine's one atomic writer (it asks judge_document_target again before writing).
+            from ..quality.save_pipeline import write_bytes_atomically
+
+            write_bytes_atomically(pkg_file, payload)
         else:
             _write_stream_or_rollback(pkg_file, payload)
         if mark_clean and version_was_dirty:

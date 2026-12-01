@@ -364,14 +364,24 @@ def _resolve_toc_rendered_pdf(
     if rendered_pdf is None and oracle is not None:
         try:
             if getattr(oracle, "available", lambda: False)():
-                src = source if isinstance(source, (str, Path)) else None
-                if src is None:
+                if isinstance(source, (str, Path)):
+                    rendered_pdf = oracle.render_pdf(str(source))
+                else:
+                    # Bytes are rendered from a temporary copy that is removed once rendered (it used
+                    # to be left behind, its handle open). The PDF the oracle made is the caller's.
+                    import os
                     import tempfile
 
-                    handle, tmp = tempfile.mkstemp(suffix=".hwpx")
-                    Path(tmp).write_bytes(source)  # type: ignore[arg-type]
-                    src = tmp
-                rendered_pdf = oracle.render_pdf(str(src))
+                    handle, copy = tempfile.mkstemp(suffix=".hwpx")
+                    try:
+                        with os.fdopen(handle, "wb") as stream:
+                            stream.write(source)
+                        rendered_pdf = oracle.render_pdf(copy)
+                    finally:
+                        try:
+                            os.unlink(copy)
+                        except OSError:
+                            pass
         except Exception:  # pragma: no cover - defensive: degrade, never crash
             rendered_pdf = None
     return rendered_pdf

@@ -40,8 +40,19 @@
   `HwpxValueError`(`package-text-line-break-outside-paragraph`)로 거부한다. XML이 담을 수 없는 문자가 든 키·값은
   `text-invalid-xml-character`로 거부한다(지금까지는 열지 못하는 결과를 만들고 `ok=False`였다) (#826).
 
+- 문서 파일을 디스크에 쓰는 구현이 하나(`hwpx.quality.write_bytes_atomically`)가 됐다: `HwpxPackage.save`·`hwpx-repair`·
+  `hwpx-pack`·저장 관문의 진단 사본이 저마다 갖던 임시 파일 + `os.replace`를 버리고 이 함수로 쓴다. `hwpx-repair`·`hwpx-pack`은
+  보관 파일을 메모리에서 만들고 검사한 뒤에만 쓰므로 실패해도 임시 파일이 남지 않는다. 시험
+  `tests/test_write_call_ratchet.py`가 `src/hwpx`의 파일 시스템 쓰기 호출을 (파일, 함수)와 종류(쓰기 함수·메모리·임시·호출자
+  스트림·문서 아님)로 잡아 두고, 목록 밖 호출이 생기면 실패한다. `save_pipeline` 머리말을 이에 맞게 고쳤다 (#828).
+- 거부되거나 실패한 `hwpx-repair`(`repair_repack`·`repair_from_recovered`)가 출력의 부모 폴더를 만들어 두지 않는다. 폴더는
+  파일을 쓸 때 만들고, 쓰기가 실패하면 되돌린다 (#828).
+- `tools/toc_fidelity`가 바이트로 받은 문서를 렌더하려고 만든 임시 사본을 렌더 뒤 지운다(지금까지는 핸들도 닫지 않고 남겼다)
+  (#828).
+
 ### 더함
 
+- `write_bytes_atomically(..., make_parents=True)`: 없는 부모 폴더를 만들고, 쓰기가 실패하면 만든 폴더를 되돌린다 (#828).
 - `fill_cells`·`apply_table_ops`·`apply_body_ops`에 `partial=` 키워드: `partial=False`면 거부된 op가 하나라도 있을 때 아무것도
   적용하지도 쓰지도 않는다(대상·폴더 그대로, `data`는 원본, 적용될 뻔한 것은 새 필드 `discarded`와 transcript의 `"discarded"`).
   주지 않으면(`None`)·`True`면 7.0처럼 나머지를 적용해 쓴다. **8.0에서 `partial=False`가 기본이 된다**: `partial`을 주지 않은

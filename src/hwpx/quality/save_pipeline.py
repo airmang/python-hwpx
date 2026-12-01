@@ -5,18 +5,17 @@ Stages (plan task 2): integrity → XML well-formedness → OPC/ref/ID → seman
 form assertions → layout lint → open-safety → visual oracle (Phase A, when
 available/required) → compose ``VisualCompleteReport`` → atomic save or rollback.
 
-The pipeline has an atomic writer for HWPX output (:func:`write_bytes_atomically`),
-and :meth:`SavePipeline.run` is the gate the document save and the byte patches
-(``hwpx.patch`` and those built on it) write through. It is not the only way bytes
-reach a destination. As of 7.0.2 these write outside ``run``:
-``HwpxPackage.save`` (``opc/package.py``, its own temp file + ``os.replace``), the
-edit plan (``plan/_execute.py``, which calls :func:`write_bytes_atomically` after
-its own open-safety check), the HWP 5.0 (``.hwp``) save in ``_document/persistence.py``
-(the same function, once the gate has passed), and ``hwpx-repair`` / ``hwpx-pack``
-(``tools/repair.py``, ``tools/archive_cli.py``, each with its own temp file +
-``os.replace``). No test asserts a "zero bypass" property now: the one that did
-(``tests/test_save_pipeline_no_bypass.py``) was removed in 5.0. Restoring a
-write-path ratchet and reducing the atomic writers to one is issue #828.
+:meth:`SavePipeline.run` is the gate the document save and the byte patches
+(``hwpx.patch`` and those built on it) write through. Not every write passes ``run``:
+``HwpxPackage.save`` checks its own archive (integrity and open safety), the edit plan
+runs its own open-safety check, the HWP 5.0 (``.hwp``) save writes after ``run`` has
+passed the HWPX it was made from, and ``hwpx-repair`` / ``hwpx-pack`` validate their
+archive themselves. All of them -- ``run`` included -- put the file on disk through the
+one atomic writer here, :func:`write_bytes_atomically` (temp file beside the target +
+``os.replace``, which asks :func:`hwpx.opc.package.judge_document_target` first).
+``tests/test_write_call_ratchet.py`` lists every call under ``src/hwpx`` that writes to
+the file system by (file, function) and kind, and fails on one that is not listed: no
+document file is written anywhere else.
 
 Assurance is tiered and never blurred (plan §0.0): ``visual_complete`` is ``True``
 only on the oracle-verified tier; off-oracle the gate degrades to a labelled
@@ -71,28 +70,68 @@ STREAM_NOT_READ_BACK = (
 
 
 # --------------------------------------------------------------------------- #
-# The pipeline's atomic writer (other write paths keep their own: see the module docstring).
+# The engine's one atomic writer of a document file (tests/test_write_call_ratchet.py holds it so).
 # --------------------------------------------------------------------------- #
-def write_bytes_atomically(path: str | PathLike[str], data: bytes) -> None:
-    """Write *data* to *path* via a temp file + ``os.replace`` (crash-safe).
+def write_bytes_atomically(path: str | PathLike[str], data: bytes, *, make_parents: bool = False) -> None:
+    """Write *data* to *path* via a temp file beside it + ``os.replace`` (crash-safe): the one way a
+    document file reaches disk in this library.
 
-    An ``.hwp`` file that is already at *path* is not written over
-    (:func:`hwpx.opc.package.judge_document_target`, ``hwp5-overwrite-existing``).
+    The document save, ``HwpxPackage.save``, the byte patches (through :class:`SavePipeline`), the
+    edit plan, the HWP 5.0 save, ``hwpx-repair``, ``hwpx-pack`` and the pipeline's debug copy all
+    publish through it. Before it touches anything it asks
+    :func:`hwpx.opc.package.judge_document_target`: an ``.hwp`` file already at *path* is not
+    written over (``hwp5-overwrite-existing``).
+
+    *make_parents* makes the missing folders above *path* first, and takes them back when the write
+    fails: a call that writes no file leaves no folder either. Without it a missing folder is the
+    error it always was. On any failure the temporary file is removed and *path* keeps what it held.
     """
 
     judge_document_target(path, writes="other")
     target = Path(path)
-    fd, tmp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".hwpx.tmp")
+    made = _make_missing_folders(target.parent) if make_parents else []
     try:
-        with os.fdopen(fd, "wb") as tmp_fh:
-            tmp_fh.write(data)
-        os.replace(tmp_path, str(target))
-    except BaseException:
+        fd, tmp_path = tempfile.mkstemp(dir=str(target.parent), suffix=".hwpx.tmp")
         try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
+            with os.fdopen(fd, "wb") as tmp_fh:
+                tmp_fh.write(data)
+            os.replace(tmp_path, str(target))
+        except BaseException:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
+    except BaseException:
+        _remove_made_folders(made)
         raise
+
+
+def _make_missing_folders(folder: Path) -> list[Path]:
+    """Create *folder* and its missing parents; return the folders made, outermost first."""
+
+    missing: list[Path] = []
+    current = Path(os.path.abspath(folder))
+    while not current.exists() and current != current.parent:
+        missing.append(current)
+        current = current.parent
+    missing.reverse()
+    try:
+        Path(os.path.abspath(folder)).mkdir(parents=True, exist_ok=True)
+    except BaseException:
+        _remove_made_folders(missing)
+        raise
+    return missing
+
+
+def _remove_made_folders(made: list[Path]) -> None:
+    """Take back the folders a failed call made, each only while it is empty."""
+
+    for folder in reversed(made):
+        try:
+            folder.rmdir()
+        except OSError:
+            continue
 
 
 def _capture_stream_checkpoint(stream: BinaryIO) -> tuple[int, bytes, int | None] | None:
@@ -690,10 +729,8 @@ class SavePipeline:
     def _write_debug(
         self, data: bytes, debug_dir: str | PathLike[str], source_label: str
     ) -> str:
-        directory = Path(debug_dir)
-        directory.mkdir(parents=True, exist_ok=True)
-        target = directory / f"{source_label}.rejected.hwpx"
-        target.write_bytes(data)
+        target = Path(debug_dir) / f"{source_label}.rejected.hwpx"
+        write_bytes_atomically(target, data, make_parents=True)
         return str(target)
 
     @staticmethod

@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import os
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Sequence
@@ -16,6 +14,7 @@ from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
 from ..patch import _gate_and_publish, _gate_refusal_returns_the_source, _refuse_hwp_output
 from ..quality.report import VisualCompleteReport
+from ..quality.save_pipeline import write_bytes_atomically
 from .package_validator import MIMETYPE_PATH, validate_editor_open_safety, validate_package
 from .recover import recover_entries
 from ..opc.security import HwpxSecurityError, guard_zip_file, read_member
@@ -48,8 +47,11 @@ class _BufferedEntry:
 
 
 def _prepare_output_path(output_path: Path, *, overwrite: bool) -> None:
+    """Refuse an output that may not be written, before anything is read or made. The output's folder
+    is made only when the repaired archive is written (:func:`write_bytes_atomically`,
+    ``make_parents=True``), so a refused or failed call leaves no folder behind."""
+
     _refuse_hwp_output(output_path)  # overwrite=True (--force) does not lift this
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     if output_path.exists() and not overwrite:
         raise FileExistsError(f"output file already exists: {output_path}")
 
@@ -104,7 +106,7 @@ def _ordered_entries(entries: tuple[_BufferedEntry, ...]) -> tuple[_BufferedEntr
     return (mimetype,) + tuple(entry for entry in entries if entry.info.filename != MIMETYPE_PATH)
 
 
-def _validation_error_summary(path: Path) -> str | None:
+def _validation_error_summary(path: Path | bytes) -> str | None:
     report = validate_package(path)
     if report.ok:
         return None
@@ -261,36 +263,30 @@ def _repair_section_layout_cache(part_name: str, payload: bytes) -> bytes:
     return payload
 
 
-def _replace_with_validated_archive(
-    tmp_path: Path,
-    destination: Path,
-) -> tuple[bool, dict[str, Any]]:
-    try:
-        with ZipFile(tmp_path, "r") as archive:
-            crc_ok = archive.testzip() is None
-        if not crc_ok:
-            raise ValueError("repaired archive failed ZIP CRC/integrity self-check")
+def _publish_validated_archive(data: bytes, destination: Path) -> tuple[bool, dict[str, Any]]:
+    """Check the repaired archive in memory, then write it with the engine's one atomic writer.
 
-        validation_summary = _validation_error_summary(tmp_path)
-        if validation_summary is not None:
-            raise ValueError(f"repaired archive failed validation:\n{validation_summary}")
+    Nothing reaches disk -- no temporary file, no folder -- until the archive passed the ZIP
+    integrity check, package validation and the editor-open safety check.
+    """
 
-        open_safety = validate_editor_open_safety(tmp_path)
-        if not open_safety.ok:
-            raise ValueError(
-                "repaired archive failed editor-open safety validation:\n"
-                + open_safety.summary
-            )
-        open_safety_dict = open_safety.to_dict()
+    with ZipFile(io.BytesIO(data), "r") as archive:
+        crc_ok = archive.testzip() is None
+    if not crc_ok:
+        raise ValueError("repaired archive failed ZIP CRC/integrity self-check")
 
-        os.replace(tmp_path, destination)
-        return crc_ok, open_safety_dict
-    except BaseException:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    validation_summary = _validation_error_summary(data)
+    if validation_summary is not None:
+        raise ValueError(f"repaired archive failed validation:\n{validation_summary}")
+
+    open_safety = validate_editor_open_safety(data)
+    if not open_safety.ok:
+        raise ValueError(
+            "repaired archive failed editor-open safety validation:\n"
+            + open_safety.summary
+        )
+    write_bytes_atomically(destination, data, make_parents=True)
+    return crc_ok, open_safety.to_dict()
 
 
 def repair_repack(
@@ -320,31 +316,22 @@ def repair_repack(
     if mimetype_entry.info.compress_type != ZIP_STORED:
         reordered = True
 
-    fd, tmp_name = tempfile.mkstemp(dir=str(destination.parent), suffix=".hwpx.tmp")
-    os.close(fd)
-    tmp_path = Path(tmp_name)
-    try:
-        with ZipFile(tmp_path, "w", compression=ZIP_DEFLATED) as archive:
-            for entry in ordered:
-                compress_type = ZIP_STORED if entry.info.filename == MIMETYPE_PATH else entry.info.compress_type
-                if compress_type != ZIP_STORED:
-                    compress_type = ZIP_DEFLATED
-                payload = _repair_section_ids(
-                    entry.info.filename,
-                    _repair_section_layout_cache(entry.info.filename, entry.payload),
-                )
-                archive.writestr(
-                    _clone_info(entry.info, compress_type=compress_type),
-                    payload,
-                )
+    buffer = io.BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+        for entry in ordered:
+            compress_type = ZIP_STORED if entry.info.filename == MIMETYPE_PATH else entry.info.compress_type
+            if compress_type != ZIP_STORED:
+                compress_type = ZIP_DEFLATED
+            payload = _repair_section_ids(
+                entry.info.filename,
+                _repair_section_layout_cache(entry.info.filename, entry.payload),
+            )
+            archive.writestr(
+                _clone_info(entry.info, compress_type=compress_type),
+                payload,
+            )
 
-        crc_ok, open_safety = _replace_with_validated_archive(tmp_path, destination)
-    except BaseException:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    crc_ok, open_safety = _publish_validated_archive(buffer.getvalue(), destination)
 
     return RepairResult(
         output_path=destination,
@@ -493,25 +480,16 @@ def repair_from_recovered(
     ordered_names = (MIMETYPE_PATH,) + tuple(name for name in recovered if name != MIMETYPE_PATH)
     reordered = original_names != ordered_names
 
-    fd, tmp_name = tempfile.mkstemp(dir=str(destination.parent), suffix=".hwpx.tmp")
-    os.close(fd)
-    tmp_path = Path(tmp_name)
-    try:
-        with ZipFile(tmp_path, "w", compression=ZIP_DEFLATED) as archive:
-            archive.writestr(MIMETYPE_PATH, recovered[MIMETYPE_PATH], compress_type=ZIP_STORED)
-            for name in ordered_names:
-                if name == MIMETYPE_PATH:
-                    continue
-                payload = _repair_section_layout_cache(name, recovered[name])
-                archive.writestr(name, payload, compress_type=ZIP_DEFLATED)
+    buffer = io.BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr(MIMETYPE_PATH, recovered[MIMETYPE_PATH], compress_type=ZIP_STORED)
+        for name in ordered_names:
+            if name == MIMETYPE_PATH:
+                continue
+            payload = _repair_section_layout_cache(name, recovered[name])
+            archive.writestr(name, payload, compress_type=ZIP_DEFLATED)
 
-        crc_ok, open_safety = _replace_with_validated_archive(tmp_path, destination)
-    except BaseException:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    crc_ok, open_safety = _publish_validated_archive(buffer.getvalue(), destination)
 
     return RepairResult(
         output_path=destination,
