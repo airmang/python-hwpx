@@ -233,8 +233,18 @@ def _table_cell_paragraph_location(
     }
 
 
+def _merges(table: HwpxOxmlTable) -> dict[tuple[int, int], tuple[tuple[int, int], tuple[int, int]]]:
+    """Each logical position's ``(anchor, span)``: the cell covering it starts at *anchor* and spans *span*."""
+
+    try:
+        return {(position.row, position.column): (position.anchor, position.span) for position in table.iter_grid()}
+    except IndexError:
+        return {}
+
+
 def _table_cells(table_ref: _IndexedTable) -> list[dict[str, object]]:
     cells: list[dict[str, object]] = []
+    merges = _merges(table_ref.table)
     for row_index, col_index, cell in _grid_cells(table_ref.table):
         paragraphs = list(getattr(cell, "paragraphs", []) or [])
         paragraph_payloads: list[dict[str, object]] = []
@@ -263,9 +273,27 @@ def _table_cells(table_ref: _IndexedTable) -> list[dict[str, object]]:
                     "row": row_index,
                     "col": col_index,
                 },
+                # which cell covers this position (#830): a merged cell's text is repeated at every position
+                # it covers, and only the one at its anchor (is_anchor) is the cell itself
+                **_merge_keys(merges, row_index, col_index, cell),
             }
         )
     return cells
+
+
+def _merge_keys(
+    merges: dict[tuple[int, int], tuple[tuple[int, int], tuple[int, int]]], row: int, col: int, cell: object
+) -> dict[str, object]:
+    anchor, span = merges.get((row, col)) or (
+        getattr(cell, "address", (row, col)), getattr(cell, "span", (1, 1))
+    )
+    return {
+        "row_span": span[0],
+        "col_span": span[1],
+        "anchor_row": anchor[0],
+        "anchor_col": anchor[1],
+        "is_anchor": (row, col) == tuple(anchor),
+    }
 
 
 def get_table_map(document: HwpxDocument) -> TableMapResult:

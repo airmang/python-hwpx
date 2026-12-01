@@ -1488,10 +1488,11 @@
    "kind": "dataclass",
    "fields": [
     ["unconverted", "Mapping[str, int]"],
-    ["dropped", "Mapping[str, int]"]
+    ["dropped", "Mapping[str, int]"],
+    ["damaged", "Mapping[str, int]"]
    ],
    "members": {
-    "of": {"kind": "classmethod", "params": [["unconverted", "P", false], ["dropped", "P", false]], "returns": "Hwp5ConversionReport"}
+    "of": {"kind": "classmethod", "params": [["unconverted", "P", false], ["dropped", "P", false], ["damaged", "P", true]], "returns": "Hwp5ConversionReport"}
    }
   },
   "Hyperlink": {
@@ -2076,7 +2077,8 @@
     ["unchanged", "list[str]"],
     ["rewritten", "list[str]"],
     ["overflow", "list[dict[str, Any]]"],
-    ["warnings", "list[str]"]
+    ["warnings", "list[str]"],
+    ["unmeasured", "list[dict[str, Any]]"]
    ],
    "members": {
     "ok": {"kind": "property", "settable": false, "returns": "bool"},
@@ -2360,7 +2362,8 @@
      ["line_width", "float | None"],
      ["min_line_width", "float"],
      ["line_spacing", "tuple[str, float] | None"],
-     ["font_line", "bool"]
+     ["font_line", "bool"],
+     ["vertical_text", "bool"]
     ],
     "members": {
      "capacity": {"kind": "property", "settable": false, "returns": "float"},

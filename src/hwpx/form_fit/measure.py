@@ -2433,6 +2433,10 @@ class SlotMetrics:
     # The cell's first paragraph takes its line height from the font (``hh:paraPr@fontLineHeight``): a line is
     # as tall as its face makes it (see :meth:`line_size`), its spacing reckoned from that height.
     font_line: bool = False
+    # The cell's text runs vertically (``hp:subList/@textDirection`` VERTICAL/VERTICALALL). The model measures
+    # horizontal lines only, so a verdict for such a slot is an estimate: :func:`measure` gives it low
+    # confidence (#830).
+    vertical_text: bool = False
 
     @property
     def capacity(self) -> float:
@@ -2604,6 +2608,13 @@ def _auto_grow_row_height(cell: object, document: object, reads: _SlotReads | No
     return tallest
 
 
+#: What a verdict on a vertical-text slot says: it was measured as horizontal lines.
+VERTICAL_TEXT_NOTE = (
+    "vertical text: the cell's text runs vertically but was measured as horizontal lines; "
+    "the verdict is an estimate, render oracle should confirm"
+)
+
+
 def _lines_in_height(height: float, pitch: float, size: float) -> int:
     """How many lines Hancom fits in *height*: n lines take (n - 1) pitches and
     one line's *size*, the last line's spacing left out; never fewer than one."""
@@ -2713,6 +2724,9 @@ def measure(value: str, slot: SlotMetrics) -> Measurement:
                 "borderline overflow: within the measurement error band; "
                 "defer the hard fail to the render oracle"
             )
+    if slot.vertical_text:
+        confidence = "low"
+        notes.append(VERTICAL_TEXT_NOTE)
     return Measurement(
         width=width,
         lines=lines,
@@ -3306,7 +3320,18 @@ def _cell_slot(
         min_line_width=MIN_LINE_WIDTH * safety,
         line_spacing=look(_first_para_line_spacing),
         font_line=look(_first_para_font_line),
+        vertical_text=_vertical_text(cell),
     )
+
+
+def _vertical_text(cell: object) -> bool:
+    """Whether the cell's text runs vertically (``hp:subList/@textDirection``, as ``cell.text_direction`` reads it)."""
+
+    try:
+        direction = getattr(cell, "text_direction", None)
+    except Exception:  # noqa: BLE001 - a cell-like object without a readable direction is horizontal
+        return False
+    return isinstance(direction, str) and direction.upper().startswith("VERTICAL")
 
 
 def _inline_object_width(cell_element: object) -> tuple[float, int]:

@@ -284,6 +284,11 @@ class PageEstimate:
     lines: tuple[tuple[EstimatedLine, ...], ...]
     #: Why the estimate does not support the document, one reason per section it stopped at.
     unsupported: tuple[str, ...]
+    #: What a supported estimate rests on without following it (#830): text in text boxes it does not lay
+    #: out, fonts its width tables do not list (measured as Hancom's stand-in for a missing font). The pages
+    #: and lines are the same with or without these; they may differ from Hancom's where these matter.
+    #: Empty when unsupported, or when there is nothing to say.
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -730,7 +735,54 @@ def _estimate(
         table_x.update(measure.table_x)
     if measures is not None:
         measures.append(measure)
-    return _assemble(layouts)
+    estimate = _assemble(layouts)
+    if estimate.pages is None:
+        return estimate
+    return replace(estimate, warnings=_estimate_warnings(_open(document)))
+
+
+def _estimate_warnings(document: Any) -> tuple[str, ...]:
+    """What :attr:`PageEstimate.warnings` says of *document*: its text boxes holding text, and the fonts of the
+    text in paragraphs without a layout cache (those the estimate measures) that no width table lists."""
+
+    from ..form_fit.measure import _laid_out_face
+
+    boxes = 0
+    refs: set[str] = set()
+    for section in document._root.sections:
+        for draw in section.element.iter(f"{HP}drawText"):
+            if "".join(draw.itertext()).strip():
+                boxes += 1
+        for paragraph in section.element.iter(f"{HP}p"):
+            if any(_local(ancestor) == "drawText" for ancestor in paragraph.iterancestors()):
+                continue  # its text is not laid out at all (counted above)
+            cache = paragraph.find(f"{HP}linesegarray")
+            if cache is not None and len(cache):
+                continue  # laid out from Hancom's own line cache
+            for run in paragraph.findall(f"{HP}run"):
+                if any("".join(t.itertext()).strip() for t in run.findall(f"{HP}t")):
+                    refs.add(run.get("charPrIDRef") or "0")
+    unlisted: set[str] = set()
+    for ref in sorted(refs):
+        try:
+            style = text_style_from_refs(document, None, [ref])
+        except Exception:  # noqa: BLE001 - a shape the style reader cannot follow says nothing here
+            continue
+        for face in (style.hangul_face, style.latin_face):
+            if face and _laid_out_face(face) != face:
+                unlisted.add(face)
+    warnings: list[str] = []
+    if boxes:
+        warnings.append(
+            f"{boxes} text box(es) hold text the estimate does not lay out: each box is placed at its stored size"
+        )
+    if unlisted:
+        warnings.append(
+            "fonts no width table lists, measured as Hancom's stand-in for a missing font: "
+            + ", ".join(sorted(unlisted))
+            + " (installed, Hancom lays their text out with their own widths)"
+        )
+    return tuple(warnings)
 
 
 def _with_endnotes(measure: _Measure, layout: _SectionLayout, shape: _NoteShape, notes: list[Any]) -> _SectionLayout:

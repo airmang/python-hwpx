@@ -252,10 +252,15 @@ class TextChangeReport:
     #: not a render.
     overflow: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    #: Changed cells whose room could not be measured, so ``overflow`` says nothing of them (#829):
+    #: ``{"id", "where", "reason"}``. Each is in ``warnings`` too, which is how ``to_dict()`` (its keys as in
+    #: 7.0) carries it.
+    unmeasured: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
-        """``True`` when every id was known and no cell is estimated to overflow."""
+        """``True`` when every id was known and no cell is estimated to overflow. A cell whose room was not
+        measured (:attr:`unmeasured`) does not make it false: it was not checked."""
 
         return not self.unknown_ids and not self.overflow
 
@@ -359,7 +364,16 @@ def apply_text_changes(
                 lines, budget, _confidence = _cell_lines(cell, [p.text for p in cell.paragraphs])
             except Exception as error:  # measuring must never block the edit
                 report.warnings.append(f"{key}: overflow not measured ({type(error).__name__})")
+                report.unmeasured.append(
+                    {"id": key, "where": block.location, "reason": f"measuring failed ({type(error).__name__})"}
+                )
                 continue
+            if budget is None:
+                # A cell merged over rows keeps one row's height; a cell without a usable height has none:
+                # its room is unknown, so neither "fits" nor "overflows" can be said of it.
+                reason = "the cell's room is not known (a cell merged over rows, or no usable height)"
+                report.warnings.append(f"{key}: overflow not measured: {reason}")
+                report.unmeasured.append({"id": key, "where": block.location, "reason": reason})
             # The room is the cell as authored: an auto-growing row measured after
             # the write would count the new text into its own budget.
             before[id(cell.element)] = (cell, key, lines, budget)

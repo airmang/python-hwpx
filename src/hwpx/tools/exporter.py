@@ -778,6 +778,7 @@ def export_text(
     masking_policy: "TextSanitizer | None" = None,
     list_labels: bool = False,
     notes: bool = False,
+    tracked_deletions: str = "keep",
 ) -> str:
     """Export document content as plain text.
 
@@ -790,8 +791,23 @@ def export_text(
     note's number (``1)``), then each paragraph of the note, starting with its number,
     and a line break. Notes are numbered in document order in their section's number
     format; notes numbered per page are numbered straight on.
+    Text deleted with change tracking (between ``hp:deleteBegin`` and ``hp:deleteEnd``) is written like
+    any other text by default (``tracked_deletions="keep"``, as 7.0 did); ``"drop"`` leaves it out, as
+    the text reads once the changes are accepted (``doc.tracking.accept()``). Which of the two Hancom's
+    text save writes has not been checked.
     """
+    if tracked_deletions not in ("keep", "drop"):
+        from ..errors import HwpxValueError
+
+        raise HwpxValueError(
+            f"tracked_deletions must be 'keep' or 'drop', got {tracked_deletions!r}",
+            code="text-tracked-deletions-invalid",
+            context={"requested": repr(tracked_deletions)[:80]},
+            suggestion="Pass tracked_deletions='keep' (deleted text written, the default) or 'drop' (left out).",
+        )
     sections = _section_xmls(source)
+    if tracked_deletions == "drop":
+        sections = [_without_tracked_deletions(section) for section in sections]
     labels = _ListLabels(_header_xml(source)) if list_labels else None
     note_labels = _NoteLabels(sections) if notes else None
     section_texts: list[str] = []
@@ -830,6 +846,43 @@ def export_text(
                 write_block(block)
         section_texts.append(paragraph_separator.join(para_texts))
     return section_separator.join(section_texts)
+
+
+_INLINE_ATOMS = frozenset({"tab", "lineBreak", "nbSpace", "fwSpace", "hyphen"})
+
+
+def _without_tracked_deletions(section: ET.Element) -> ET.Element:
+    """A copy of *section* without the text deleted with change tracking: what lies between a
+    ``hp:deleteBegin`` and its ``hp:deleteEnd`` (in one run, across runs or across paragraphs). Tables and
+    other objects in a deleted stretch stay, their text goes with it; the section itself is not touched."""
+
+    import copy
+
+    root = copy.deepcopy(section)
+    open_changes: set[str] = set()
+
+    def walk(element: ET.Element) -> None:
+        if open_changes:
+            element.text = None
+        for child in list(element):
+            name = child.tag.rsplit("}", 1)[-1] if isinstance(child.tag, str) else ""
+            key = child.get("TcId") or child.get("Id") or ""
+            if name == "deleteBegin":
+                open_changes.add(key)
+            elif name == "deleteEnd":
+                open_changes.discard(key)
+                if not key:
+                    open_changes.clear()
+            elif open_changes and name in _INLINE_ATOMS:
+                element.remove(child)  # a deleted tab or line break; its tail is deleted text too
+                continue
+            else:
+                walk(child)
+            if open_changes:
+                child.tail = None
+
+    walk(root)
+    return root
 
 
 def __getattr__(name: str) -> object:

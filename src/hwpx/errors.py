@@ -722,6 +722,7 @@ ERROR_CODES: dict[str, str] = {
     "text-highlight-match-crosses-markup": "찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다.",
     "text-highlight-color-invalid": "형광펜 색이 #RRGGBB 6자리 16진 형식이 아니다.",
     "text-outline-budget": "outline 의 글자·항목 예산이 1보다 작다.",
+    "text-tracked-deletions-invalid": "export_text·doc.text.plain 의 tracked_deletions 가 'keep'(지운 글도 쓴다, 기본)·'drop'(뺀다) 밖이다.",
     "text-block-unknown": "outline 의 after 에 준 글 덩어리 id 가 문서에 없다.",
     # -- 저장·패키지 -----------------------------------------------------
     "save-failed": "저장 경로가 아무것도 쓰기 전에 fail-closed 했다.",

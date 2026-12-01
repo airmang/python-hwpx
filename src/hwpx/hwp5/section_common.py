@@ -26,12 +26,20 @@ class ConversionReport:
 
     unconverted: Counter[str] = field(default_factory=Counter)
     dropped: Counter[str] = field(default_factory=Counter)
+    #: Signs of a damaged file the reader read past (levels skipped in a record tree, a section count
+    #: the header does not match, broken control characters, a paragraph's text shorter than its header
+    #: says): the document opened may lack content of the file (#829).
+    damaged: Counter[str] = field(default_factory=Counter)
 
     def skip(self, kind: str) -> None:
         self.unconverted[kind] += 1
 
     def drop(self, kind: str) -> None:
         self.dropped[kind] += 1
+
+    def damage(self, kind: str, count: int = 1) -> None:
+        if count > 0:
+            self.damaged[kind] += count
 
 
 def _bits(value: int, lo: int, width: int) -> int:

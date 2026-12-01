@@ -44,6 +44,29 @@
   `code`·`suggestion`이 달린다(#831, #811). 예외는 7.0과 같은 것이다(형·메시지·인자·원인·pickle이 같다). 코드는
   `HwpxDocument.open`이 같은 입력에 주는 것(`open-hwp5-not-package`·`open-archive-damaged`·`open-empty-file`·
   `open-not-hwpx`·`package-xml-invalid`)과 새 `table-cell-span-invalid`·`table-cell-address-invalid`다.
+- 읽기·어림 API가 빠뜨리거나 어림한 것을 결과에 적는다(#830). 지금까지의 값은 그대로이고 표시만 더했다.
+  - `ObjectFinder`의 `FoundElement.text`는 인라인 자식(탭, 변경 추적·형광펜 표시) 앞의 글뿐이다. 이를 알리는
+    `text_partial`과 요소의 글 전부인 `full_text`를 더했다.
+  - `doc.tables.map()`의 `cells` 항목마다 그 자리를 덮는 칸의 `row_span`·`col_span`·`anchor_row`·`anchor_col`과
+    `is_anchor`를 싣는다. 병합 칸이 덮은 자리(`is_anchor=False`)의 글은 그 칸 글의 되풀이다. 있던 키는 그대로다.
+  - `doc.text.plain()`·`export_text()`에 `tracked_deletions=`를 더했다. 기본 `"keep"`은 7.0처럼 변경 추적으로 지운 글도
+    쓰고, `"drop"`은 뺀다(모두 수락한 뒤의 글과 같다). 한/글 "텍스트로 저장"이 어느 쪽인지는 확인하지 못했다.
+    다른 값은 `text-tracked-deletions-invalid`.
+  - form-fit이 세로쓰기 칸(`textDirection` `VERTICAL`·`VERTICALALL`)을 가로 줄로 재면서 `confidence: "high"`를 주던 것을
+    `"low"`와 그 까닭(`warnings`/`notes`)으로 바꿨다. `SlotMetrics.vertical_text`를 더했다. 그런 칸은 글자 줄이기도 하지 않는다
+    (높은 신뢰도의 측정이 없으므로).
+  - `hwpx.equation.measure.measure_equation()`이 구조를 따라가지 못해 글자 수로 어림한 상자는 `fallback`
+    (`"too-long"`·`"too-deep"`·`"unreadable"`)과 `estimated`가 그렇다고 말한다. 값(세 수)은 같다.
+  - 쪽 어림(`estimate_pages`)에 `PageEstimate.warnings`를 더했다. 글이 든 글상자(안은 배치하지 않고 저장된 크기로 놓는다)와
+    너비 표에 없는 글꼴(한컴의 없는 글꼴 대체 폭으로 잰다)을 적는다. 지원하는 문서의 `pages`·`lines`·`unsupported`는 바뀌지 않았다
+    (문서 3,550개 지문 비교로 확인).
+- `MutationReport.ok`의 뜻("검사 가운데 실패한 것이 없다", 돌지 않은 검사는 통과가 아니다)을 문서에 적고, 돌지 않은 검사를 적는
+  `unverified`와 네 검사가 모두 돌아 통과했을 때만 참인 `verified`를 더했다(#829). `to_dict()`는 그대로다.
+- `doc.text.apply_changes()`가 높이를 잴 수 없는 칸(행 병합 칸 등)을 바꾸면 `overflow`에도 `warnings`에도 없던 것을
+  `unmeasured`(`{"id", "where", "reason"}`)와 `warnings`에 싣는다(#829). `to_dict()`의 키는 그대로이고 `warnings`로 전한다.
+- `.hwp`를 열 때 리더가 모아 두고 아무 데도 전하지 않던 손상 징후(깨진 컨트롤 문자, 머리보다 짧은 문단 글, 레코드 단계 건너뜀,
+  구역 수 불일치)를 `conversion_report.damaged`에 세고 `Hwp5ConversionWarning`으로 알린다(#829). 공개 .hwp 시험 파일 18개와
+  비공개 597개에서는 0건이다.
 
 ## [7.0.3] - 2026-11-28
 

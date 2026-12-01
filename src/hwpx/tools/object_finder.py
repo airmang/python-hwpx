@@ -63,9 +63,29 @@ class FoundElement:
 
     @property
     def text(self) -> Optional[str]:
-        """Expose ``element.text`` for convenience."""
+        """Expose ``element.text`` for convenience.
+
+        That is the text *before* the element's first child only: an ``hp:t`` with an inline child
+        (``<hp:t>앞<hp:tab/>뒤</hp:t>``, a tracked-change or highlight mark) reads ``"앞"``.
+        :attr:`text_partial` says when it leaves text out; :attr:`full_text` has all of it."""
 
         return self.element.text
+
+    @property
+    def full_text(self) -> str:
+        """All the element's text: for an ``hp:t``, also what follows its inline children, with a tab as
+        ``"\\t"``, a line break as ``"\\n"`` and other special characters as ``doc.text.plain()`` writes them."""
+
+        from ..oxml._document_primitives import _text_element_content
+
+        return _text_element_content(self.element)
+
+    @property
+    def text_partial(self) -> bool:
+        """True when :attr:`text` leaves out text the element holds (after an inline child, in a child):
+        read :attr:`full_text` then (#830)."""
+
+        return (self.element.text or "") != self.full_text
 
     def get(self, name: str, default: Optional[str] = None) -> Optional[str]:
         """Fetch an attribute value from the underlying element."""

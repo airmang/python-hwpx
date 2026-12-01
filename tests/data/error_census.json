@@ -31,7 +31,7 @@
    "oxml/caret.py:94"
   ],
   "document-clock-invalid": [
-   "document.py:277"
+   "document.py:287"
   ],
   "document-header-missing": [
    "_document/layout.py:385",
@@ -68,7 +68,7 @@
    "tools/document_merge.py:747"
   ],
   "document-seed-invalid": [
-   "document.py:270"
+   "document.py:280"
   ],
   "document-settings-root-invalid": [
    "oxml/settings.py:135"
@@ -202,7 +202,7 @@
    "_document/persistence.py:106",
    "_document/shapes.py:539",
    "_document/shapes.py:715",
-   "_document/text_blocks.py:334",
+   "_document/text_blocks.py:339",
    "_document/tracked.py:51",
    "errors.py:217",
    "oxml/_document_primitives.py:176",
@@ -419,7 +419,7 @@
   "paragraph-not-in-document": [
    "_document/_resolve.py:223",
    "_document/layout.py:240",
-   "_document/text_blocks.py:684",
+   "_document/text_blocks.py:698",
    "oxml/_paragraph_text_edit.py:410",
    "oxml/_paragraph_text_edit.py:612",
    "oxml/_paragraph_text_edit.py:657",
@@ -493,7 +493,7 @@
    "oxml/_paragraph_text_edit.py:50"
   ],
   "paragraph-text-invalid-type": [
-   "document.py:647",
+   "document.py:657",
    "oxml/_document_primitives.py:247",
    "oxml/formatting.py:683",
    "oxml/paragraph.py:539"
@@ -682,7 +682,7 @@
    "oxml/drop_cap.py:112"
   ],
   "shape-equation-base-unit-value": [
-   "equation/measure.py:667",
+   "equation/measure.py:712",
    "oxml/shape_position.py:2114",
    "oxml/shape_position.py:2246"
   ],
@@ -995,8 +995,8 @@
    "oxml/table_rows.py:174"
   ],
   "table-size-invalid": [
-   "document.py:819",
-   "document.py:826",
+   "document.py:829",
+   "document.py:836",
    "oxml/table_sizes.py:123",
    "oxml/table_sizes.py:130"
   ],
@@ -1026,7 +1026,7 @@
    "_document/ns/text.py:112"
   ],
   "text-place-invalid": [
-   "_document/text_blocks.py:605"
+   "_document/text_blocks.py:619"
   ],
   "text-replacement-invalid": [
    "_document/ns/text.py:132"
@@ -1034,6 +1034,9 @@
   "text-search-empty": [
    "_document/ns/text.py:101",
    "_document/ns/text.py:90"
+  ],
+  "text-tracked-deletions-invalid": [
+   "tools/exporter.py:802"
   ],
   "toc-refresh-value": [
    "objects/form_field.py:1053"
@@ -1074,7 +1077,7 @@
  "malformedCodes": [],
  "observed": {
   "other": 542,
-  "typed": 552,
+  "typed": 553,
   "untyped": 160,
   "untypedByFile": {
    "body_patch.py": 20,
