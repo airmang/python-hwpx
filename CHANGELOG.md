@@ -121,8 +121,8 @@
     너비 표에 없는 글꼴(한컴의 없는 글꼴 대체 폭으로 잰다)을 적는다. 지원하는 문서의 `pages`·`lines`·`unsupported`는 바뀌지 않았다
     (문서 3,550개 지문 비교로 확인).
 - `MutationReport.ok`의 뜻("검사 가운데 실패한 것이 없다", 돌지 않은 검사는 통과가 아니다)을 문서에 적고, 돌지 않은 검사를 적는
-  `unverified`와 네 검사가 모두 돌아 통과했을 때만 참인 `verified`를 더했다(#829). `ok` 값은 그대로다. `to_dict()`에 `unverified`
-  키(돌지 않은 검사의 `verification` 키 목록)가 생겼고 `hwpx.mutation-report/v1` 스키마의 필수 키가 10개가 됐다.
+  `unverified`와 네 검사가 모두 돌아 통과했을 때만 참인 `verified`를 더했다(#829). `ok` 값과 `to_dict()`(`hwpx.mutation-report/v1`의
+  최상위 키)는 그대로다. 돌지 않은 검사는 `verification` 객체의 `not_performed`로도 읽힌다.
 - `doc.text.apply_changes()`가 높이를 잴 수 없는 칸(행 병합 칸 등)을 바꾸면 `overflow`에도 `warnings`에도 없던 것을
   `unmeasured`(`{"id", "where", "reason"}`, `to_dict()`에도 같은 키)와 `warnings`에 싣는다(#829).
 - `.hwp`를 열 때 리더가 모아 두고 아무 데도 전하지 않던 손상 징후(깨진 컨트롤 문자, 머리보다 짧은 문단 글, 레코드 단계 건너뜀,

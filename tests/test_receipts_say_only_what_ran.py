@@ -49,7 +49,7 @@ def test_a_check_that_did_not_run_never_reads_as_a_pass(values: tuple[str, str, 
     assert receipt.unverified == tuple(key for key, value in zip(keys, values) if value == "not_performed")
     assert receipt.verified == all(value == "passed" for value in values)
     assert receipt.to_dict()["ok"] == receipt.ok  # ok means what it meant in 7.0
-    assert receipt.to_dict()["unverified"] == list(receipt.unverified)
+    assert "unverified" not in receipt.to_dict()  # hwpx.mutation-report/v1 keeps its 7.0 keys; read receipt.unverified
 
 
 def test_a_save_receipt_names_the_checks_it_did_not_run(tmp_path) -> None:

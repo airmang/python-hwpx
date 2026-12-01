@@ -276,7 +276,7 @@ class MutationReport:
         false: a receipt whose four checks all read ``not_performed`` is ``ok``, and so is every ``doc.save``
         receipt, whose ``visual`` check runs only with a render oracle. Read :attr:`unverified` for the checks
         that did not run, and :attr:`verified` for "every check ran and passed". ``to_dict()["ok"]`` is this
-        value; ``to_dict()["unverified"]`` lists the checks that did not run.
+        value; the ``verification`` object next to it says which checks ran.
         """
 
         return "failed" not in (
@@ -310,8 +310,6 @@ class MutationReport:
             "changedParts": [part.to_dict() for part in self.changed_parts],
             "preservation": self.preservation.to_dict(),
             "verification": self.verification.to_dict(),
-            # the checks that did not run (#829): "ok" above is only "none failed"
-            "unverified": list(self.unverified),
         }
         if self.quality is not None:
             data["quality"] = self.quality.to_dict()
