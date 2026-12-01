@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 378 | 11 |
+| 개수 | 380 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -242,6 +242,7 @@ except HwpxError as exc:
 | `package-output-is-input` | 명령줄 도구가 글·JSON·XML을 쓰려는 출력 경로가 입력 문서와 같은 파일이다(다른 철자·대소문자·링크로 적어도 파일 시스템이 푸는 대로 본다). 쓰면 문서가 그 글로 바뀌므로 거부한다(아무것도 쓰지 않았다). 다른 출력 경로를 준다. |
 | `package-pack-output-inside-input` | pack_hwpx(hwpx-pack)에 준 출력 경로가 입력 폴더 안에 있거나 입력 폴더와 같다. 다음에 묶을 때 그 출력이 부품으로 들어가므로 거부한다(아무것도 쓰지 않았다). |
 | `package-structure-invalid` | HWPX 패키지 구조가 요구를 어겼다(HwpxStructureError 기본값). |
+| `package-text-line-break-outside-paragraph` | replace_package_text 의 값에 줄바꿈이 있는데, 그 키가 문단 글(hp:t) 밖(content.hpf 메타데이터·필드 인자 등)에서 찾아졌다. 그곳에는 줄바꿈 요소가 없어 거부한다(아무것도 쓰지 않았다). |
 | `package-text-replacement-key-empty` | 치환할 텍스트(키)가 비어 있다. |
 | `package-unpack-input-inside-output` | unpack_hwpx(hwpx-unpack)에 준 입력 파일이 출력 폴더 안에 있거나 출력 경로와 같다. 풀면 그 폴더를 바꿔 놓으므로 거부한다(아무것도 바꾸지 않았다). |
 | `package-xml-invalid` | 패키지의 XML 파트가 올바르지 않다(HwpxXmlSyntaxError 기본값, lxml 의 숫자 코드는 lxml_code 에). |
@@ -565,6 +566,7 @@ except HwpxError as exc:
 | `text-highlight-match-crosses-markup` | 찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다. |
 | `text-highlight-match-empty` | 형광펜으로 감쌀 문자열이 비어 있다. |
 | `text-highlight-match-not-found` | 문단에서 형광펜으로 감쌀 문자열을 찾지 못했다. |
+| `text-invalid-xml-character` | 쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다). |
 | `text-outline-budget` | outline 의 글자·항목 예산이 1보다 작다. |
 | `text-pattern-invalid` | doc.text.find/replace 에 regex=True 로 준 찾을 글이 정규식으로 컴파일되지 않는다. |
 | `text-place-invalid` | doc.text.iter_paragraphs()/iter_objects() 의 where·kinds 에 모르는 자리·개체 종류를 줬다. |

@@ -30,6 +30,20 @@
   (HWP 5.0을 `.hwp`가 아닌 이름에), 바이트 패치·`hwpx-repair`·`hwpx-pack`·`doc.package.save`의 `.hwpx`가 아닌 출력 이름
   (`out.txt`, 새 `out.hwp`). 편집 계획은 같은 말을 `lints`(`output-name-not-hwpx`)로 돌려준다. 거부 동작은 바뀌지 않았다
   (#827).
+- 바이트 패치(`paragraph_patch`·`fill_cells`·`apply_table_ops`·`apply_body_ops`·색 지우기·바꾸기·표 뒤 글 지우기·
+  `replace_package_text`·`normalize_package_namespaces`)가 열기 안전 검사에 떨어진 바이트를 결과의 `data`로 돌려주지
+  않는다: `data`는 `b""`, `byte_identical`은 `False`다(쓰지 않는 것은 7.0.2부터). 7.0.3까지는 한/글이 열지 못하는 바이트를
+  실어, `ok`를 읽지 않고 `.data`를 쓰는 호출자에게 깨진 문서가 넘어갔다 (#826).
+- `replace_package_text`가 값 속 줄바꿈(`\n`·`\r\n`·`\r`)을 문단 글(`hp:t`) 안에서 `hp:lineBreak`로, 탭을 `hp:tab`으로 쓴다
+  (지금까지는 글자 그대로 써서 한/글이 줄을 바꾸지 않았다). 줄바꿈이 문단 글 밖(메타데이터 등)에 들어가게 되면 아무것도 쓰지 않고
+  `HwpxValueError`(`package-text-line-break-outside-paragraph`)로 거부한다. XML이 담을 수 없는 문자가 든 키·값은
+  `text-invalid-xml-character`로 거부한다(지금까지는 열지 못하는 결과를 만들고 `ok=False`였다) (#826).
+
+### 더함
+
+- `fill_cells`·`apply_table_ops`·`apply_body_ops`에 `partial=` 키워드: `partial=False`면 거부된 op가 하나라도 있을 때 아무것도
+  적용하지도 쓰지도 않는다(대상·폴더 그대로, `data`는 원본, 적용될 뻔한 것은 새 필드 `discarded`와 transcript의 `"discarded"`).
+  주지 않으면(`None`)·`True`면 7.0처럼 나머지를 적용해 쓴다. 기본값은 바꾸지 않았다(하류 evalplan이 부분 적용에 기댄다) (#826).
 - `table.page_split`과 `TABLE_PAGE_SPLITS`의 설명이 `CELL`과 `TABLE`을 거꾸로 적었다. 한/글에서 확인한 대로 `CELL`(셀 단위로
   나눔)은 행 사이와 행 안의 줄 사이에서, `TABLE`(나눔)은 행 사이에서만 나눈다. 글자처럼 취급한 표는 어느 값이든 나뉘지 않는다.
   동작은 바뀌지 않았다(배치 추정과 `lint_layout`은 이미 이 뜻으로 셌다).

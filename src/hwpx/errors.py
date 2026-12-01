@@ -476,6 +476,8 @@ ERROR_CODES: dict[str, str] = {
     # -- 문서 파트(doc.parts) ----------------------------------------------
     "parts-no-header-part": "문서에 header.xml 파트가 없다(doc.parts 경로).",
     "package-text-replacement-key-empty": "치환할 텍스트(키)가 비어 있다.",
+    "package-text-line-break-outside-paragraph": "replace_package_text 의 값에 줄바꿈이 있는데, 그 키가 문단 글(hp:t) 밖(content.hpf 메타데이터·필드 인자 등)에서 찾아졌다. 그곳에는 줄바꿈 요소가 없어 거부한다(아무것도 쓰지 않았다).",
+    "text-invalid-xml-character": "쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다).",
     "parts-auto-spacing-unknown-para-pr": "그 id 의 hh:paraPr 를 문서에서 찾지 못했다.",
     "header-compat-empty-target-program": "target_program 값이 비어 있다.",
     "header-compat-empty-flag-name": "layout compatibility 플래그 이름이 비어 있다.",

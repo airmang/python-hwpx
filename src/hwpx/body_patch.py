@@ -46,6 +46,7 @@ from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _escaped_text,
     _finalize,
+    _no_bytes_that_failed_the_gate,
     _layout_cache_spans,
     _patch_zip_entries,
     _read_source_bytes,
@@ -252,13 +253,16 @@ class BodyOpsResult:
     changed_parts: tuple[str, ...]
     byte_identical: bool
     open_safety: dict[str, Any]
+    #: Ops that would have applied but did not, because another op was refused and the call asked for
+    #: all or nothing (``partial=False``); their transcript entries say ``"discarded"``. Empty otherwise.
+    discarded: tuple[dict[str, Any], ...] = ()
 
     @property
     def ok(self) -> bool:
         return bool(self.open_safety.get("ok")) and not self.skipped
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out = {
             "ok": self.ok,
             "skipped": list(self.skipped),
             "transcript": list(self.transcript),
@@ -266,6 +270,9 @@ class BodyOpsResult:
             "byteIdentical": self.byte_identical,
             "openSafety": self.open_safety,
         }
+        if self.discarded:
+            out["discarded"] = list(self.discarded)
+        return out
 
     def as_mutation_report(self, *, source: bytes | str | Path | None = None) -> MutationReport:
         """Project this body-ops result onto ``hwpx.mutation-report/v1`` (specs/032
@@ -279,7 +286,8 @@ class BodyOpsResult:
             changed_part_names=self.changed_parts,
             byte_identical=self.byte_identical,
             open_safety=self.open_safety,
-            source=source,
+            # no bytes (the gate refused them): nothing to measure against the source
+            source=source if self.data else None,
         )
 
 
@@ -575,6 +583,7 @@ _OPS = {
 }
 
 
+@_no_bytes_that_failed_the_gate
 def recolor_runs_by_color(
     source: str | Path | bytes,
     from_hexes: Sequence[str],
@@ -649,6 +658,7 @@ def recolor_runs_by_color(
                          intermediate == source_bytes, open_safety)
 
 
+@_no_bytes_that_failed_the_gate
 def strip_runs_by_color(
     source: str | Path | bytes,
     hex_colors: Sequence[str],
@@ -743,14 +753,23 @@ def strip_runs_by_color(
                          intermediate == source_bytes, open_safety)
 
 
+@_no_bytes_that_failed_the_gate
 def apply_body_ops(
     source: str | Path | bytes,
     ops: Sequence[Mapping[str, Any]],
     *,
     output_path: str | Path | None = None,
     dry_run: bool = False,
+    partial: bool | None = None,
 ) -> BodyOpsResult:
-    """섹션 직속 문단 op들을 바이트보존으로 적용한다 (모듈 docstring 참조)."""
+    """섹션 직속 문단 op들을 바이트보존으로 적용한다 (모듈 docstring 참조).
+
+    *partial*: ``False``면 전부 아니면 전무다. 거부된 op가 하나라도 있으면 아무것도 적용하지도 쓰지도
+    않는다(대상·폴더 그대로, ``data``는 원본, 적용될 뻔한 op는 ``discarded``와 transcript의
+    ``"discarded"``). ``None``(기본)과 ``True``는 7.0까지처럼 나머지를 적용해 쓰고 거부된 op를
+    ``skipped``에 싣는다(``ok`` False, 다시 부르면 두 번 적용된다). 기본값은 다음 메이저에서 전부
+    아니면 전무로 바뀔 수 있으니 ``partial``을 밝혀 부르라.
+    """
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
     import io, zipfile
@@ -802,6 +821,15 @@ def apply_body_ops(
         entry.update(detail)
         entry["status"] = "would_apply" if dry_run else "applied"
         transcript.append(entry)
+
+    if partial is False and skipped:
+        # All or nothing: one refused op and nothing is applied or written.
+        discarded = tuple({**entry, "status": "discarded"} for entry in transcript
+                          if entry["status"] in ("applied", "would_apply"))
+        marked = tuple({**entry, "status": "discarded"} if entry["status"] in ("applied", "would_apply")
+                       else entry for entry in transcript)
+        open_safety, _ = _finalize(source_bytes, None, source=source)
+        return BodyOpsResult(source_bytes, tuple(skipped), marked, (), True, open_safety, discarded)
 
     intermediate = source_bytes
     if changed or ctx["header_changed"]:

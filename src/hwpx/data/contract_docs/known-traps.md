@@ -7,14 +7,18 @@
 
 ## 편집·저장
 
-- **바이트-스플라이스 op의 `output_path`는 skip이 있어도 쓴다.**
+- **바이트-스플라이스 op의 `output_path`는 skip이 있어도 쓴다(기본값).**
   `paragraph_patch`·`fill_cells`·`apply_table_ops`·`apply_body_ops` 계열은
   결과에 skip이 있어도 `output_path`를 주면 파일을 쓴다(전 op 스킵 시
-  원본 바이트 그대로 기록). 결과가 열기 안전 검사에 떨어지면 쓰지 않는다:
-  대상 파일은 그대로이고 `open_safety`의 `ok`가 `False`, `code`가
-  `open-safety-failed`다(7.0.1까지는 그 결과도 썼다). 합성 실행이 필요하면
-  `output_path` 없이 부르고 쓰기를 직접 소유하거나, 처음부터
-  `hwpx.plan.apply_edit_plan`(all-or-nothing 원자 실행)을 쓰라.
+  원본 바이트 그대로 기록). `fill_cells`·`apply_table_ops`·`apply_body_ops`는
+  나머지 op를 적용해 쓰므로 다시 부르면 두 번 적용된다. `partial=False`를 주면
+  거부된 op가 하나라도 있을 때 아무것도 적용하지도 쓰지도 않는다(`data`는 원본,
+  적용될 뻔한 것은 `discarded`). 기본값은 다음 메이저에서 바뀔 수 있으니 밝혀 부르라.
+  결과가 열기 안전 검사에 떨어지면 쓰지 않는다: 대상 파일은 그대로이고
+  `open_safety`의 `ok`가 `False`, `code`가 `open-safety-failed`다(7.0.1까지는 그 결과도
+  썼다). 그 바이트는 돌려주지도 않는다: `data`가 `b""`다(7.0.3까지는 열리지 않는 바이트를
+  실었다). 합성 실행이 필요하면 `output_path` 없이 부르고 쓰기를 직접 소유하거나,
+  처음부터 `hwpx.plan.apply_edit_plan`(all-or-nothing 원자 실행)을 쓰라.
 - **결과 `ok`는 "스킵 0 + open-safety 통과"다.** 스킵은 부분 적용이 아니라
   "그 항목은 건드리지 않았다"는 뜻이다 — `ok=False`인데 산출물을 채택하면
   무음 부분 적용이 된다.
