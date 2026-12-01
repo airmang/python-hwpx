@@ -139,6 +139,17 @@ LARGE_OWNER_REASONS = {
         "border fills, styles, memo shapes, track changes and binData all allocate ids and keep "
         "itemCnt through the same helpers, so a split would share those privates across modules."
     ),
+    "section_format": (
+        "The value types and checks of one hp:secPr (page size and margins, grid, visibility, line "
+        "numbers, page borders, footnote/endnote shapes, column gaps): every setter validates against "
+        "the same stored lengths before it writes, so the checks sit next to the types they guard. "
+        "It passed the review line when 7.1 gave the remaining setters coded refusals (#831)."
+    ),
+    "table": (
+        "HwpxOxmlTable, its rows and cells and the grid position that ties them: spans, addresses and "
+        "the cell grid are read and checked by the same private walk. It passed the review line when "
+        "7.1 checked spans and addresses before writing (#831)."
+    ),
 }
 _NON_CODE_TOKENS = frozenset(
     {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER}
