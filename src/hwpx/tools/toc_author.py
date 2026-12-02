@@ -41,9 +41,10 @@ _NON_UNIQUE_PARA_ID = "2147483648"
 #: builds when it regenerates the TOC: Hangul 2024 rebuilt a dirty TOC with 31 as
 #: 제목·표·그림·수식 차례, with 17 as 제목 차례 only (entries, links and page
 #: numbers filled), and dropped the 표/그림/수식 list for 29/27/23 (bits 2/4/8);
-#: without 16 it made no title entries. We write a title TOC, so 17.
+#: without 16 it made no title entries. A title TOC is 17; ``lists`` adds the
+#: measured 표/그림/수식 bits to it (17 to 31, the values Hangul was seen to build).
 _TOC_COMMAND = (
-    "TableOfContents:set:140:ContentsMake:uint:17 ContentsStyles:wstring:0: "
+    "TableOfContents:set:140:ContentsMake:uint:{make} ContentsStyles:wstring:0: "
     "ContentsLevel:int:{level} ContentsAutoTabRight:int:0 "
     "ContentsLeader:int:{leader} ContentsHyperlink:bool:{hyperlink}  "
 )
@@ -51,6 +52,39 @@ _TOC_COMMAND = (
 #: ``hh:tabItem/@leader`` names indexed by the leader code the TOC Command
 #: (``ContentsLeader``) and the inline ``hp:tab/@leader`` use. Hancom draws
 #: ``DASH`` (code 3, the default) as the fine dotted leader of its own TOC.
+#: The lists a TOC can collect and their ``ContentsMake`` bit. ``headings`` (16) is
+#: always on: a TOC without it was seen to make no title entries, and the values
+#: without it (1 to 15) were not measured.
+TOC_LISTS = {"headings": 16, "tables": 2, "pictures": 4, "equations": 8}
+_TOC_MAKE_BASE = 1
+
+
+def toc_make_value(lists: Sequence[str]) -> int:
+    """The ``ContentsMake`` value for *lists* (names from :data:`TOC_LISTS`); refuses anything unmeasured."""
+
+    if isinstance(lists, str) or not all(isinstance(name, str) for name in lists):
+        raise _toc_refuse(f"lists must be a sequence of list names; got {lists!r}", "toc-lists-value",
+                          "Pass e.g. lists=(\"headings\", \"tables\").", requested=repr(lists))
+    unknown = sorted(set(lists) - set(TOC_LISTS))
+    if unknown:
+        raise _toc_refuse(f"unknown TOC list(s) {unknown}; known: {', '.join(TOC_LISTS)}", "toc-lists-value",
+                          "Pass names from headings, tables, pictures, equations.", requested=repr(list(lists)))
+    if "headings" not in lists:
+        raise _toc_refuse(
+            "a TOC without the headings list was not measured in Hangul (it made no title entries)",
+            "toc-lists-unmeasured",
+            "Include \"headings\"; tables, pictures and equations are added to it.",
+            requested=repr(list(lists)),
+        )
+    return _TOC_MAKE_BASE + sum(TOC_LISTS[name] for name in set(lists))
+
+
+def toc_lists(make: int) -> tuple[str, ...]:
+    """The list names a ``ContentsMake`` value collects, in :data:`TOC_LISTS` order."""
+
+    return tuple(name for name, bit in TOC_LISTS.items() if make & bit)
+
+
 _TAB_LEADER_NAMES = (
     "NONE", "SOLID", "DOT", "DASH", "DASH_DOT", "DASH_DOT_DOT", "LONG_DASH",
     "CIRCLE", "DOUBLE_SLIM", "SLIM_THICK", "THICK_SLIM", "SLIM_THICK_SLIM",
@@ -351,6 +385,7 @@ def add_native_toc(
     dirty: bool | None = None,
     headings: Sequence[Any] | None = None,
     section: int = 0,
+    lists: Sequence[str] = ("headings",),
 ) -> dict[str, Any]:
     """Insert a Hancom-native TABLEOFCONTENTS field region at ``at_index`` of section *section*.
 
@@ -374,6 +409,7 @@ def add_native_toc(
     section with the ``leader`` fill (a code from 0 to 11: 0 none, 3 the
     dotted leader of Hancom's own TOC), so page numbers line up on the right.
     """
+    make = toc_make_value(lists)
     if isinstance(leader, bool) or not 0 <= leader < len(_TAB_LEADER_NAMES):
         raise HwpxValueError(
             f"leader must be a tab leader code from 0 to {len(_TAB_LEADER_NAMES) - 1}, got {leader!r}",
@@ -412,7 +448,7 @@ def add_native_toc(
     _param(params, "integerParam", "Prop", "8")
     _param(
         params, "stringParam", "Command",
-        _TOC_COMMAND.format(level=level, leader=leader, hyperlink=1 if hyperlink else 0),
+        _TOC_COMMAND.format(make=make, level=level, leader=leader, hyperlink=1 if hyperlink else 0),
         preserve=True,
     )
     t = ET.SubElement(run, f"{_HP}t")
@@ -874,9 +910,16 @@ def add_table_of_contents(
     levels: int = 2,
     leader: str = "DASH",
     hyperlink: bool = True,
+    lists: Sequence[str] = ("headings",),
 ) -> Any:
     """Put a TOC of the document's outline paragraphs of level 1 to *levels* at paragraph *index* of
-    *section*, written as Hancom writes one, and return it (``refresh_on_open`` on, page numbers empty)."""
+    *section*, written as Hancom writes one, and return it (``refresh_on_open`` on, page numbers empty).
+
+    *lists* says what Hancom collects when it builds the table: ``headings`` always, plus any of
+    ``tables``, ``pictures`` and ``equations`` (a 표/그림/수식 차례 block each, built by Hancom when it
+    opens the document; only the heading entries are written here)."""
+
+    toc_make_value(lists)  # refuse an unknown or unmeasured choice before anything is written
 
     if isinstance(levels, bool) or not isinstance(levels, int) or not 1 <= levels <= 10:
         raise _toc_refuse(f"levels must be an int from 1 to 10; got {levels!r}", "toc-levels-value",
@@ -915,7 +958,8 @@ def add_table_of_contents(
         )
     summary = add_native_toc(doc, at_index=index, title=title, level=levels,
                              leader=_TAB_LEADER_NAMES.index(leader), hyperlink=hyperlink, dirty=True,
-                             headings=[heading for heading, _level, _text in headings], section=section)
+                             headings=[heading for heading, _level, _text in headings], section=section,
+                             lists=lists)
     toc = next(toc for toc in list_tables_of_contents(doc) if toc.element.get("id") == summary["tocFieldId"])
     toc.rebuild()
     return toc

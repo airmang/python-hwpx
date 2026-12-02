@@ -225,3 +225,74 @@ def test_a_document_without_headings_gets_no_table() -> None:
         document.refs.add_table_of_contents()
     assert excinfo.value.code == "toc-no-headings" and excinfo.value.suggestion
     assert document.to_bytes() == before
+
+
+# -- choosing what Hancom collects (#640) --------------------------------------------------------
+
+
+def test_default_lists_keep_the_measured_title_command() -> None:
+    document = HwpxDocument.new()
+    document.add_heading("장", level=1)
+    toc = document.refs.add_table_of_contents()
+    command = toc_command_values(_command(toc))
+    assert command["ContentsMake"] == "17"
+    assert command["ContentsStyles"] == ""
+    assert toc.lists == ("headings",)
+
+
+@pytest.mark.parametrize(
+    ("lists", "make"),
+    [
+        (("headings", "tables"), "19"),
+        (("headings", "pictures"), "21"),
+        (("headings", "equations"), "25"),
+        (("headings", "tables", "pictures", "equations"), "31"),
+        (("equations", "headings", "tables", "tables"), "27"),
+    ],
+)
+def test_lists_add_the_measured_kind_bits(lists, make) -> None:
+    document = HwpxDocument.new()
+    document.add_heading("장", level=1)
+    toc = document.refs.add_table_of_contents(lists=lists)
+    assert toc_command_values(_command(toc))["ContentsMake"] == make
+    assert set(toc.lists) == set(lists)
+    # Only the heading entries are written here; Hancom builds the other blocks when it opens the file.
+    assert [e.text for e in toc.entries] == ["1. 장"]
+    assert toc.refresh_on_open
+    assert _reopen(document).refs.tables_of_contents[0].lists == toc.lists
+
+
+@pytest.mark.parametrize(
+    ("lists", "code"),
+    [
+        (("tables",), "toc-lists-unmeasured"),
+        ((), "toc-lists-unmeasured"),
+        (("headings", "figures"), "toc-lists-value"),
+        ("headings", "toc-lists-value"),
+        (("headings", 2), "toc-lists-value"),
+    ],
+)
+def test_unknown_or_unmeasured_lists_are_refused_before_anything_is_written(lists, code) -> None:
+    document = HwpxDocument.new()
+    document.add_heading("장", level=1)
+    before = document.to_bytes()
+    with pytest.raises(HwpxError) as excinfo:
+        document.refs.add_table_of_contents(lists=lists)
+    assert excinfo.value.code == code and excinfo.value.suggestion
+    assert document.to_bytes() == before
+
+
+def test_a_hancom_saved_table_reports_its_lists() -> None:
+    toc = HwpxDocument.open(GOLD_A).refs.tables_of_contents[0]
+    make = int(toc_command_values(_command(toc))["ContentsMake"])
+    assert toc.lists == tuple(name for name, bit in
+                              (("headings", 16), ("tables", 2), ("pictures", 4), ("equations", 8)) if make & bit)
+
+
+def _command(toc: TableOfContents) -> str:
+    for holder in toc.element:
+        if holder.tag.endswith("parameters"):
+            for param in holder:
+                if param.get("name") == "Command":
+                    return param.text or ""
+    raise AssertionError("no Command")

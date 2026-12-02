@@ -8,6 +8,8 @@ Q3/Q4 의 네이티브 목차·상호참조(`hwpx.tools.toc_author`)가 들어�
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ...model import Paragraph, Section, Table
 from ...objects import Bookmark, CrossReference, Hyperlink, TableOfContents
 from .._resolve import optional_paragraph, resolve_section
@@ -83,6 +85,7 @@ class RefsNamespace(_Namespace):
         levels: int = 2,
         leader: str = "DASH",
         hyperlink: bool = True,
+        lists: Sequence[str] = ("headings",),
     ) -> "TableOfContents":
         """개요 1~*levels* 수준 문단의 차례를 *section* 의 *index* 번째 문단 자리에 한/글이 쓰는
         모양으로 넣고 돌려준다(*section* 을 주지 않으면 첫 구역).
@@ -91,6 +94,11 @@ class RefsNamespace(_Namespace):
         비워 두고 ``refresh_on_open`` 을 켠다: 한/글이 문서를 열 때 차례를 다시 만들며 쪽 번호를
         채운다. 개요 문단이 없으면 ``toc-no-headings``. *leader* 는 쪽 번호 앞 채움(``"DASH"`` 가
         한/글 차례의 점선, ``"NONE"`` 은 없음).
+
+        *lists* 는 한/글이 차례를 만들 때 모을 것이다: ``"headings"``(제목, 늘 들어간다)에
+        ``"tables"``·``"pictures"``·``"equations"`` 를 더하면 표·그림·수식 차례 묶음이 붙는다(한/글이
+        열며 만든다. 여기서는 제목 항목만 쓴다). 모르는 이름은 ``toc-lists-value``, 제목 없이 다른 것만
+        모으는 조합은 한/글에서 재 보지 않아 ``toc-lists-unmeasured`` 로 거부한다.
         """
 
         from ...tools import toc_author
@@ -99,7 +107,7 @@ class RefsNamespace(_Namespace):
                                  caller="doc.refs.add_table_of_contents")
         return toc_author.add_table_of_contents(
             self._doc, index=index, section=self._doc.oxml.sections.index(target), title=title,
-            levels=levels, leader=leader, hyperlink=hyperlink,
+            levels=levels, leader=leader, hyperlink=hyperlink, lists=lists,
         )
 
     def add_cross_reference(

@@ -15,6 +15,10 @@
 
 ### 더함
 
+- `doc.refs.add_table_of_contents(lists=...)`: 한/글이 차례를 만들 때 모을 것을 고른다. 제목(`"headings"`, 늘 들어간다)에
+  `"tables"`·`"pictures"`·`"equations"`를 더하면 표·그림·수식 차례 묶음이 붙는다(`ContentsMake` 비트 2·4·8, 한/글 2024에서
+  잰 값). 읽을 때는 `TableOfContents.lists`. 모르는 이름은 `toc-lists-value`, 제목 없이 다른 것만 모으는 조합은 한/글에서 재 보지
+  않아 `toc-lists-unmeasured`로, 문서를 바꾸기 전에 거부한다. 스타일로 모으기(`ContentsStyles`)는 한/글 측정 뒤에 더한다(#640).
 - 발행 전 하류 스모크(`scripts/downstream_smoke.py`): 공개 하류가 쓰는 대표 호출(머리 줄 있는 표, LaTeX 수식,
   그림, 2단, 7.0이 지운 6.x 저장 호출의 안내 오류, automation이 있으면 Markdown 표 왕복)을 돌린다. 발행 워크플로는
   만든 휠을 깨끗한 환경에 automation과 함께 깔아 이것을 돌리고, 실패하면 발행하지 않는다(#832).
