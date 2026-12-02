@@ -1031,6 +1031,16 @@ class TableOfContents:
         return self._values().get("ContentsHyperlink", "1") not in ("0", "false")
 
     @property
+    def lists(self) -> tuple[str, ...] | None:
+        """What Hancom collects when it builds the table (``ContentsMake``): ``headings``, ``tables``,
+        ``pictures``, ``equations``; ``None`` when the command does not say."""
+
+        from ..tools.toc_author import toc_lists
+
+        value = self._values().get("ContentsMake", "")
+        return toc_lists(int(value)) if value.isdigit() else None
+
+    @property
     def leader(self) -> str:
         """The tab leader before the page numbers (``"DASH"``, Hancom's dotted one, ``"NONE"`` …)."""
 
