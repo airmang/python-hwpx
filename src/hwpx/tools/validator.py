@@ -276,7 +276,7 @@ def _deviation_signature(message: str) -> str:
 
 @lru_cache(maxsize=None)
 def _owpml_schema(kind: str) -> etree.XMLSchema:
-    return etree.XMLSchema(etree.parse(str(_DEFAULT_SCHEMA_DIR / _OWPML_SCHEMAS[kind])))
+    return load_schema(_DEFAULT_SCHEMA_DIR / _OWPML_SCHEMAS[kind])
 
 
 def _owpml_violations(payload: bytes, kind: str) -> list[tuple[str, int | None]]:
