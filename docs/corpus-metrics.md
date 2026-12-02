@@ -2,7 +2,9 @@
 
 `python-hwpx` 스택이 만든 산출물을 **실제 한컴오피스**(Windows COM + Mac GUI 오라클)로
 전수 측정한 결과다. 아래 숫자는 전부 동결 코퍼스 위에서 기계 판정으로 산출되며,
-릴리스마다 재측정해 이 페이지와 히스토리 파일에 추가된다.
+절마다 잰 판과 날짜를 제목에 적는다. 이 코퍼스의 마지막 측정은 python-hwpx 5.7.0
+(2026-08-03)이다. 6.x·7.x 판은 이 코퍼스로 다시 재지 않았으므로, 아래 숫자는 지금 판의
+숫자가 아니라 그 판의 숫자다.
 
 ```{note}
 **지표 축 주석 (반드시 읽을 것).** 이 페이지의 숫자는 *생성물 수용률* 계열이다 —
@@ -11,7 +13,7 @@
 축이므로, 파서 프로젝트의 수치와 병치 비교하면 안 된다.
 ```
 
-## 최신 측정 (2026-08-03 · corpus v3 · N=120 produced + 3 negative controls)
+## 마지막 측정 (python-hwpx 5.7.0 · 2026-08-03 · corpus v3 · N=120 produced + 3 negative controls)
 
 측정 스택: **python-hwpx 5.7.0 · python-hwpx-automation 6.7.1** · 실한컴
 **12.0.0.3288**(`hancom_build`를 박스 런이 COM 서버 실바이너리에서 직접 기록 —
@@ -38,7 +40,7 @@ open 채널과 render 채널의 기록이 일치해야 발행) · Windows COM �
 있어 위 분모 분해 전체를 `jq` 한 줄로 재현할 수 있다**(v2 영수증의 재현성
 갭을 이번 발행부터 수리).
 
-## 왕복 충실도 (2026-08-19 · roundtrip v1 · N=76 실한컴 저장본)
+## 왕복 충실도 (python-hwpx 6.3.0 · 2026-08-19 · roundtrip v1 · N=76 실한컴 저장본)
 
 위 지표들과 **반대 방향**의 축이다 — 우리가 만든 문서를 한컴이 여는가가 아니라,
 **실한컴이 저장한 문서를 우리가 읽고 무편집 재직렬화(`open()`→`to_bytes()`)했을
@@ -66,7 +68,7 @@ python-hwpx-automation `scripts/roundtrip_reopen_mac.py`. 원시 영수증:
 [`manifest-v1.json`](roundtrip/manifest-v1.json) ·
 [`reopen-receipt-v1.json`](roundtrip/reopen-receipt-v1.json).
 
-## 이전 전수 측정 (2026-07-19 · corpus v2 · N=497 produced + 9 negative controls)
+## 이전 전수 측정 (python-hwpx 3.4.1 후보 · 2026-07-19 · corpus v2 · N=497 produced + 9 negative controls)
 
 측정 스택: python-hwpx 3.4.1 후보(코퍼스 측정 시점 소스; v3.4.0은 게이트 실패로 미발행 보존 태그) · 실한컴 12.0.0.3288
 (Windows COM, 무인 scheduled task) · Mac 한컴 12.30 GUI(샘플 오라클).
@@ -87,7 +89,7 @@ python-hwpx-automation `scripts/roundtrip_reopen_mac.py`. 원시 영수증:
 픽스처 21건(재생 프로브·스크립트 제작 마스터)은 정체 기준으로 태깅해 분리 발행한다
 (10 open / 11 refuse — 제품 산출물 아님).
 
-## 양식 채움 fit 실측 (S-085, 2026-07-20)
+## 양식 채움 fit 실측 (S-085, python-hwpx 3.5.0 · 2026-07-20)
 
 같은 66쌍을 fit 비활성(baseline)과 fit 활성(height-budget 엔진)으로 실한컴 렌더해
 차등 판정한 결과. 층은 채움 값 길이로 나눈다(short/medium=기대-통과, overflow=
@@ -109,7 +111,7 @@ leap 데모 `demo/S-085-wild-formfill/`), wild 통과율 자체는 이 3부류�
 오르는 잔여 과제로 명명한다. 무음 서식 파괴(조용한 페이지 밀림)는 이제 typed
 거부로 대체된다.
 
-## 구조결함 1차 실측 (S-087, 2026-07-20)
+## 구조결함 1차 실측 (S-087, python-hwpx 3.6.0 · 2026-07-20)
 
 S-085가 명명한 지배결함의 근본원인을 실한컴 프로브 매트릭스로 확정하고 픽스했다:
 **fit 엔진이 셀 안 인라인 treat-as-char 객체(체크박스 등)의 선언 폭을 비모델링**해
@@ -130,7 +132,7 @@ S-085가 명명한 지배결함의 근본원인을 실한컴 프로브 매트릭
 - 잔여 11 = ②페이지 리플 5·③표 shape 6 (동근 의심): 명명된 후속(폰트 대체
   가설 스파이크·다중페이지 render-gate 규칙).
 
-## 구조결함 2차 실측 (2026-07-21)
+## 구조결함 2차 실측 (python-hwpx 4.1.0 · 2026-07-21)
 
 1차가 남긴 잔여 11건(리플 5·표 shape 6)의 근본원인을 반증 가능 프로브로 갈랐다.
 
