@@ -372,7 +372,9 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # +1: line caches that outlived their paragraph's content, moved out of section.py (oxml/_line_caches.py).
     # +1: what the page estimate's trace says (layout/_placement.py), out of layout/pages.py so that no shipped
     # file passes four fifths of 256 KiB (tests/test_distribution_file_sizes.py).
-    assert report["classifiedFiles"] == 185
+    # +2: what the file says that Hancom reads differently from the engine, checked at a save
+    # (oxml/definition_order.py, _document/save_checks.py, 087).
+    assert report["classifiedFiles"] == 187
 
 
 def test_gitless_cli_reproduces_literal_dynamic_import_failure_without_mutating_source(

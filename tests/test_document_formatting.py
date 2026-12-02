@@ -559,7 +559,9 @@ def test_save_preserves_unjudgeable_layout_cache_on_dirty_complex_paragraph() ->
         extra_run.append(ctrl)
         paragraph_element.append(extra_run)
         line_array = paragraph_element.makeelement(f"{HP}linesegarray", {})
-        line_array.append(paragraph_element.makeelement(f"{HP}lineseg", {"textpos": "999"}))
+        # A cache that may still fit (one line from the start): a provably stale one (a line starting past the
+        # text's end) is dropped on save with stale-line-cache-dropped, see test_stale_line_cache_and_definition_order.
+        line_array.append(paragraph_element.makeelement(f"{HP}lineseg", {"textpos": "0"}))
         paragraph_element.append(line_array)
         paragraph.section.mark_dirty()
 
