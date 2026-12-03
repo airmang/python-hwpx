@@ -190,7 +190,8 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 
 모델 객체의 `.element`(감싼 XML 요소)는 7.0에서도 그대로 쓸 수 있다. 다만 공개 계약이 아니다. 요소의 모양은 판 사이에
 바뀔 수 있고, `.element`로 고친 것은 엔진의 거부·검사·줄 배치 캐시 지우기를 거치지 않는다. XML을 직접 고쳤다면 그 문단에
-`paragraph.clear_layout_cache()`를 부른다. 7.0에서 공개 API가 생긴 일(문단·런 서식, 표 속성, 개체 배치, 번호·글머리표, 누름틀 값
+`paragraph.clear_layout_cache()`를 부른다. 부르지 않으면 같은 길이 글 바꾸기나 속성만 바꾼 편집은 저장에서 오류 없이 빠질 수
+있다(엔진이 그 구역을 저장 대상으로 잡지 않는다). 7.0에서 공개 API가 생긴 일(문단·런 서식, 표 속성, 개체 배치, 번호·글머리표, 누름틀 값
 등)은 공개 API로 옮기기를 권한다. 자세한 것은 [stable-api](stable-api.md)의 「`.element` — 약속하지 않는 탈출구」.
 
 ### 안내 오류
@@ -252,6 +253,7 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 | `table.get_cell_map()` | 속성 `table.cell_map`(tuple 의 tuple) |
 | `table.insert_rows(..., blank=True)`·`insert_columns(..., blank=True)`(`doc.tables.` 도) | `blank=` 를 지운다 — 빈 칸이 기본이다([아래](#표에-넣는-행과-열은-빈-칸이다)) |
 | `table.insert_rows(..., blank=False)`·`insert_columns(..., blank=False)` | `copy_content=True` |
+| 중첩 표까지 모으려고 부르던 비공개 `hwpx.tools.table_navigation._collect_document_tables(doc)` | `enumerate(doc.tables.with_nested)`(같은 표를 같은 순서로, `i` 번째가 `doc.tables.map()` 의 `table_index == i`). 밑줄 이름은 계약이 아니다 |
 
 ### 구역·머리말·바탕쪽·각주
 
