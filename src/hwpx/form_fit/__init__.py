@@ -33,6 +33,7 @@ from .measure import (
     indented_widths,
     measure,
     resolve_slot_metrics,
+    resolve_table_slot_metrics,
     text_style_from_refs,
 )
 from .policy import FitMode, FitPolicy, OverflowAction
@@ -57,5 +58,6 @@ __all__ = [
     "indented_widths",
     "text_style_from_refs",
     "resolve_slot_metrics",
+    "resolve_table_slot_metrics",
     "DEFAULT_SAFETY",
 ]

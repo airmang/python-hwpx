@@ -2568,14 +2568,20 @@ def _lines_end(cell: object, document: object, reads: _SlotReads | None = None) 
     one, the lines its text measures at its own size and full width below the
     paragraph's spacing before (Hancom lays such a cell out when it opens the file)."""
 
+    kept = reads.looks(cell) if reads is not None else {}
+    if _lines_end in kept:  # a row's cells are measured once per shared reads, not once per cell asked
+        return kept[_lines_end]
     drawn = _laid_out_height(getattr(cell, "element", None))
     if drawn:
+        kept[_lines_end] = drawn
         return drawn
     slot = _cell_slot(cell, document, max_lines=1, font_pt=None, safety=1.0, _reads=reads)
     text = str(getattr(cell, "text", "") or "")
     lines = measure(text, slot).lines if text else 1
     before = slot.text_style.space_before if slot.text_style is not None else 0
-    return before + (lines - 1) * slot.line_height() + slot.line_size()
+    end = before + (lines - 1) * slot.line_height() + slot.line_size()
+    kept[_lines_end] = end
+    return end
 
 
 def _drawn_row_height(cell: object) -> float:
@@ -2774,7 +2780,8 @@ class _SlotReads:
 
     def __init__(self) -> None:
         self._grid: tuple[Any, dict[Any, int]] | None = None
-        self._looks: list[tuple[Any, dict[Any, Any]]] = []
+        # id(element) -> (element, reads); holding the element keeps the id from being reused
+        self._looks: dict[int, tuple[Any, dict[Any, Any]]] = {}
 
     def grid_widths(self, table_element: Any) -> dict[Any, int]:
         kept = self._grid
@@ -2791,11 +2798,11 @@ class _SlotReads:
         element = getattr(cell, "element", None)
         if element is None:
             return {}
-        for kept_element, kept in self._looks:
-            if kept_element is element:
-                return kept
-        kept = {}
-        self._looks.append((element, kept))
+        found = self._looks.get(id(element))
+        if found is not None and found[0] is element:
+            return found[1]
+        kept: dict[Any, Any] = {}
+        self._looks[id(element)] = (element, kept)
         return kept
 
 
@@ -3255,7 +3262,47 @@ def resolve_slot_metrics(
     stored height is as tall as those lines too (:func:`_drawn_row_height`).
     """
 
+    return _resolve_slot(cell, document, _SlotReads(), max_lines=max_lines, font_pt=font_pt, safety=safety)
+
+
+def resolve_table_slot_metrics(
+    table: object,
+    document: object,
+    *,
+    max_lines: int = 1,
+    font_pt: float | None = None,
+    safety: float = DEFAULT_SAFETY,
+    height: bool = True,
+) -> dict[tuple[int, int], SlotMetrics]:
+    """:func:`resolve_slot_metrics` for every cell of *table* at once, by the cell's ``(row, column)`` address.
+
+    Each value equals what :func:`resolve_slot_metrics` gives for that cell with the same arguments; the
+    table's column grid, each cell's settings and each row's line ends are read once for the whole table
+    instead of once per cell. Nothing is kept after the call, so an edit made afterwards is read by the
+    next call. With ``height=False`` only the width, font and text style are worked out (the slot of
+    each cell has no height budget: ``available_height`` is ``None``), for a caller that sets the row
+    heights itself.
+    """
+
     reads = _SlotReads()
+    slots: dict[tuple[int, int], SlotMetrics] = {}
+    for row in getattr(table, "rows", ()):
+        for cell in getattr(row, "cells", ()):
+            address = tuple(cell.address)
+            if address in slots:
+                continue
+            if height:
+                slots[address] = _resolve_slot(cell, document, reads, max_lines=max_lines, font_pt=font_pt,
+                                               safety=safety)
+            else:
+                slots[address] = _cell_slot(cell, document, max_lines=max_lines, font_pt=font_pt, safety=safety,
+                                            _reads=reads)
+    return slots
+
+
+def _resolve_slot(
+    cell: object, document: object, reads: _SlotReads, *, max_lines: int, font_pt: float | None, safety: float,
+) -> SlotMetrics:
     slot = _cell_slot(cell, document, max_lines=max_lines, font_pt=font_pt, safety=safety, _reads=reads)
     _left, _right, top, bottom = _effective_cell_margins(cell)
     if _row_span(cell) > 1:
@@ -3390,5 +3437,6 @@ __all__ = [
     "indented_widths",
     "measure",
     "resolve_slot_metrics",
+    "resolve_table_slot_metrics",
     "text_style_from_refs",
 ]
