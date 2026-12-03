@@ -106,9 +106,12 @@ python -W error::DeprecationWarning -m pytest
 ## 전수 대응표 (79)
 
 `doc` 는 `HwpxDocument` 인스턴스다. 왼쪽은 6.x 동안 경고와 함께 동작했고,
-**7.0 에서 제거됐다**(부르면 오른쪽을 알려 주는 오류). `export_html`·`export_markdown`·
-`export_rich_markdown`·`fill_by_path`·`find_cell_by_label`·`get_table_map` 의 새 자리는
-자동화 패키지(python-hwpx-automation)로 다시 이사할 예정이다.
+**7.0 에서 제거됐다**(부르면 새 자리를 알려 주는 오류). 오른쪽은 6.0 때의 새 자리다. 그 가운데
+일곱 개는 7.0 에서 한 번 더 옮겼거나 이름이 바뀌어, 행에 7.0 의 자리를 함께 적었다:
+`export_html`·`export_markdown`·`export_rich_markdown`·`fill_by_path`·`find_cell_by_label` 은
+자동화 패키지(python-hwpx-automation, [migration-7.0](migration-7.0.md#옮겨-간-기능))로 옮겼고,
+`iter_runs` 는 `doc.text.iter_runs()`, `picture_references` 는 `doc.media.pictures` 가 됐다.
+`get_table_map` 의 새 자리 `doc.tables.map` 은 7.0 에도 그대로다.
 
 ### `doc.styles` — 서식 정의 (16)
 
@@ -151,11 +154,11 @@ python -W error::DeprecationWarning -m pytest
 
 | 5.x | 6.0 |
 |---|---|
-| `doc.export_html(…)` | `doc.text.html` |
-| `doc.export_markdown(…)` | `doc.text.markdown` |
+| `doc.export_html(…)` | `doc.text.html` → 7.0: `hwpx_automation.markdown.to_html(doc)` |
+| `doc.export_markdown(…)` | `doc.text.markdown` → 7.0: `hwpx_automation.markdown.to_markdown(doc)` |
 | `doc.export_text(…)` | `doc.text.plain` |
 | `doc.find_runs_by_style(…)` | `doc.text.find_runs` |
-| `doc.iter_runs(…)` | `doc.text.runs` |
+| `doc.iter_runs(…)` | `doc.text.runs` → 7.0: `doc.text.iter_runs()` |
 | `doc.replace_text_in_runs(…)` | `doc.text.replace` |
 
 ### `doc.parts` — OPC 파트 (4)
@@ -171,8 +174,8 @@ python -W error::DeprecationWarning -m pytest
 
 | 5.x | 6.0 |
 |---|---|
-| `doc.fill_by_path(…)` | `doc.tables.fill_by_path` |
-| `doc.find_cell_by_label(…)` | `doc.tables.find_cell_by_label` |
+| `doc.fill_by_path(…)` | `doc.tables.fill_by_path` → 7.0: `hwpx_automation.forms.fill_by_path(doc, …)` |
+| `doc.find_cell_by_label(…)` | `doc.tables.find_cell_by_label` → 7.0: `hwpx_automation.forms.find_cell_by_label(doc, …)` |
 | `doc.get_table_map(…)` | `doc.tables.map` |
 | `doc.merge_table_cells(…)` | `doc.tables.merge_cells` |
 
@@ -205,7 +208,7 @@ python -W error::DeprecationWarning -m pytest
 |---|---|
 | `doc.add_image(…)` | `doc.media.add_image` |
 | `doc.list_images(…)` | `doc.media.images` |
-| `doc.picture_references(…)` | `doc.media.picture_references` |
+| `doc.picture_references(…)` | `doc.media.picture_references` → 7.0: `doc.media.pictures` |
 | `doc.remove_image(…)` | `doc.media.remove_image` |
 | `doc.replace_picture(…)` | `doc.media.replace_picture` |
 
@@ -245,7 +248,7 @@ python -W error::DeprecationWarning -m pytest
 
 | 5.x | 6.0 |
 |---|---|
-| `doc.export_rich_markdown(…)` | `doc.text.markdown(rich=True)` |
+| `doc.export_rich_markdown(…)` | `doc.text.markdown(rich=True)` → 7.0: `hwpx_automation.markdown.to_markdown(doc, rich=True)` |
 | `doc.remove_paragraph(…)` | `paragraph.remove()` |
 | `doc.set_header_footer(…)` | `doc.page.set_header / doc.page.set_footer` |
 
