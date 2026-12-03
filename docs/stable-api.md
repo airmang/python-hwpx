@@ -141,7 +141,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
 `tests/data/public_surface_changes.jsonl` 에 까닭과 함께 한 줄이 남는다. 지우기·이름
 바꾸기·서명 바꾸기는 패키지 메이저가 잠금의 `major` 보다 클 때만 받는다(다음 메이저를
-만드는 동안에는 `--allow-major-break`). 자세한 절차는 [기여 안내](../CONTRIBUTING.md#공개-표면-잠금).
+만드는 동안에는 `--allow-major-break`). 자세한 절차는 [기여 안내](https://github.com/airmang/python-hwpx/blob/main/CONTRIBUTING.md#공개-표면-잠금).
 
 ```bash
 python scripts/public_surface_lock.py check                                  # 같은지 본다

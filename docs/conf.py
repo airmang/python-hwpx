@@ -78,6 +78,9 @@ myst_enable_extensions = [
     "deflist",
 ]
 myst_heading_anchors = 3
+# 이 사이트는 각주 문법을 쓰지 않는다. 변경 내역이 Markdown 각주 꼴(`[^fn]`)을 글자 그대로 적은
+# 곳이 있어, 각주로 읽으면 짝 없는 각주 참조로 docutils 오류가 난다.
+myst_disable_syntax = ["footnote_ref", "footnote_def"]
 
 nitpicky = False
 
