@@ -110,7 +110,7 @@ Python-block status is frozen in the [execution ledger](https://github.com/airma
 | **Forms** | read and fill form fields, patch saves that only put values in, FormFit that wraps or shrinks text so a value fits its cell |
 | **Structure** | table of contents, cross references, bookmarks, hyperlinks, tracked changes, copying and merging between documents |
 | **HWP 5.0** | read `.hwp` with the same API and save as HWPX; what could not be carried over is in `doc.conversion_report`; writing `.hwp` is experimental |
-| **Checks** | package structure checks, a pre-save check that Hangul can open the file, save quality policies (`QualityPolicy`) |
+| **Checks** | package structure checks, a pre-save open-safety check (a static search of the file for forms Hangul is known to reject; it does not open the file in Hangul), save quality policies (`QualityPolicy`) |
 | **Layout estimates** (experimental) | page count and line positions without Hangul (`estimate_pages`), line layout data written only where it is certain (`write_line_caches`) |
 
 Development status is Production/Stable. What stays backward compatible is listed in
