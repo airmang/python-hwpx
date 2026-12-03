@@ -5,7 +5,8 @@ As ``test_big_table_work_bounds.py``. 7.0.0 judged every ``hp:linesegarray`` of 
 each ``insert_rows``/``insert_columns``/``delete_rows``/``delete_columns``/``split_cell``, with a digest
 of each cached paragraph each time (a paragraph holding a table serialised once for itself and once more
 for every cell paragraph in it), and digested every paragraph of the part as read at the first of them.
-The edit still judges every cache of the section twice -- what that leaves is held to 7.0.0's in
+The edit still judges every cache of the section, before the rebuild and (but for the blocks nothing changed
+since) after it -- what that leaves is held to 7.0.0's in
 ``test_table_edit_judges_every_line_cache.py`` -- but each judgement serialises a body paragraph once,
 and one that serialises to what it did the last time is not digested paragraph by paragraph again.
 """

@@ -284,6 +284,8 @@ class TrackedCaches:
         self._as_read_count = len(caches)
         self._source_xml: bytes | None = source_xml
         self._blocks: dict[int, _Block] = {}
+        #: the children of the root that held no cache at the last judgement
+        self._bare: dict[int, Any] = {}
         self._judged_once = False
         self._judges = True
         #: the part's caches parsed again, while a judgement needs them
@@ -293,7 +295,7 @@ class TrackedCaches:
 
     def _stop(self) -> None:
         self._judges = False
-        self._watched, self._as_read, self._blocks = {}, {}, {}
+        self._watched, self._as_read, self._blocks, self._bare = {}, {}, {}, {}
         self._source_xml = self._originals = None
 
     def _parse_part(self) -> list[tuple[Any, list[Any]]] | None:
@@ -388,7 +390,7 @@ class TrackedCaches:
 
     # -- judgements ------------------------------------------------------------------------------
 
-    def judge_all(self, root: Any, *, about_to_rebuild: Any = None) -> int:
+    def judge_all(self, root: Any, *, about_to_rebuild: Any = None, rebuilt: Any = None) -> int:
         """Drop from *root* each watched cache whose paragraph no longer has the content it came with.
 
         Returns how many were dropped. What is watched from here on: every cache now in the tree,
@@ -397,6 +399,11 @@ class TrackedCaches:
         that are watched "as read" are watched with digests instead (of the tree, which in an unchanged
         block is the part), so that the judgement after the edit, which finds that block changed, does
         not have to parse the part for them.
+
+        *rebuilt* (that table, once the edit rebuilt it) says that nothing but the block holding it changed
+        since the last judgement: every other block is what it was then, and one whose caches all stayed
+        then keeps them with their entries without its state being taken again -- the answer and what is
+        watched are those of a judgement that takes it.
         """
 
         if not self._judges:
@@ -407,12 +414,16 @@ class TrackedCaches:
             return 0
         self._judged_once = True
         rebuilding = _block_of(root, about_to_rebuild) if about_to_rebuild is not None else None
+        changed = _block_of(root, rebuilt) if rebuilt is not None and not first else None
         removed = 0
         watched: dict[int, _Watched] = {}
         as_read: dict[int, tuple[Any, int]] = {}
         blocks: dict[int, _Block] = {}
+        bare: dict[int, Any] = {}
         for block in root:
-            gone = self._judge_block(block, block is rebuilding, as_read_blocks, watched, as_read, blocks)
+            if changed is not None and block is not changed and self._kept_as_it_was(block, watched, as_read, blocks, bare):
+                continue
+            gone = self._judge_block(block, block is rebuilding, as_read_blocks, watched, as_read, blocks, bare)
             if gone is None:
                 return 0
             removed += gone
@@ -421,8 +432,41 @@ class TrackedCaches:
         self._originals = None
         if not as_read:
             self._source_xml = None
-        self._watched, self._as_read, self._blocks = watched, as_read, blocks
+        self._watched, self._as_read, self._blocks, self._bare = watched, as_read, blocks, bare
         return removed
+
+    def _kept_as_it_was(
+        self,
+        block: Any,
+        watched: dict[int, _Watched],
+        as_read: dict[int, tuple[Any, int]],
+        blocks: dict[int, _Block],
+        bare: dict[int, Any],
+    ) -> bool:
+        """Carry *block*, known to be what it was at the last judgement, over into *watched*, *as_read*,
+        *blocks* and *bare* as :meth:`_judge_block` would, without taking its state. ``False`` (nothing
+        carried) when that judgement would look at its caches again."""
+
+        if _entry(self._bare, block) is not None:
+            bare[id(block)] = (block,)
+            return True
+        was = _entry(self._blocks, block)
+        if not _states_decide() or was is None or was[1] is None:
+            return False
+        entries: list[tuple[Any, Any, Any]] = []
+        for cache in was[2]:
+            entry = _entry(self._watched, cache)
+            unread = None if entry is not None else _entry(self._as_read, cache)
+            if entry is None and unread is None:
+                return False
+            entries.append((cache, entry, unread))
+        for cache, entry, unread in entries:
+            if entry is not None:
+                watched[id(cache)] = entry
+            else:
+                as_read[id(cache)] = unread
+        blocks[id(block)] = was
+        return True
 
     def _judge_block(
         self,
@@ -432,12 +476,14 @@ class TrackedCaches:
         watched: dict[int, _Watched],
         as_read: dict[int, tuple[Any, int]],
         blocks: dict[int, _Block],
+        bare: dict[int, Any],
     ) -> int | None:
         """Judge the caches in *block* into *watched*, *as_read* and *blocks*. Returns how many went
         (``None``: the part did not line up, and nothing is judged)."""
 
         caches = cache_elements(block)
         if not caches:
+            bare[id(block)] = (block,)
             return 0
         state = _block_state(block, caches, _whole_bytes(block))
         was = _entry(self._blocks, block)
