@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import warnings
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, Iterable, Iterator, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, cast
 
 from ...errors import HwpxValueError, ReplaceScopeWarning, argument_type_error
 from ...objects.highlight import Highlight
@@ -167,12 +167,68 @@ class TextNamespace(_Namespace):
 
     # -- 내보내기 ----------------------------------------------------------
 
-    def plain(self, **kwargs: object) -> str:
-        """본문을 평문으로 내보낸다."""
+    def plain(
+        self,
+        *,
+        paragraph_separator: str = "\n",
+        section_separator: str = "\n\n",
+        include_tables: bool = True,
+        tab_token: str = "\t",
+        masking_policy: "Callable[[str], str] | None" = None,
+        list_labels: bool = False,
+        notes: bool = False,
+        tracked_deletions: str = "keep",
+        **kwargs: object,
+    ) -> str:
+        """본문을 한/글의 "텍스트로 저장"처럼 평문으로 내보낸다.
+
+        문단의 표·글상자·캡션은 문단 글 안 그 자리에 나온다(표의 캡션은 표 뒤). 선택 인자는 모두
+        키워드로만 받는다.
+
+        - ``paragraph_separator``·``section_separator``: 문단 사이(기본 ``"\\n"``)와 구역 사이
+          (기본 ``"\\n\\n"``)에 넣는 글.
+        - ``include_tables``: 거짓이면 표 칸의 글을 빼고 낸다(기본 참).
+        - ``tab_token``: 탭(``hp:tab``) 자리에 넣는 글(기본 ``"\\t"``).
+        - ``masking_policy``: 문단 글마다 불러 그 결과를 내는 함수(개인정보 가리기 등). 기본 ``None``.
+        - ``list_labels``: 참이면 번호·개요·글머리표 문단 앞에 한/글이 그리는 표지(``1.``·``가.``·
+          ``●`` …)와 빈칸 하나를 붙인다(기본 거짓).
+        - ``notes``: 참이면 각주·미주를 그것이 있는 자리에 한/글의 텍스트 저장처럼 넣는다 — 주 번호
+          (``1)``), 주의 문단마다 그 글, 줄바꿈(기본 거짓).
+        - ``tracked_deletions``: 변경 추적으로 지운 글을 ``"keep"``(기본, 다른 글처럼 씀)하거나
+          ``"drop"``(뺌, 변경을 받아들인 뒤의 글)한다. 다른 값은 ``text-tracked-deletions-invalid``.
+
+        :func:`hwpx.tools.exporter.export_text` 와 같은 결과다. 이 밖의 키워드 인자는
+        :class:`~hwpx.errors.HwpxTypeError`(``text-plain-argument-unknown``)로 거부한다(7.x 동안은 서명에
+        ``**kwargs`` 가 남는다: 그것을 지우는 것은 공개 표면 잠금이 메이저에서만 받는다).
+        """
+
+        if kwargs:
+            from ...errors import HwpxTypeError
+
+            names = sorted(kwargs)
+            raise HwpxTypeError(
+                f"doc.text.plain() 은 {', '.join(names)} 인자를 받지 않습니다",
+                code="text-plain-argument-unknown",
+                context={"arguments": names},
+                suggestion=(
+                    "paragraph_separator, section_separator, include_tables, tab_token, masking_policy, "
+                    "list_labels, notes, tracked_deletions 가운데서 고르세요."
+                ),
+            )
 
         from .. import persistence as _persistence
 
-        return _persistence.export_text(self._doc, **kwargs)
+        return _persistence.export_text(
+            self._doc,
+            paragraph_separator=paragraph_separator,
+            section_separator=section_separator,
+            include_tables=include_tables,
+            tab_token=tab_token,
+            masking_policy=masking_policy,
+            list_labels=list_labels,
+            notes=notes,
+            tracked_deletions=tracked_deletions,
+        )
 
     # -- 순회·검색 ---------------------------------------------------------
 

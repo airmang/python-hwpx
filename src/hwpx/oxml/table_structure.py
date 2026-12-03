@@ -288,6 +288,9 @@ class TableStructureEdits:
         # A paragraph edited in the tree directly still holds the cache it was read with. The rebuild
         # below makes new elements, which the save can no longer pair with what was read: drop the
         # caches that outlived their content now, while it still can.
+        # Marking the section edited puts section settings written while it had none into the tree: then
+        # more than the table's block changes before the judgement after the rebuild.
+        settles = getattr(section, "_unattached_properties", None) is not None
         if section._remove_outlived_layout_caches(force=True, rebuilding=element):
             section.mark_dirty()
         used = {
@@ -312,7 +315,10 @@ class TableStructureEdits:
         context = "".join(etree.tostring(part.element, encoding="unicode") for part in sections) \
             if op.get("op") in _CLONE_OPS else ""
         new = etree.fromstring(_restructure_table(xml, op, used_ids=used, context=context))
-        before = self._rows_height()
+        measured: dict[Any, Any] = {}  # the cells the edit leaves alone are measured once
+        # (a table saved shorter than its rows keeps its height: then they need no measuring whole)
+        kept = _kept_short(element, new) or self._rows_pass(new, measured)
+        before = None if kept else self._rows_height(measured)
         _keep_cells(cells, new)  # after the height above: it takes the cells out of the table
         for child in list(element):
             element.remove(child)
@@ -321,18 +327,21 @@ class TableStructureEdits:
         element.text = new.text
         element.extend(list(new))
         self._grid_cache = None  # the rows and cells were replaced (HwpxOxmlTable keeps its grid here)
-        self._grow_height(before)
+        self._grow_height(before, measured)
         _clear_paragraph_layout_cache(self.paragraph.element)  # its line held the table as it was
         section.mark_dirty()
-        section._remove_outlived_layout_caches()  # track the rebuilt caches with the content they have now
+        # track the rebuilt caches with the content they have now; nothing but the table's block changed since
+        # the judgement before the rebuild, unless settings went into the tree
+        section._remove_outlived_layout_caches(rebuilt=None if settles else element)
         # Rows or columns copied with their content repeated their notes' numbers (1, 1), and rows
         # deleted left the numbers after them as they were: number the kinds the table held or holds.
         renumber_note_kinds(section, note_kinds | note_kinds_in((element,)))
         remove_orphaned_images(section, images)
 
-    def _rows_height(self) -> int | None:
+    def _rows_height(self, measured: dict[Any, Any] | None = None) -> int | None:
         """The table's rows' height as the page estimate measures them (:mod:`hwpx.layout.pages`), or None
-        when it does not follow the table."""
+        when it does not follow the table. *measured* keeps the cells measured, for a measure of the same
+        document as it is but for this table's rows (see :func:`hwpx.layout._page_measure._kept_cell_row`)."""
 
         from ..layout import pages
 
@@ -340,11 +349,32 @@ class TableStructureEdits:
         if document is None or not document.headers:
             return None
         try:
-            return pages._rows_height(pages._Measure(document), self.element)
+            measure = pages._Measure(document)
+            measure.cell_rows = measured
+            return pages._rows_height(measure, self.element)
         except Exception:  # noqa: BLE001  # the height stays as it was
             return None
 
-    def _grow_height(self, before: int | None) -> None:
+    def _rows_pass(self, rebuilt: Any, measured: dict[Any, Any]) -> bool:
+        """Whether the table's rows, measured as :meth:`_rows_height` measures them, are taller than the table
+        *rebuilt* from it is saved, so that :meth:`_grow_height` keeps its height: known as soon as the cells
+        measured so far pass it (a long table split over pages does at its first page)."""
+
+        from ..layout import pages
+
+        size = rebuilt.find(f"{_HP}sz")
+        document = self.paragraph.section.document
+        if size is None or document is None or not document.headers:
+            return False
+        try:
+            height = int(size.get("height", 0) or 0)
+            measure = pages._Measure(document)
+        except Exception:  # noqa: BLE001  # measured whole
+            return False
+        measure.cell_rows = measured
+        return pages._rows_pass(measure, self.element, height)
+
+    def _grow_height(self, before: int | None, measured: dict[Any, Any] | None = None) -> None:
         """Move the table's saved height (``hp:sz``) by what its rows gained or lost in the edit, as
         Hancom saves the height of the rows it lays out: the rows left as they were keep the height Hancom
         gave them. With rows the estimate does not follow, the height stays as it was.
@@ -360,10 +390,25 @@ class TableStructureEdits:
         height = int(size.get("height", 0) or 0)
         if height < before:
             return  # decided before measuring the rows again (a big table's estimate is not free)
-        after = self._rows_height()
+        after = self._rows_height(measured)
         if after is None or after == before:
             return
         size.set("height", str(max(0, height + after - before)))
+
+
+def _kept_short(table: Any, rebuilt: Any) -> bool:
+    """Whether the table *rebuilt* from *table* is saved shorter than *table*'s rows are at least, so that
+    :meth:`TableStructureEdits._grow_height` keeps its height whatever they measure: they need no measuring."""
+
+    from ..layout import pages
+
+    size = rebuilt.find(f"{_HP}sz")
+    if size is None:
+        return True
+    try:
+        return int(size.get("height", 0) or 0) < pages._rows_least(table)
+    except (TypeError, ValueError):  # measured, as before
+        return False
 
 
 class _ByteTableHeight:

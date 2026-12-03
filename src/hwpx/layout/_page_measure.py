@@ -418,6 +418,10 @@ class _Measure:
         self._boxes: dict[str, int] = {}
         self._heights: dict[str, int] = {}
         self._edges: dict[str, int] | None = None
+        #: the rows of cells measured already, by what goes into them (see :func:`_kept_cell_row`); ``None``:
+        #: each cell is measured every time
+        self.cell_rows: dict[Any, _Row] | None = None
+        self._labelled: set[str] | None = None
         #: how far apart the default tab stops of the section at hand are (see :func:`_tab_stop`)
         self.tab_stop = _DEFAULT_TAB_STOP
 
@@ -559,6 +563,18 @@ class _Measure:
             self._pictured[key] = bullet is not None and bullet.get("useImage") in {"1", "true"} \
                 and head is not None and head.get("useInstWidth") in {"1", "true"}
         return self._pictured[key]
+
+    def labelled(self, para_pr_id: Any) -> bool:
+        """Whether a paragraph shape heads its paragraphs with a label of any kind: the paragraphs
+        :func:`_drawn_labels` can give one (a heading other than ``NONE``)."""
+
+        if self._labelled is None:
+            self._labelled = set()
+            for shape in self._header.iter(f"{HH}paraPr"):
+                heading = paragraph_heading(shape)
+                if heading is not None and heading.get("type", "NONE") != "NONE":
+                    self._labelled.add(shape.get("id") or "")
+        return (para_pr_id or "") in self._labelled
 
     def numbered(self, para_pr_id: Any) -> bool:
         """Whether a paragraph shape heads its paragraphs with a number (``NUMBER`` or ``OUTLINE``)."""
@@ -1099,7 +1115,7 @@ def _table_rows(measure: _Measure, table: Any) -> tuple[list[_Row], list[tuple[i
     positions = GridPositions()  # what the row spans in the file may cover in all
     for tc in (tc for tr in table.findall(f"{HP}tr") for tc in tr.findall(f"{HP}tc")):
         positions.take(_row_span(tc), 1)
-        row, span = _cell_row(measure, table, tc, widths.get(tc)), _row_span(tc)
+        row, span = _kept_cell_row(measure, table, tc, widths.get(tc)), _row_span(tc)
         if measure.trace:
             row = replace(row, source_cell=len(cells))
         if spacing:  # the cell spacing above it, kept with its lines when it goes on over a page end
@@ -1438,6 +1454,38 @@ def _uncached(paragraph: Any) -> Any:
     for cache in list(copied.iter(f"{HP}linesegarray")):
         cache.getparent().remove(cache)
     return copied
+
+
+def _kept_cell_row(measure: _Measure, table: Any, cell: Any, width: int | None = None) -> _Row:
+    """:func:`_cell_row`, kept in ``measure.cell_rows`` (when the measure keeps them) by everything it reads: the
+    cell but for its address, its width, its margins, whether its table keeps its size, the labels Hancom draws
+    for its paragraphs and the tab stops. A structure edit measures a table's rows before and after it, the
+    cells it leaves alone the same: those are measured once."""
+
+    kept = measure.cell_rows
+    if kept is None or measure.trace or not hasattr(cell, "getparent"):
+        return _cell_row(measure, table, cell, width)
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    paragraphs = list(cell.iter(f"{HP}p"))
+    labels: tuple[Any, ...] = ()
+    if any(measure.labelled(paragraph.get("paraPrIDRef")) for paragraph in paragraphs):
+        if measure._drawn is None:
+            measure._drawn = _drawn_labels(measure._root)
+        labels = tuple(measure._drawn.get(paragraph) for paragraph in paragraphs)
+    key = (
+        tuple(cell.items()),
+        tuple(etree.tostring(child, with_tail=False) for child in cell if child.tag != f"{HP}cellAddr"),
+        width,
+        cell_margins_of(cell, table),
+        _size_protected(table),
+        labels,
+        measure.tab_stop,
+    )
+    row = kept.get(key)
+    if row is None:
+        row = kept[key] = _cell_row(measure, table, cell, width)
+    return row
 
 
 def _cell_row(measure: _Measure, table: Any, cell: Any, width: int | None = None) -> _Row:
@@ -2216,6 +2264,47 @@ def _rows_height(measure: _Measure, table: Any) -> int:
     the spacing below the last."""
 
     return sum(row.height for row in _rows(measure, table)) + _cell_spacing(table)
+
+
+def _rows_least(table: Any) -> int:
+    """How tall :func:`_rows_height` makes a table at least, read from the file alone: each row at least as tall
+    as the tallest of its cells of its own (not merged over rows) declares itself (``hp:cellSz``)."""
+
+    tallest: dict[int, int] = {}
+    for tc in (tc for tr in table.findall(f"{HP}tr") for tc in tr.findall(f"{HP}tc")):
+        address = tc.find(f"{HP}cellAddr")
+        if _row_span(tc) != 1 or address is None:
+            continue
+        first = int(address.get("rowAddr", 0))
+        tallest[first] = max(tallest.get(first, 0), _cell_height(tc.find(f"{HP}cellSz")))
+    return sum(tallest.values())
+
+
+def _rows_pass(measure: _Measure, table: Any, height: int) -> bool:
+    """Whether :func:`_rows_height` makes *table* taller than *height*, measuring its cells (as
+    :func:`_kept_cell_row` keeps them) only until it is known: each row is at least as tall as its tallest cell
+    of its own, so the rows pass *height* once those cells do. ``False`` when they do not, or a cell is not
+    measured: then the rows are measured whole."""
+
+    try:
+        widths = grid_widths_of(table)
+        spacing = _cell_spacing(table)
+        tallest: dict[int, int] = {}
+        total = spacing  # below the last row
+        for tc in (tc for tr in table.findall(f"{HP}tr") for tc in tr.findall(f"{HP}tc")):
+            address = tc.find(f"{HP}cellAddr")
+            if _row_span(tc) != 1 or address is None:
+                continue
+            first = int(address.get("rowAddr", 0))
+            tall = _kept_cell_row(measure, table, tc, widths.get(tc)).height + spacing
+            if tall > tallest.get(first, 0):
+                total += tall - tallest.get(first, 0)
+                tallest[first] = tall
+                if total > height:
+                    return True
+    except Exception:  # noqa: BLE001  # measured whole, which answers as it always did
+        return False
+    return False
 
 
 def _objects_reach(runs: list[Any], measure: _Measure, spacing: int = 0) -> int:

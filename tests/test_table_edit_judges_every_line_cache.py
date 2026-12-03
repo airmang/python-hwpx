@@ -592,7 +592,8 @@ class _Reference:
         self.source_caches: list[Any] | None = caches
         self.tracked: list[tuple[Any, bytes, bytes]] | None = None
 
-    def judge_all(self, root: Any, *, about_to_rebuild: Any = None) -> int:
+    def judge_all(self, root: Any, *, about_to_rebuild: Any = None, rebuilt: Any = None) -> int:
+        # 7.0.0 judged every cache every time: the hints of a structure edit change nothing here
         tracked = self.tracked
         if tracked is None:
             if self.source_xml is None or self.source_caches is None:
