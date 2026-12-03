@@ -556,13 +556,31 @@ def _pick_form_field(
                 picked.append(position)
     if len(picked) != 1:
         return None
-    section_index, section, paragraph_index, paragraph_element, _ctrl, field_begin = begins[picked[0]]
+    return _match_at(doc, begins, picked[0])
+
+
+def _match_at(
+    doc: "HwpxDocument",
+    begins: list[tuple[int, Any, int, Any, Any, Any]],
+    position: int,
+    own_indexes: dict[Any, int] | None = None,
+) -> dict[str, Any] | None:
+    """The match of the field at *position* of *begins* (:func:`_form_field_begins`), read from its paragraph
+    alone. *own_indexes* holds each section's own paragraphs' places when the caller keeps them."""
+
+    section_index, section, paragraph_index, paragraph_element, _ctrl, field_begin = begins[position]
     # its place among the section's own paragraphs (``section.paragraphs``), -1 for a nested one
     own_index = -1
     if paragraph_element.getparent() is section.element:
-        own_index = next(
-            own for own, child in enumerate(section.element.iterchildren("{*}p")) if child is paragraph_element
-        )
+        if own_indexes is None:
+            own_index = next(
+                own for own, child in enumerate(section.element.iterchildren("{*}p")) if child is paragraph_element
+            )
+        else:
+            if section.element not in own_indexes:
+                own_indexes[section.element] = 0  # the section's own paragraphs are read
+                own_indexes.update((child, own) for own, child in enumerate(section.element.iterchildren("{*}p")))
+            own_index = own_indexes[paragraph_element]
     source = (
         section_index, paragraph_index, own_index, paragraph_element,
         HwpxOxmlParagraph(paragraph_element, section),
@@ -571,8 +589,46 @@ def _pick_form_field(
     found = _field_matches_in(doc, lambda _ctrl, begin: begin is field_begin, iter((source,)))
     if len(found) != 1:
         return None
-    found[0]["index"] = picked[0]
+    found[0]["index"] = position
     return found[0]
+
+
+class _FieldsByName:
+    """The form fields of a document, found once, and the fields each name selects as ``fill(name=)`` selects
+    them (its name, prompt or instruction, compared stripped and case-folded). Found again after a filling that
+    took fields or paragraphs out (:meth:`refind`)."""
+
+    def __init__(self, doc: "HwpxDocument") -> None:
+        self.doc = doc
+        self.refind()
+
+    def refind(self) -> None:
+        self.begins = _form_field_begins(self.doc)
+        self.own_indexes: dict[Any, int] = {}
+        self.positions = {} if self.begins is None else {
+            id(begin): position for position, (*_where, begin) in enumerate(self.begins)}
+        self.names: dict[str, list[int]] = {}
+        for position, (*_where, begin) in enumerate(self.begins or ()):
+            keys = _form_field_selection_keys(begin)
+            if keys[0]:
+                for key in {key.strip().casefold() for key in keys}:
+                    self.names.setdefault(key, []).append(position)
+
+    def pick(self, name: str) -> dict[str, Any] | None:
+        """The match of the one field *name* selects; ``None`` when it does not select exactly one."""
+
+        if self.begins is None:
+            return None
+        picked = self.names.get(name.strip().casefold(), [])
+        return _match_at(self.doc, self.begins, picked[0], self.own_indexes) if len(picked) == 1 else None
+
+    def match_of(self, begin: Any) -> dict[str, Any] | None:
+        """The match of the field whose ``<hp:fieldBegin>`` is *begin*, as it is now."""
+
+        position = self.positions.get(id(begin))
+        if position is None or self.begins is None or self.begins[position][5] is not begin:
+            return None
+        return _match_at(self.doc, self.begins, position, self.own_indexes)
 
 
 def _field_matches_in(
@@ -1619,10 +1675,17 @@ def _drop_nested_fields(match: Mapping[str, Any]) -> None:
     them with the rest of the content, so the begin and end of every field
     lying wholly between this field's begin and end go."""
 
+    for run, ctrl in _nested_field_ctrls(match):
+        run.remove(ctrl)
+
+
+def _nested_field_ctrls(match: Mapping[str, Any]) -> list[tuple[Any, Any]]:
+    """The ``<hp:ctrl>`` elements (with their runs) :func:`_drop_nested_fields` takes out of *match*."""
+
     runs: list[Any] = match["_runs"]
     end_run_index = match.get("_end_run_index")
     if end_run_index is None:
-        return
+        return []
     begin_run_index = int(match["_begin_run_index"])
     inside: list[tuple[Any, Any]] = []
     for run_index in range(begin_run_index, int(end_run_index) + 1):
@@ -1633,11 +1696,25 @@ def _drop_nested_fields(match: Mapping[str, Any]) -> None:
     begun = {mark.get("id") for _, ctrl in inside for mark in ctrl.findall(f"{_HP}fieldBegin")}
     ended = {mark.get("beginIDRef") for _, ctrl in inside for mark in ctrl.findall(f"{_HP}fieldEnd")}
     nested = (begun & ended) - {None, ""}
+    dropped = []
     for run, ctrl in inside:
         marks = [(mark.get("id") if _local_name(mark) == "fieldBegin" else mark.get("beginIDRef"))
                  for mark in ctrl if _local_name(mark) in ("fieldBegin", "fieldEnd")]
         if marks and all(mark in nested for mark in marks):
-            run.remove(ctrl)
+            dropped.append((run, ctrl))
+    return dropped
+
+
+def _span_ctrls(match: Mapping[str, Any]) -> list[Any]:
+    """The ``<hp:ctrl>`` elements :func:`_collapse_field_span` takes out with the content of *match*: after the
+    begin in its paragraph, in the paragraphs between, and before the end in the end's paragraph."""
+
+    _end_paragraph, end_runs, end_run_index, end_child_index, middle = match["_span"]
+    runs: list[Any] = match["_runs"]
+    begin_run_index = int(match["_begin_run_index"])
+    gone: list[Any] = [*list(runs[begin_run_index])[int(match["_begin_child_index"]) + 1 :], *runs[begin_run_index + 1 :]]
+    gone += [*middle, *end_runs[:end_run_index], *list(end_runs[end_run_index])[:end_child_index]]
+    return [ctrl for element in gone for ctrl in element.iter(f"{_HP}ctrl")]
 
 
 def _collapse_field_span(match: Mapping[str, Any]) -> None:
@@ -1689,6 +1766,27 @@ def fill_form_field(
     the field's begin (see :meth:`hwpx._document.ns.fields.FieldsNamespace.fill`).
     """
 
+    _check_fill_value(value)
+    match = _pick_form_field(doc, index=index, field_id=field_id, name=name)
+    if match is None:
+        match = _select_form_field(
+            doc,
+            _iter_form_field_matches(doc),
+            index=index,
+            field_id=field_id,
+            name=name,
+        )
+    selector = f"index={index!r}" if field_id is None and name is None else (
+        f"field_id={field_id!r}" if field_id is not None else f"name={name!r}"
+    )
+    plan = _prepare_fill(doc, match, value, selector, fit=fit, box_width=box_width, font_pt=font_pt,
+                         char_pr_id_ref=char_pr_id_ref)
+    return _write_fill(doc, match, *plan)
+
+
+def _check_fill_value(value: object) -> None:
+    """Refuse a value ``fields.fill`` does not write: ``None``, and anything but text or a number."""
+
     if value is None:  # str(None) would put the word "None" in the form
         raise argument_type_error(
             "value", value, "str", suggestion='To empty the field pass "": doc.fields.fill("", name=...).'
@@ -1699,15 +1797,23 @@ def fill_form_field(
             "value", value, "str or a number",
             suggestion="Pass the text the field should show, e.g. \", \".join(items) for a list.",
         )
-    match = _pick_form_field(doc, index=index, field_id=field_id, name=name)
-    if match is None:
-        match = _select_form_field(
-            doc,
-            _iter_form_field_matches(doc),
-            index=index,
-            field_id=field_id,
-            name=name,
-        )
+
+
+def _prepare_fill(
+    doc: "HwpxDocument",
+    match: Mapping[str, Any],
+    value: object,
+    selector: str,
+    *,
+    fit: "FitPolicy | None",
+    box_width: int | None,
+    font_pt: float | None,
+    char_pr_id_ref: str | int | None,
+) -> "tuple[str | None, FitResult | None, str]":
+    """Everything that can refuse the filling of *match* with *value*, before anything is written: the field's
+    end, the value's character shape and its fit. Returns that shape (or ``None``), the fit (or ``None``) and the
+    text to write."""
+
     if not match.get("has_end"):
         raise HwpxValueError(
             f"the field {match.get('name') or match.get('index')!r} has no end, so it has no content to replace",
@@ -1716,16 +1822,6 @@ def fill_form_field(
             suggestion="Hancom leaves such a field unchanged too; give it an end or remove it.",
         )
     value_char = None if char_pr_id_ref is None else _value_char_shape(doc, match, char_pr_id_ref, fit)
-    paragraph = match["_paragraph"]
-    runs = match["_runs"]
-    before_value = str(match.get("current_value", ""))
-    before_style = _field_run_style_snapshot(
-        doc,
-        runs,
-        begin_run_index=int(match["_begin_run_index"]),
-        end_run_index=match.get("_end_run_index"),
-    )
-
     fit_result = None
     write_value = str(value)
     if fit is not None:
@@ -1733,9 +1829,6 @@ def fill_form_field(
             doc, str(value), match, fit, box_width, font_pt
         )
         if not fit_result.ok:
-            selector = f"index={index!r}" if field_id is None and name is None else (
-                f"field_id={field_id!r}" if field_id is not None else f"name={name!r}"
-            )
             raise HwpxValueError(
                 f"value does not fit the field ({selector}) within the given FitPolicy",
                 code="field-fit-failed",
@@ -1749,7 +1842,27 @@ def fill_form_field(
                 ),
             )
         write_value = fit_result.applied_value
+    return value_char, fit_result, write_value
 
+
+def _write_fill(
+    doc: "HwpxDocument",
+    match: dict[str, Any],
+    value_char: str | None,
+    fit_result: "FitResult | None",
+    write_value: str,
+) -> FieldFillResult:
+    """Fill *match* with what :func:`_prepare_fill` gave, as Hancom fills it, and report it."""
+
+    paragraph = match["_paragraph"]
+    runs = match["_runs"]
+    before_value = str(match.get("current_value", ""))
+    before_style = _field_run_style_snapshot(
+        doc,
+        runs,
+        begin_run_index=int(match["_begin_run_index"]),
+        end_run_index=match.get("_end_run_index"),
+    )
     text_nodes: list[Any] = match.get("_text_nodes", [])
     sanitized = _sanitize_field_text(write_value)
     if match.get("_span") is None:
@@ -1802,6 +1915,102 @@ def fill_form_field(
         style_after=tuple(ref or "" for ref in after_style),
         fit=fit_result,
     )
+
+
+def fill_form_fields(
+    doc: "HwpxDocument",
+    values: Mapping[str, object],
+    *,
+    fit: "FitPolicy | None" = None,
+    box_width: int | None = None,
+    font_pt: float | None = None,
+    char_pr_id_ref: str | int | None = None,
+) -> dict[str, FieldFillResult]:
+    """``doc.fields.fill_many``: fill the field each name of *values* selects, in the order given, as
+    :func:`fill_form_field` fills it by name, with the fields found once rather than once per value.
+
+    Every value, name, end, character shape and fit is checked before anything is written; one refused
+    refuses them all, with the error ``fill`` gives it, and the document is as it was.
+    """
+
+    if not isinstance(values, Mapping):
+        raise argument_type_error(
+            "values", values, "a mapping of field names to values",
+            suggestion='Pass {"name": "value", ...}: doc.fields.fill_many({"성명": "홍길동"}).',
+        )
+    items = list(values.items())
+    for name, value in items:
+        if not isinstance(name, str):
+            raise argument_type_error("values", name, "str field names as keys")
+        _check_fill_value(value)
+    fields = _FieldsByName(doc)
+    plans: list[tuple[str, dict[str, Any], tuple[Any, ...]]] = []
+    for name, value in items:
+        match = fields.pick(name) or _select_form_field(
+            doc, _iter_form_field_matches(doc), index=None, field_id=None, name=name
+        )
+        plan = _prepare_fill(doc, match, value, f"name={name!r}", fit=fit, box_width=box_width, font_pt=font_pt,
+                             char_pr_id_ref=char_pr_id_ref)
+        plans.append((name, match, plan))
+    _refuse_fields_an_earlier_filling_takes(plans)
+    results: dict[str, FieldFillResult] = {}
+    for name, picked, plan in plans:
+        current = fields.match_of(picked["_field_begin"])
+        if current is None:  # fields not found by lxml: filled by name, as fill does
+            results[name] = _write_fill(doc, _select_form_field(
+                doc, _iter_form_field_matches(doc), index=None, field_id=None, name=name), *plan)
+            continue
+        held = sum(1 for _ in current["_paragraph"].element.iter(f"{_HP}fieldBegin"))
+        spans = current.get("_span") is not None
+        results[name] = _write_fill(doc, current, *plan)
+        if spans or held != sum(1 for _ in current["_paragraph"].element.iter(f"{_HP}fieldBegin")):
+            fields.refind()  # fields or paragraphs went: the places of the fields after them moved
+    return results
+
+
+def _refuse_fields_an_earlier_filling_takes(plans: Sequence[tuple[str, dict[str, Any], tuple[Any, ...]]]) -> None:
+    """Refuse, before anything is written, a name whose field a filling before it takes out (one lying in the
+    content of a field filled earlier) or leaves without its end, as ``fill`` would refuse it then."""
+
+    for at, (earlier, match, _plan) in enumerate(plans):
+        if match.get("_span") is not None:
+            gone = {id(ctrl) for ctrl in _span_ctrls(match)}
+        else:
+            gone = {id(ctrl) for _run, ctrl in _nested_field_ctrls(match)}
+        if not gone:
+            continue
+        for name, later, _later_plan in plans[at + 1 :]:
+            context = {"name": name, "takenBy": earlier}
+            if id(later["_field_begin"].getparent()) in gone:
+                raise HwpxValueError(
+                    f"form field not found: name={name!r} (filling {earlier!r} before it takes it out: it lies in "
+                    "that field's content)",
+                    code="field-not-found",
+                    context=context,
+                    suggestion="Fill the inner field first, or leave it out: filling the outer field replaces it.",
+                )
+            end = _field_end_ctrl(later)
+            if end is not None and id(end) in gone:
+                raise HwpxValueError(
+                    f"the field {name!r} has no end once {earlier!r} is filled before it, so it has no content to "
+                    "replace",
+                    code="field-end-missing",
+                    context=context,
+                    suggestion="Fill it before the field whose content holds its end.",
+                )
+
+
+def _field_end_ctrl(match: Mapping[str, Any]) -> Any:
+    """The ``<hp:ctrl>`` holding the end of the field of *match*, or ``None``."""
+
+    span = match.get("_span")
+    if span is not None:
+        _paragraph, end_runs, end_run_index, end_child_index, _middle = span
+        return list(end_runs[end_run_index])[end_child_index]
+    end_run_index, end_child_index = match.get("_end_run_index"), match.get("_end_child_index")
+    if end_run_index is None or end_child_index is None:
+        return None
+    return list(match["_runs"][int(end_run_index)])[int(end_child_index)]
 
 
 def _match_for_begin(doc: "HwpxDocument", field_begin: Any) -> dict[str, Any]:

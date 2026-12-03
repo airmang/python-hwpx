@@ -24,6 +24,7 @@ id 별칭은 `field_id` 하나로, 위치 5키는 `location` 하나로 접혔다
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import ModuleType
 from typing import TYPE_CHECKING
 
@@ -145,6 +146,41 @@ class FieldsNamespace(_Namespace):
             index=index,
             field_id=field_id,
             name=name,
+            fit=fit,
+            box_width=box_width,
+            font_pt=font_pt,
+            char_pr_id_ref=char_pr_id_ref,
+        )
+
+    def fill_many(
+        self,
+        values: "Mapping[str, str | int | float]",
+        *,
+        fit: "_fit_policy.FitPolicy | None" = None,
+        box_width: int | None = None,
+        font_pt: float | None = None,
+        char_pr_id_ref: str | int | None = None,
+    ) -> "dict[str, FieldFillResult]":
+        """여러 누름틀을 이름으로 한꺼번에 채우고 이름마다 채움 결과를 돌려준다.
+
+        *values* 는 ``{이름: 값}`` 이다. 주어진 차례로, 이름마다 ``fill(값, name=이름)`` 이 채우는 그대로
+        채운다(같은 이름 규칙·같은 값 규칙·한/글과 같은 채움). 다른 점은 누름틀을 문서에서 한 번만 찾는 것이다:
+        ``fill`` 을 N번 부르면 부를 때마다 문서를 훑어 N²이 든다.
+
+        *fit*·*box_width*·*font_pt*·*char_pr_id_ref* 는 ``fill`` 과 같고 모든 채움에 쓴다.
+
+        쓰기 전에 모든 이름·값·끝·글자 모양·맞춤을 검사한다. 하나라도 거부되면 ``fill`` 이 그 값에 내는
+        오류(``field-not-found``·``field-ambiguous``·``field-end-missing``·``field-fit-failed``·
+        ``hwpx-type-error`` …)를 내고 아무것도 바꾸지 않는다. 앞의 값을 채우면 없어질 누름틀(앞 누름틀의
+        내용 안에 든 것)을 뒤에서 부르면 ``fill`` 이 그때 내는 ``field-not-found``(끝만 없어지면
+        ``field-end-missing``)로 미리 거부한다.
+        """
+
+        from .. import fields as _fields
+
+        return _fields.fill_form_fields(
+            self._doc,
+            values,
             fit=fit,
             box_width=box_width,
             font_pt=font_pt,
