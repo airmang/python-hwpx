@@ -751,7 +751,8 @@
     "memos": {"kind": "property", "settable": false, "returns": "tuple[Memo, ...]"},
     "paragraphs": {"kind": "property", "settable": false, "returns": "tuple[Paragraph, ...]"},
     "properties": {"kind": "property", "settable": false, "returns": "SectionProperties"},
-    "remove_paragraph": {"kind": "method", "params": [["paragraph", "P", false]], "returns": "None"}
+    "remove_paragraph": {"kind": "method", "params": [["paragraph", "P", false]], "returns": "None"},
+    "remove_paragraphs": {"kind": "method", "params": [["paragraphs", "P", false]], "returns": "int"}
    },
    "internal": [
     "attach_document",

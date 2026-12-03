@@ -285,6 +285,23 @@ class HwpxOxmlSection:
             paragraph = paras[paragraph]
         paragraph.remove()
 
+    def remove_paragraphs(self, paragraphs: "Iterable[HwpxOxmlParagraph | int]") -> int:
+        """Remove several paragraphs at once: each as :meth:`remove_paragraph` removes it, one after another
+        in document order, with the notes numbered again once at the end instead of after each (a loop of
+        ``paragraph.remove()`` over paragraphs holding notes counts every note of the document each time).
+
+        *paragraphs* holds paragraph objects (of this section, its cells, headers and footers, or another
+        section of the document) or integer indexes into :attr:`paragraphs`, read before any is removed.
+        Each paragraph is checked before any goes: removing them would leave a section, cell, header or
+        footer without a paragraph (``paragraph-remove-last``), or a section's settings with no paragraph
+        after them (``paragraph-remove-section-settings``), refuses the call and nothing changes. A
+        paragraph already removed, or given twice, is removed once or not at all. Returns how many were
+        removed.
+        """
+        from ._paragraph_text_edit import remove_paragraphs
+
+        return remove_paragraphs(self, paragraphs)
+
     def clear_body(
         self, *, on_control_content: str = "raise", keep_headers: bool = True, keep_column_changes: bool = False
     ) -> ClearBodyReport:
