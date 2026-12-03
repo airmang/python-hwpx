@@ -101,6 +101,7 @@
    "keys": {"kind": "method", "params": []},
    "memo_shape": {"kind": "method", "params": [["memo_shape_id_ref", "P", false]], "returns": "MemoShape | None"},
    "memo_shapes": {"kind": "property", "settable": false, "returns": "dict[str, MemoShape]"},
+   "misplaced_definitions": {"kind": "method", "params": [], "returns": "tuple[MisplacedDefinitions, ...]"},
    "names": {"kind": "property", "settable": false, "returns": "tuple[str, ...]"},
    "numbering": {"kind": "method", "params": [["numbering_id_ref", "P", false]], "returns": "NumberingInfo | None"},
    "numberings": {"kind": "property", "settable": false, "returns": "dict[str, NumberingInfo]"},
@@ -108,6 +109,7 @@
    "outline_style": {"kind": "method", "params": [["level", "P", false]], "returns": "Style | None"},
    "paragraph_properties": {"kind": "property", "settable": false, "returns": "dict[str, ParagraphProperty]"},
    "paragraph_property": {"kind": "method", "params": [["para_pr_id_ref", "P", false]], "returns": "ParagraphProperty | None"},
+   "put_definitions_in_id_order": {"kind": "method", "params": [], "returns": "tuple[str, ...]"},
    "remove_style": {"kind": "method", "params": [["style", "P", false], ["replacement", "K", true]], "returns": "None"},
    "remove_unused_definitions": {"kind": "method", "params": [["kinds", "P", true]], "returns": "dict[str, tuple[str, ...]]"},
    "replace_font": {"kind": "method", "params": [["src_face", "P", false], ["dst_face", "P", false], ["langs", "K", true], ["font_type", "K", true]], "returns": "FontReplaceReport"},
@@ -1609,6 +1611,18 @@
    "members": {
     "line_width_mm": {"kind": "property", "settable": false, "returns": "float | None"},
     "matches_id": {"kind": "method", "params": [["memo_shape_id_ref", "P", false]], "returns": "bool"}
+   }
+  },
+  "MisplacedDefinitions": {
+   "kind": "dataclass",
+   "fields": [
+    ["kind", "str"],
+    ["ids", "tuple[str, ...]"],
+    ["first", "int"]
+   ],
+   "members": {
+    "first_misplaced": {"kind": "property", "settable": false, "returns": "int"},
+    "sortable": {"kind": "property", "settable": false, "returns": "bool"}
    }
   },
   "NoteShapeInfo": {
