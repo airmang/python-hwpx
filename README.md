@@ -110,7 +110,7 @@ report = doc.save("신청서-작성완료.hwpx", mode="patch", fallback="error")
 | **양식** | 누름틀 읽고 채우기, 값만 넣는 패치 저장, 값이 칸에 들어가도록 줄을 바꾸거나 글자를 줄이는 FormFit |
 | **문서 구조** | 차례, 상호 참조, 책갈피, 하이퍼링크, 변경 추적, 문서끼리 복사·병합 |
 | **HWP 5.0** | `.hwp`를 같은 API로 읽어 HWPX로 저장. 옮기지 못한 내용은 `doc.conversion_report`에 기록. `.hwp`로 다시 쓰기는 실험 기능 |
-| **검사** | 패키지 구조 검사, 저장 전 한/글 열림 검사, 저장 품질 정책(`QualityPolicy`) |
+| **검사** | 패키지 구조 검사, 저장 전 열림 안전 검사(한/글이 거부한다고 알려진 꼴을 파일에서 찾는 정적 검사이며, 한/글로 열어 보지는 않습니다), 저장 품질 정책(`QualityPolicy`) |
 | **배치 추정** (실험) | 한/글 없이 쪽 수와 줄 위치 추정(`estimate_pages`), 확실한 문단에만 줄 배치 정보 쓰기(`write_line_caches`) |
 
 개발 단계는 안정(Production/Stable)입니다. 하위 호환을 약속하는 범위는 [안정 API 표면](https://github.com/airmang/python-hwpx/blob/main/docs/stable-api.md)에
