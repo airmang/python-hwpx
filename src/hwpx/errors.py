@@ -687,6 +687,7 @@ ERROR_CODES: dict[str, str] = {
     "note-move-into-itself": "각주·미주를 자기 글 안(그 안의 표 칸·글상자)으로 옮기려 했다(복사는 된다).",
     "note-anchor-detached": "앵커를 걸 문단이 섹션에 속해 있지 않다.",
     "note-memo-detached": "메모가 섹션에 속해 있지 않다.",
+    "note-memo-removed": "지운 메모를 다시 걸려 했다. 새 메모를 doc.notes.add_memo 로 만든다.",
     "note-argument-conflict": "앵커 없는 메모에 앵커 전용 인자를 줬다.",
     "note-match-not-found": "메모를 걸 글(match)이 그 문단의 한 런 안에 없다.",
     "note-memo-anchor-elsewhere": "메모를 고리(MEMO 누름틀)가 없는 구역으로 옮기려 했다(고리가 다른 구역에 있거나 한/글이 누름틀에 담아 둔 메모).",
