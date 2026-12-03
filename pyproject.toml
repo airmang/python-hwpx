@@ -326,6 +326,10 @@ files = [
     # Line caches that outlived their paragraph's content: what a section watches and how a save or a
     # table's structure edit judges it, moved out of section.py -- born in the gate, per the WP-A rule.
     "src/hwpx/oxml/_line_caches.py",
+    # What the file says that Hancom reads differently from the engine (087): header definition lists whose
+    # ids are not their places, and line caches their text outgrew -- born in the gate, per the WP-A rule.
+    "src/hwpx/oxml/definition_order.py",
+    "src/hwpx/_document/save_checks.py",
     # A save's ZIP records: read where each entry lies, write an archive from whole records, so an
     # untouched part keeps its compressed bytes (exec7/zlib-bytes) -- born in the gate, per the WP-A rule.
     "src/hwpx/opc/zip_records.py",
@@ -548,6 +552,10 @@ include = [
     # Line caches that outlived their paragraph's content: what a section watches and how a save or a
     # table's structure edit judges it, moved out of section.py -- born in the gate, per the WP-A rule.
     "src/hwpx/oxml/_line_caches.py",
+    # What the file says that Hancom reads differently from the engine (087): header definition lists whose
+    # ids are not their places, and line caches their text outgrew -- born in the gate, per the WP-A rule.
+    "src/hwpx/oxml/definition_order.py",
+    "src/hwpx/_document/save_checks.py",
     # A save's ZIP records: read where each entry lies, write an archive from whole records, so an
     # untouched part keeps its compressed bytes (exec7/zlib-bytes) -- born in the gate, per the WP-A rule.
     "src/hwpx/opc/zip_records.py",

@@ -151,6 +151,7 @@ except HwpxError as exc:
 
 | 코드 | 뜻 |
 |---|---|
+| `header-definition-ids-not-places` | `put_definitions_in_id_order` 가 다시 놓을 목록의 id 가 자리에 필요한 수(0 또는 1부터 빈틈없이)와 같지 않다(빠지거나 겹친다). 한/글에서 열어 다시 저장하면 한/글이 번호를 새로 매긴다. |
 | `heading-level-invalid` | 개요 수준이 정수가 아니다. |
 | `heading-level-out-of-range` | 개요 수준이 1~10 밖이다. |
 | `heading-style-missing` | 이 문서에 해당 수준의 개요 스타일이 없다. |

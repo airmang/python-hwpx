@@ -1835,7 +1835,11 @@ def copy_paragraph(source: Any, anchor: Any, *, before: bool = False) -> Any:
     source_root, target_root = source.section.document, anchor.section.document
     if source_root is target_root:
         copy = _clone_paragraph_element(source.element, ids=anchor.section._ids)
-        renumber_copied_fields(copy, ids=anchor.section._ids)
+        # every id the copy holds is taken in its own document: a field with no end of its own (Hancom
+        # writes form fields so) gets a new id too, as a whole one does
+        owners = list(target_root.sections) if target_root is not None else [anchor.section]
+        taken = {str(node.get("id")) for owner in owners for node in owner.element.iter(f"{_HP}fieldBegin")}
+        renumber_copied_fields(copy, ids=anchor.section._ids, taken=taken)
         for run, settings in section_setting_runs(copy):
             for child in settings:
                 run.remove(child)

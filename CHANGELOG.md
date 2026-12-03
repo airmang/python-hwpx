@@ -38,6 +38,14 @@
   넘어 흐르게 하고, 고친 표를 돌려준다. 잘릴 표가 없으면 아무것도 바꾸지 않는다.
 - `doc.save()`가 이번에 고친 구역에 그런 표가 있으면 `UserWarning`으로 알린다(`table-taller-than-page`). 표는 바꾸지 않는다.
   고치지 않은 구역은 재지 않는다.
+- `doc.styles.misplaced_definitions()`·`put_definitions_in_id_order()`: id가 목록 자리와 다른 머리 정의 목록(글자 모양·문단
+  모양·테두리·탭·번호·글머리표·스타일)을 찾고 id 순으로 다시 놓는다. 한/글은 정의를 id가 아니라 목록 자리로 찾는다(Mac
+  한/글 확인). 저장(`save`·`to_bytes`)이 바뀐 머리에서 이런 목록을 `UserWarning`(`header-definition-ids-not-places`)으로
+  알린다. 목록은 바꾸지 않는다.
+- 저장(`save`·`to_bytes`)이 바뀐 구역에서 텍스트와 맞지 않음이 드러난 줄 배치 캐시(`hp:linesegarray`)를 떨구고
+  `UserWarning`(`stale-line-cache-dropped`)으로 알린다. 직접 XML로 줄바꿈을 넣고 캐시를 남기면 한/글이 줄바꿈을 그리지
+  않았다(Mac 한/글 확인). 파일에서 읽은 캐시는 6.12부터 내용이 바뀌면 저장이 조용히 떨궜다. 이제 이 세션에서 쓴
+  캐시도 잡고, 떨군 것을 알린다. 엔진의 텍스트 동사 아홉 경로가 캐시를 떨구는지도 시험으로 묶었다.
 
 ### 더함
 
@@ -53,6 +61,11 @@
 - 문서 합치기(`insert_document`·`append_document`)가 가져온 문단에 새 id를 주면서, 그 안의 상호 참조와 차례 항목 링크
   (`?#<문단 id>`)는 옛 id를 그대로 가리켜 끊겼다. 이제 가져온 문단을 가리키는 링크는 그 문단의 새 id를 따라간다.
   가져오지 않은 문단을 가리키는 링크는 그대로 둔다(#807).
+- 끝(`hp:fieldEnd`)이 없는 누름틀(한/글이 저장한 견본 둘에 있다)이 든 문단을 `section.insert_paragraphs`나
+  `paragraph.copy_to`로 같은 문서 안에 복사하면 복사본이 원본과 같은 id를 가져 id로 둘을 가를 수 없었다. 이제
+  `paragraph.insert_after()`처럼 새 id를 준다. 다른 문서에서 조각조각 가져오는 문단은 전처럼 가져온 id를 지킨다(#807).
+- 문서에 걸기 전의 메모에서 얻어 둔 문단 객체(`memo.paragraphs[0]`)로 고친 글이, 메모를 건 뒤에는 화면에도 저장에도 반영되지
+  않았다(오류도 없었다). 메모를 걸 때 메모 문단을 필드로 복사하지 않고 옮기므로 그 객체가 계속 문서에 쓴다(#807).
 - `section.insert_paragraphs`로 메모가 붙은 문단을 복사하면 복사본의 메모가 원본과 같은 번호·`zorder`·`ID`를 가졌다
   (한/글은 번호가 같은 메모를 하나로 본다). 이제 `paragraph.insert_after()`·`note.copy_to()`처럼 메모마다 제 번호·`zorder`·
   `ID`를 준다. 표 행 복사는 이미 그랬다(#807).

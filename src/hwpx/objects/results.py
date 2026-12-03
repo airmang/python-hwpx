@@ -174,6 +174,29 @@ class Units:
 
 
 @dataclass(frozen=True)
+class MisplacedDefinitions:
+    """One definition list whose ids are not its places: *ids* in list order, *first* the id its first place
+    needs. *sortable* when sorting by id puts every one in its place (no id missing, none twice)."""
+
+    kind: str
+    ids: tuple[str, ...]
+    first: int
+
+    @property
+    def sortable(self) -> bool:
+        try:
+            numbers = sorted(int(value) for value in self.ids)
+        except ValueError:
+            return False
+        return numbers == list(range(self.first, self.first + len(self.ids)))
+
+    @property
+    def first_misplaced(self) -> int:
+        """The place (from 0) of the first definition whose id is not its place."""
+        return next(index for index, value in enumerate(self.ids) if value != str(self.first + index))
+
+
+@dataclass(frozen=True)
 class ListFormatResult:
     """The outcome of applying bullet/numbered formatting (``doc.styles.apply_list_format``)."""
 

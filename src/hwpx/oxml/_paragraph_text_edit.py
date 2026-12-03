@@ -363,9 +363,12 @@ def renumber_copied_fields(copy: ET.Element, *, ids: "IdSource | None",
             for node in lone:
                 _leave_out(copy, node)
     for begin, ends in groups:
-        if not ends and not halves:
-            continue
         old = str(begin.get("id"))
+        # A begin whose end is not in the copy is left for an end that comes later (content brought
+        # piece by piece) -- unless its id is taken where the copy goes: kept, it is a second field of that
+        # id (a Hancom form field with no end at all, copied in its document: ``field-ambiguous``).
+        if not ends and not halves and not (taken is not None and old in taken):
+            continue
         if taken is not None and old not in taken and old not in met:
             met.add(old)
             continue  # no field where it goes has this id: it keeps it
