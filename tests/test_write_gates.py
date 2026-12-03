@@ -136,6 +136,7 @@ _BYTE_PATCH_ROUTES = {
         source, ["#000000"], "#FF0000", output_path=out),
     "strip_runs_by_color": lambda source, out: strip_runs_by_color(source, ["#000000"], output_path=out),
     "strip_trailing_table_captions": lambda source, out: strip_trailing_table_captions(source, output_path=out),
+    "replace_package_text": lambda source, out: replace_package_text(source, {"alpha": "NEW"}, output_path=out),
 }
 
 
@@ -162,6 +163,71 @@ def test_no_byte_patch_route_writes_what_fails_the_open_safety_check(
     assert result.open_safety["code"] == "open-safety-failed"
     assert "document validation could not run" in result.open_safety["summary"]
     assert getattr(result, "output_is_source_copy", False) is False
+
+
+@pytest.mark.parametrize("route", list(_BYTE_PATCH_ROUTES))
+def test_a_refused_byte_patch_reports_that_nothing_was_applied(
+    route: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The counts agree with the bytes handed back: a refused call changed nothing (#871). Through
+    the 7.1 candidate a refused replace_package_text gave back the source with ``replacements: 1``."""
+
+    original = _base()
+    source = tmp_path / "doc.hwpx"
+    source.write_bytes(original)
+
+    def fail_validation(_source: object) -> object:
+        raise RuntimeError("schema unavailable")
+
+    monkeypatch.setattr(validator_module, "validate_document", fail_validation)
+    result = _BYTE_PATCH_ROUTES[route](source, tmp_path / "out.hwpx")
+
+    assert result.data == original
+    assert result.byte_identical is True
+    assert result.changed_parts == ()
+    assert getattr(result, "applied", ()) == ()
+    assert getattr(result, "replacements", 0) == 0
+    assert getattr(result, "layout_caches_removed", 0) == 0
+    assert getattr(result, "zip_method", "none") in {"none", "skipped"}
+    statuses = {entry.get("status") for entry in getattr(result, "transcript", ())}
+    assert not statuses & {"applied", "would_apply"}
+    assert result.open_safety["code"] == "open-safety-failed"
+
+
+def test_a_refused_text_replacement_keeps_what_it_would_have_done_out_of_the_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "doc.hwpx"
+    source.write_bytes(_base())
+    passed = replace_package_text(source, {"alpha": "NEW"})
+    assert passed.ok and passed.replacements == 1 and passed.changed_parts == (SECTION,)
+
+    def fail_validation(_source: object) -> object:
+        raise RuntimeError("schema unavailable")
+
+    monkeypatch.setattr(validator_module, "validate_document", fail_validation)
+    refused = replace_package_text(source, {"alpha": "NEW"})
+
+    assert refused.to_dict()["replacements"] == 0
+    assert refused.to_dict()["changedParts"] == []
+    assert refused.to_dict()["ok"] is False
+    assert refused.to_dict()["openSafety"]["code"] == "open-safety-failed"
+
+
+def test_a_refused_paragraph_patch_lists_its_edits_as_discarded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "doc.hwpx"
+    source.write_bytes(_base())
+
+    def fail_validation(_source: object) -> object:
+        raise RuntimeError("schema unavailable")
+
+    monkeypatch.setattr(validator_module, "validate_document", fail_validation)
+    result = paragraph_patch(source, [{"paragraph_index": 1, "text": "NEW"}])
+
+    assert result.applied == ()
+    assert [item.paragraph_index for item in result.discarded] == [1]
 
 
 @pytest.mark.parametrize("route", list(_BYTE_PATCH_ROUTES))

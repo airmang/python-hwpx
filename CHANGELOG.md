@@ -58,6 +58,11 @@
 
 ### 고침
 
+- 열림 안전 검사에 걸린 바이트 패치는 원본을 돌려주면서도 바꾼 수를 그대로 보고했다. `replace_package_text`는
+  `replacements: 1`이라 부르는 쪽이 글자가 바뀐 줄 알았다. 이제 거부된 결과의 수치도 "바뀐 것 없음"이다:
+  `replacements`·`layout_caches_removed`는 0, `applied`는 비고 그 내용은 `discarded`로, transcript의 적용 항목은
+  `"discarded"`, `normalized_parts`는 비고, `zip_method`는 `"none"`이다. `replace_package_text`와
+  `normalize_package_namespaces`의 `open_safety`에도 다른 바이트 패치처럼 `code: "open-safety-failed"`가 실린다(#871).
 - 문서 합치기(`insert_document`·`append_document`)가 가져온 문단에 새 id를 주면서, 그 안의 상호 참조와 차례 항목 링크
   (`?#<문단 id>`)는 옛 id를 그대로 가리켜 끊겼다. 이제 가져온 문단을 가리키는 링크는 그 문단의 새 id를 따라간다.
   가져오지 않은 문단을 가리키는 링크는 그대로 둔다(#807).

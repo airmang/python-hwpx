@@ -176,11 +176,17 @@ def _gate_refusal_returns_the_source(function: Callable[..., _R]) -> Callable[..
     not handed back either: the result's ``data`` is the source the call was given (as bytes),
     ``byte_identical`` is ``True`` and ``changed_parts`` is empty -- the document as it stands after a
     refused call, which changed nothing -- beside ``open_safety`` with ``ok`` ``False`` (and ``code``
-    ``open-safety-failed`` where the gate ran). Through 7.0.3 ``data`` held the refused bytes, which
+    ``open-safety-failed``). Through 7.0.3 ``data`` held the refused bytes, which
     Hancom would not open, so a caller that took ``.data`` without reading ``ok`` carried a broken
     document on. Every byte patch (:mod:`hwpx.patch`, :mod:`hwpx.table_patch`,
     :mod:`hwpx.body_patch`, :func:`hwpx.tools.repair.normalize_package_namespaces`) returns through
     this.
+
+    The counts say the same as the bytes: nothing was applied. ``applied`` is empty and what it held
+    moves to ``discarded``, transcript entries that applied (or would have) say ``"discarded"``,
+    ``replacements``/``layout_caches_removed`` are ``0``, ``normalized_parts`` is empty and
+    ``zip_method`` is ``"none"``. Before this a refused :func:`replace_package_text` handed back the
+    source while it reported ``replacements: 1``, so the caller took the text for replaced (#871).
     """
 
     @functools.wraps(function)
@@ -192,14 +198,41 @@ def _gate_refusal_returns_the_source(function: Callable[..., _R]) -> Callable[..
         if getattr(result, "byte_identical", False):
             return result  # nothing was made: the bytes are already the caller's own source
         source = kwargs["source"] if "source" in kwargs else args[0]
-        changes: dict[str, Any] = {"data": _read_source_bytes(source)}
-        if hasattr(result, "byte_identical"):
-            changes["byte_identical"] = True
-        if hasattr(result, "changed_parts"):
-            changes["changed_parts"] = ()
+        changes: dict[str, Any] = {"data": _read_source_bytes(source), **_nothing_applied_counts(result)}
+        if "code" not in open_safety:
+            changes["open_safety"] = {**open_safety, "code": "open-safety-failed"}
         return dataclass_replace(result, **changes)  # type: ignore[type-var]
 
     return run
+
+
+def _nothing_applied_counts(result: Any) -> dict[str, Any]:
+    """The fields of a refused byte-patch result that must read "nothing changed" (#871)."""
+
+    changes: dict[str, Any] = {}
+    if hasattr(result, "byte_identical"):
+        changes["byte_identical"] = True
+    for name in ("changed_parts", "normalized_parts"):
+        if hasattr(result, name):
+            changes[name] = ()
+    for name in ("replacements", "layout_caches_removed"):
+        if hasattr(result, name):
+            changes[name] = 0
+    if hasattr(result, "zip_method"):
+        changes["zip_method"] = "none"
+    applied = getattr(result, "applied", ())
+    if applied:
+        changes["applied"] = ()
+        changes["discarded"] = (*getattr(result, "discarded", ()), *applied)
+    transcript = getattr(result, "transcript", ())
+    if any(isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply") for entry in transcript):
+        changes["transcript"] = tuple(
+            {**entry, "status": "discarded"}
+            if isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply")
+            else entry
+            for entry in transcript
+        )
+    return changes
 
 
 def _warn_partial_apply(function: str, refused: int) -> None:
@@ -1195,13 +1228,14 @@ def _gate_and_publish(
             source_label=source_label,
         )
     except ValueError as exc:
-        return {"ok": False, "summary": str(exc)}, None
+        return {"ok": False, "summary": str(exc), "code": "open-safety-failed"}, None
     open_safety = report.open_safety.detail or {
         "ok": report.open_safety.ok,
         "summary": report.open_safety.summary,
     }
     if not report.ok:
-        open_safety = {**open_safety, "ok": False}
+        # The code _finalize and doc.save give for the same verdict (#871).
+        open_safety = {**open_safety, "ok": False, "code": "open-safety-failed"}
     return open_safety, report
 
 
