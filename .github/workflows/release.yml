@@ -5,9 +5,10 @@ on:
     tags:
       - "v*"
 
+# The tests and checks read the repository only. The publishing job alone gets
+# the PyPI trusted-publishing token and the right to create the GitHub Release.
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   legacy-cap:
@@ -56,6 +57,9 @@ jobs:
   release:
     needs: prepublish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
 
     steps:
       - name: Checkout repository

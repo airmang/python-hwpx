@@ -19,7 +19,7 @@ from ..errors import HwpxError, HwpxValueError
 from ..opc.package import judge_document_target, names_same_file, refuse_existing_hwp_target
 from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
-from .package_validator import validate_editor_open_safety, validate_package
+from .package_validator import _has_standalone_yes_declaration, validate_editor_open_safety, validate_package
 from ..opc.security import HwpxSecurityError, guard_zip_file, read_member
 from ..opc.xml_utils import parse_untrusted_xml
 from ..quality.save_pipeline import _make_missing_folders, _remove_made_folders, write_bytes_atomically
@@ -175,6 +175,10 @@ def _format_xml_bytes(payload: bytes) -> bytes:
 
 
 def _normalize_hwpml_compat_root(rel_path: str, payload: bytes) -> bytes:
+    """A section or header root with the declaration and namespaces Hancom writes; *payload* as it
+    is when it already has them (an unpacked part packs back byte for byte: rewriting it changed
+    its XML declaration's quotes and added a line break, #811)."""
+
     if not (is_section_part_name(rel_path) or is_header_part_name(rel_path)):
         return payload
     try:
@@ -182,6 +186,10 @@ def _normalize_hwpml_compat_root(rel_path: str, payload: bytes) -> bytes:
     except (etree.XMLSyntaxError, HwpxSecurityError):
         return payload
     if not (root.tag.endswith("}sec") or root.tag.endswith("}head")):
+        return payload
+    if _has_standalone_yes_declaration(payload) and all(
+        root.nsmap.get(prefix) == uri for prefix, uri in HWPML_COMPAT_ROOT_NAMESPACES.items()
+    ):
         return payload
 
     wrapped = etree.Element(root.tag, nsmap=HWPML_COMPAT_ROOT_NAMESPACES)

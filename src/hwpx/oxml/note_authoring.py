@@ -420,6 +420,48 @@ def _note_numbering_type(section: "HwpxOxmlSection", tag: str) -> str | None:
     return numbering.get("type") if numbering is not None else None
 
 
+def _sections_numbered(sections: Sequence["HwpxOxmlSection"], tag: str) -> dict[int, "set[ET.Element] | None"]:
+    """The sections (by ``id``) whose notes of kind *tag* :func:`renumber_notes` writes: ``None`` for all
+    their notes, or the set of the notes after the restart that made the count known again."""
+
+    known = True  # the count is known up to here: from the start, or from a section that starts it again
+    written: dict[int, "set[ET.Element] | None"] = {}
+    for owner in sections:
+        numbering = _note_numbering_type(owner, tag)
+        if numbering == "ON_PAGE":
+            known = False  # per page: what is written stays
+            continue
+        if numbering == "ON_SECTION":
+            known = True
+        if known:
+            written[id(owner)] = None
+            continue
+        # running on from a section numbered per page: known again after a restart of the kind
+        after = _notes_after_restart(owner.element, tag)
+        if after is not None:
+            written[id(owner)] = after
+            known = True
+    return written
+
+
+def _notes_after_restart(section: ET.Element, tag: str) -> "set[ET.Element] | None":
+    """The notes of kind *tag* in *section* after its first ``hp:newNum`` of the kind, or ``None`` when
+    it has no such restart."""
+
+    num_type = _NOTE_NUM_TYPES[tag]
+    wanted = (f"{_HP}newNum", f"{_HP}{tag}")
+    search: Any = section.iter
+    found = search(*wanted) if hasattr(section, "getparent") else (  # lxml finds them by tag
+        node for node in section.iter() if node.tag in wanted)
+    after: "set[ET.Element] | None" = None
+    for node in found:
+        if after is not None and node.tag != f"{_HP}newNum":
+            after.add(node)
+        elif after is None and node.tag == f"{_HP}newNum" and node.get("numType") == num_type:
+            after = set()
+    return after
+
+
 def renumber_notes(section: "HwpxOxmlSection", tag: str) -> None:
     """Write Hancom's numbers (:func:`note_numbers`) into the notes of kind *tag* of the
     document *section* belongs to: the note's ``number`` and the ``hp:autoNum`` its body
@@ -432,29 +474,23 @@ def renumber_notes(section: "HwpxOxmlSection", tag: str) -> None:
     written there stay as they are; a note added there carries its count in the document. Hancom
     numbers them again per page when it opens the document and writes those numbers when it saves
     (Hangul 2024), so what is written there does not change what Hancom draws. Every other section
-    is numbered as in any document."""
+    is numbered as in any document. In a section running on from one numbered per page, a restart
+    of the kind (``hp:newNum``, :meth:`add_number_restart`) makes the count known again: the notes
+    after it, and the sections after it, are numbered."""
 
     sections = _sections_of(section)
-    known = True  # the count is known up to here: from the start, or from a section that starts it again
-    written: list["HwpxOxmlSection"] = []
-    for owner in sections:
-        numbering = _note_numbering_type(owner, tag)
-        if numbering == "ON_PAGE":
-            known = False
-        elif numbering == "ON_SECTION":
-            known = True
-        if known:  # per page, or running on from a section numbered per page: what is written stays
-            written.append(owner)
+    written = _sections_numbered(sections, tag)
     if not written:
         return  # every section numbered per page: nothing to count for
     # one walk through each section finds the notes and counts them
     counted = _notes_counted([owner.element for owner in sections])
     for owner, notes in zip(sections, counted):
-        if not any(owner is one for one in written):
+        if id(owner) not in written:
             continue
+        only = written[id(owner)]  # None: every note of the section; else the notes after a restart
         changed = False
         for note, counted_number in notes:
-            if note.tag != f"{_HP}{tag}":
+            if note.tag != f"{_HP}{tag}" or only is not None and note not in only:
                 continue
             number = str(counted_number)
             old = note.get("number")

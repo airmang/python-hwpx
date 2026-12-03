@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "hwpx.hangul-behaviour-receipt.v1",
+  "date": "2026-12-03",
+  "issue": "airmang/python-hwpx#628 (첫째 항목)",
+  "question": "쪽을 넘어 나뉘는 흐르는 표의 칸에 든 각주를 한/글은 어느 쪽 아래에 두는가",
+  "hangul": {
+    "product": "한/글 2024 (Windows)",
+    "version": "13.0.0.653",
+    "channel": "desktop COM, 새 인스턴스, python-hwpx가 만든 합성 문서(줄 캐시 없음)를 열어 그대로 HWPX로 저장"
+  },
+  "documents": {
+    "made": "python-hwpx 공개 API(add_table, cell 글, notes.add_footnote(paragraph=칸의 문단)), 지어낸 글만. 각 경우가 쪽 처음에서 시작: 'before' 문단, 2열 표, 'after' 문단 45개",
+    "cases": [
+      "60행, 0행에 1줄 각주", "60행, 0행에 3줄 각주",
+      "60행, 첫 쪽 마지막 행(48)에 2줄 각주", "60행, 47행", "60행, 45행", "60행, 둘째 쪽 첫 행(49)",
+      "60행, 55행", "60행, 0행과 55행에 1줄씩", "60행, 46·47행에 1줄씩", "110행, 5행 2줄과 60행 1줄",
+      "60행 pageBreak=TABLE, 0행", "60행 pageBreak=TABLE, 48행", "96행, 3행에 3줄(끝 쪽 아래가 빠듯함)", "98행, 3행에 1줄(빠듯함)"
+    ],
+    "fixture": {
+      "file": "tests/fixtures/hancom_saved/pages_footnotes_in_cells_of_a_table_over_pages.hwpx",
+      "sha256": "e0b92e247251af1190f5227dfd35d40a4bfbb9066a7704fa53ac474360a8e260",
+      "pages": 45,
+      "sanitized": "appVersion·제목·작성자·날짜 메타를 비우고 미리보기 그림을 뺐다. 나머지 파트는 한/글이 쓴 바이트 그대로"
+    }
+  },
+  "observed": [
+    "표가 끝나는 쪽까지 'after' 문단의 첫 줄 자리는 각주가 어느 행에 있든 각주가 없을 때와 같다: 앞 쪽의 행은 각주 때문에 위로 끝나지 않는다(첫 쪽 마지막 행의 각주도 첫 쪽으로 가지 않는다).",
+    "표가 끝나는 쪽에 들어가는 'after' 줄 수가 각주 줄 수만큼 준다(각주를 뺀 같은 문서의 추정 32줄, 1줄 각주 31, 2줄 30, 3줄 29, 1줄 둘 30): 각주는 표가 끝나는 쪽의 아래에 놓인다.",
+    "pageBreak=TABLE(행 단위로 넘김)도 같다."
+  ],
+  "notFollowed": [
+    {"case": "97행, 3행에 3줄 각주 / 99행, 3행에 1줄 각주 / 100행, 70행에 2줄 각주",
+     "observed": "표가 끝나는 쪽에 각주가 들어갈 자리가 없을 때 한/글은 각주를 뒤 쪽에 두고 뒤 글의 자리도 달리 정한다(각주 줄 수만큼 줄지 않는 경우가 있다).",
+     "engine": "재지 않은 꼴로 보고 지원하지 않는다고 답한다('a flowing table going on over a page end leaving no room for its footnotes'). 줄 캐시를 쓰지 않는다."},
+    {"case": "다단에서 나뉘는 표", "engine": "단 아래인지 쪽 아래인지 재지 않았다: 지원하지 않는다."},
+    {"case": "표가 다음 쪽에서 시작하는 경우", "engine": "재지 않았다: 지원하지 않는다(전과 같음)."}
+  ],
+  "estimate": {
+    "source": "main 4dfab848 + 이 PR",
+    "compare": "tests/test_layout_page_estimate.py 의 HANCOM_PAGES 비교(본문 문단마다 모든 줄의 vertpos, 줄 캐시를 지운 문서로도)",
+    "paragraphs": 658,
+    "paragraphsDiffering": 0,
+    "beforeThisChange": "구역 전체를 지원하지 않는다고 답했다('footnotes in a paragraph whose flowing table goes on to another page')"
+  },
+  "overlapGate": {
+    "what": "write_line_caches로 줄 캐시를 쓴 문서를 한/글에서 열어 쪽 그림을 만들고, 캐시 없는 같은 문서를 한/글이 연 그림과 견줌. 또 쓴 줄 캐시를 한/글이 캐시 없는 문서를 열어 저장한 줄 배치와 견줌",
+    "paragraphs": 2603,
+    "paragraphsWithWrittenCache": 2555,
+    "linesWritten": 2555,
+    "linesegDifferingFromHangul": 0,
+    "pagesCompared": 45,
+    "pagesDiffering": 0,
+    "beforeThisChange": "같은 문서에 줄 캐시를 쓰지 않았다(written 0)"
+  }
+}

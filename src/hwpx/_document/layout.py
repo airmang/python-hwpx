@@ -1068,12 +1068,13 @@ def _warn_story_overwrite(
     *,
     text: str | None,
     content: Sequence[Mapping[str, Any]] | None,
+    keep_page_number: bool = False,
 ) -> None:
     """Warn when setting a header or footer drops a page number or text it held.
 
     ``set_footer(text=...)`` after ``set_page_number()`` (or the other way round)
     replaces the footer: the page number (or the text) goes. Both stay when they
-    are set together in one ``content=``.
+    are set together in one ``content=``, or with ``keep_page_number=True``.
     """
 
     import warnings
@@ -1089,7 +1090,7 @@ def _warn_story_overwrite(
     had_text = any((node.text or "").strip() for node in element.iter(f"{HP}t"))
     specs = content if content is not None else [{"text": text or ""}]
     lost = [
-        name for name, had, want in (("쪽 번호", had_number, "number"), ("문구", had_text, "text"))
+        name for name, had, want in (("쪽 번호", had_number and not keep_page_number, "number"), ("문구", had_text, "text"))
         if had and not _spec_has(specs, want)
     ]
     if not lost:
@@ -1098,7 +1099,8 @@ def _warn_story_overwrite(
     warnings.warn(
         f"{label}을 새로 쓰면서 있던 {'·'.join(lost)}이(가) 지워집니다. 문구와 쪽 번호를 함께 두려면 "
         f"doc.page.set_{kind}(content=[{{\"align\": \"CENTER\", \"children\": [{{\"type\": \"run\", "
-        f"\"text\": \"대외비 \"}}, {{\"type\": \"page_number\"}}]}}]) 처럼 한 번에 쓰세요.",
+        f"\"text\": \"대외비 \"}}, {{\"type\": \"page_number\"}}]}}]) 처럼 한 번에 쓰거나, 있던 쪽 번호를 "
+        f"그대로 두려면 doc.page.set_{kind}(text=..., keep_page_number=True) 로 쓰세요.",
         UserWarning,
         stacklevel=4,
     )
@@ -1112,8 +1114,12 @@ def set_header_footer(
     content: Sequence[Mapping[str, Any]] | None = None,
     section: HwpxOxmlSection | None = None,
     page_type: str = "BOTH",
+    keep_page_number: bool = False,
 ) -> HwpxOxmlSectionHeaderFooter:
-    """Set a header or footer using plain text or rich content specs."""
+    """Set a header or footer using plain text or rich content specs.
+
+    With *keep_page_number* (``text=`` only) the page number the header or footer held stays as it was:
+    see :func:`_keep_page_number`."""
 
     normalized = kind.strip().lower()
     if normalized not in {"header", "footer"}:
@@ -1129,9 +1135,23 @@ def set_header_footer(
             code="page-argument-conflict",
             suggestion="Use text= for one line, content= for multiple paragraphs.",
         )
+    if keep_page_number is not True and keep_page_number is not False:
+        raise HwpxTypeError(
+            f"keep_page_number must be True or False, got {type(keep_page_number).__name__}",
+            code="hwpx-type-error",
+            context={"argument": "keep_page_number"},
+        )
+    if keep_page_number and content is not None:
+        raise HwpxValueError(
+            "keep_page_number keeps the page number when text= replaces the rest; content= writes all of it",
+            code="page-argument-conflict",
+            context={"caller": f"doc.page.set_{normalized}"},
+            suggestion='Put {"type": "page_number"} in content=, or use text= with keep_page_number=True.',
+        )
+    target = _resolve_section(doc, section=section)
+    kept = _page_number_runs(target, normalized, page_type) if keep_page_number else None
     _warn_story_overwrite(
-        _resolve_section(doc, section=section),
-        normalized, page_type, text=text, content=content,
+        target, normalized, page_type, text=text, content=content, keep_page_number=keep_page_number,
     )
     # Call the local primitives directly rather than `doc.set_header_content`/
     # `doc.set_footer_content`/`doc.set_header_text`/`doc.set_footer_text` —
@@ -1154,19 +1174,59 @@ def set_header_footer(
         )
 
     value = "" if text is None else text
-    if normalized == "header":
-        return set_header_text(
-            doc,
-            value,
-            section=section,
-            page_type=page_type,
-        )
-    return set_footer_text(
-        doc,
-        value,
-        section=section,
-        page_type=page_type,
-    )
+    write = set_header_text if normalized == "header" else set_footer_text
+    story = write(doc, value, section=section, page_type=page_type)
+    if kept is not None:
+        _keep_page_number(story, kept)
+    return story
+
+
+#: The controls that show a page number in a header or footer: the number (and the page count) and its place.
+_PAGE_NUMBER_CONTROLS = ("autoNum", "pageNum")
+
+
+def _page_number_runs(section: HwpxOxmlSection, kind: str, page_type: str) -> "tuple[Any, list[Any]] | None":
+    """The paragraph of the header or footer *kind* of *section* that shows the page number, and copies of its
+    runs from the first page number control to the last (``1``, ``1/12`` and the text between), or ``None``
+    when it shows none."""
+
+    from copy import deepcopy
+
+    try:
+        existing = section.properties._get_story(kind, page_type)
+    except HwpxValueError:
+        return None
+    if existing is None:
+        return None
+    for paragraph in existing.element.iter(f"{HP}p"):
+        runs = paragraph.findall(f"{HP}run")
+        showing = [index for index, run in enumerate(runs)
+                   if any(f"{HP}{name}" == node.tag for node in run.iter() for name in _PAGE_NUMBER_CONTROLS)]
+        if showing:
+            return paragraph, [deepcopy(run) for run in runs[showing[0]:showing[-1] + 1]]
+    return None
+
+
+def _keep_page_number(story: HwpxOxmlSectionHeaderFooter, kept: "tuple[Any, list[Any]]") -> None:
+    """Put the page number *kept* (:func:`_page_number_runs`) after the text *story* now holds, in the
+    paragraph shape and style of the paragraph that showed it (its alignment)."""
+
+    holder, runs = kept
+    paragraph = next(story.element.iter(f"{HP}p"), None)
+    if paragraph is None:
+        return
+    for name in ("paraPrIDRef", "styleIDRef"):
+        if holder.get(name) is not None:
+            paragraph.set(name, holder.get(name))
+    for run in paragraph.findall(f"{HP}run"):
+        if not "".join(run.itertext()):
+            paragraph.remove(run)  # no text: the number starts the line
+    linesegs = paragraph.find(f"{HP}linesegarray")
+    for run in runs:
+        if linesegs is not None:
+            linesegs.addprevious(run)
+        else:
+            paragraph.append(run)
 
 
 def set_page_number(

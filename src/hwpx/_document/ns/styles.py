@@ -312,6 +312,23 @@ class StylesNamespace(_Namespace, Mapping[str, "Style"]):
             level = para_pr_outline_level(self._doc.oxml, resolved.para_pr_id_ref)
         return level if level is not None and MIN_HEADING_LEVEL <= level <= MAX_HEADING_LEVEL else None
 
+    def ensure_outline_styles(self) -> "tuple[Style, ...]":
+        """개요 1~10 스타일을 보장하고 수준 순서로 돌려준다(7.1).
+
+        :meth:`outline_style` 이 찾는 스타일이 있는 수준은 그대로 두고, 없는 수준만 한/글의 새 문서가
+        정의하는 대로 만든다(이름 ``개요 N``·영문 이름 ``Outline N``, 바탕글의 글자 모양, 바탕글 문단
+        모양에 개요 수준·왼쪽 여백 N×10pt를 더한 문단 모양). 개요 번호 모양이 머리에 없는 구역에는
+        한/글의 기본 번호 정의를 새로 만든다. 개요 스타일이 없는 문서에서 ``add_heading`` 은
+        ``heading-style-missing`` 으로 거부하고 스타일을 몰래 만들지 않는다. 이것을 먼저 부르면 된다::
+
+            doc.styles.ensure_outline_styles()
+            doc.add_heading("추진 배경", level=1)
+        """
+
+        from ..headings import ensure_outline_styles
+
+        return ensure_outline_styles(self._doc)
+
     # -- 서식 정의 테이블 --------------------------------------------------
 
     @property

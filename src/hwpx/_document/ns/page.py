@@ -294,6 +294,7 @@ class PageNamespace(_Namespace):
         content: "Sequence[Mapping[str, Any]] | None" = None,
         page_type: str = "BOTH",
         section: "int | HwpxOxmlSection | Literal['all'] | None" = None,
+        keep_page_number: bool = False,
     ) -> "HwpxOxmlSectionHeaderFooter":
         """쪽 머리말을 설정한다. ``text=`` 또는 ``content=`` 중 하나.
 
@@ -311,6 +312,7 @@ class PageNamespace(_Namespace):
         문단 하나가 ``{"align": ..., "children": [...]}`` 이고, 자식은
         ``{"type": "run", "text": ..., "bold": ...}`` 또는
         ``{"type": "page_number", "page_number": "page" | "page/total"}`` 다.
+        ``keep_page_number=True`` 는 :meth:`set_footer` 와 같다.
         *section* 을 주지 않으면 **마지막 구역**만 바뀐다(구역이 둘 이상이면 경고).
         """
 
@@ -320,6 +322,7 @@ class PageNamespace(_Namespace):
             content=content,
             page_type=page_type,
             section=section,
+            keep_page_number=keep_page_number,
         )
 
     def set_footer(
@@ -329,6 +332,7 @@ class PageNamespace(_Namespace):
         content: "Sequence[Mapping[str, Any]] | None" = None,
         page_type: str = "BOTH",
         section: "int | HwpxOxmlSection | Literal['all'] | None" = None,
+        keep_page_number: bool = False,
     ) -> "HwpxOxmlSectionHeaderFooter":
         """쪽 꼬리말을 설정한다. ``text=`` 또는 ``content=`` 중 하나.
 
@@ -345,6 +349,12 @@ class PageNamespace(_Namespace):
             ])
 
         또는 ``set_page_number(prefix="대외비 - ")``.
+
+        ``keep_page_number=True`` (7.1, ``text=`` 와 함께)는 있던 쪽 번호를 그대로 두고 나머지
+        문구만 *text* 로 바꾼다. 쪽 번호 컨트롤(번호 모양·쪽 수·위치)과 그 사이 글(``1/12`` 의
+        ``/``)을 옮겨 *text* 뒤에 두고, 쪽 번호가 있던 문단의 문단 모양(정렬)을 따른다. 쪽 번호
+        뒤에 있던 글은 지운다. 쪽 번호가 없었으면 *text* 만 쓴다. ``content=`` 와 함께 주면
+        ``page-argument-conflict`` 로 거부한다(아무것도 바꾸기 전에).
         *section* 을 주지 않으면 **마지막 구역**만 바뀐다(구역이 둘 이상이면 경고).
         """
 
@@ -354,6 +364,7 @@ class PageNamespace(_Namespace):
             content=content,
             page_type=page_type,
             section=section,
+            keep_page_number=keep_page_number,
         )
 
     def _set_header_footer(
@@ -364,6 +375,7 @@ class PageNamespace(_Namespace):
         content: "Sequence[Mapping[str, Any]] | None",
         page_type: str,
         section: "int | HwpxOxmlSection | Literal['all'] | None",
+        keep_page_number: bool = False,
     ) -> "HwpxOxmlSectionHeaderFooter":
         from .. import layout as _layout
 
@@ -392,6 +404,7 @@ class PageNamespace(_Namespace):
             content=content,
             section=target,
             page_type=page_type,
+            keep_page_number=keep_page_number,
         ))
 
     def remove_header(
