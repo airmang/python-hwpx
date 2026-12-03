@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "hwpx.hangul-open-receipt.v1",
+  "date": "2026-12-03",
+  "hangul": {
+    "product": "한/글 2024 (Windows)",
+    "version": "13.0.0.653",
+    "channel": "desktop COM, 새 인스턴스, 파일마다 %TEMP%로 복사해 열기"
+  },
+  "generator": "scripts/hangul_open_set.py (공개 API, 지어낸 글만)",
+  "stacks": [
+    {
+      "pythonHwpx": "7.0.3",
+      "source": "tag v7.0.3",
+      "made": 13,
+      "notMade": [
+        {
+          "case": "table_of_contents_with_lists",
+          "reason": "TypeError: RefsNamespace.add_table_of_contents() got an unexpected keyword argument 'lists'"
+        }
+      ],
+      "results": [
+        {
+          "case": "blank",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "check_box",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "equation",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "footnote_endnote",
+          "opened": true,
+          "pages": 2
+        },
+        {
+          "case": "header_footer_page_number",
+          "opened": true,
+          "pages": 2
+        },
+        {
+          "case": "many_pages",
+          "opened": true,
+          "pages": 8
+        },
+        {
+          "case": "memo",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "paragraphs_and_headings",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "picture",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table_merged",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table_of_contents",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "two_columns",
+          "opened": true,
+          "pages": 1
+        }
+      ]
+    },
+    {
+      "pythonHwpx": "7.1.0 후보",
+      "source": "main 38840d1a",
+      "made": 14,
+      "notMade": [],
+      "results": [
+        {
+          "case": "blank",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "check_box",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "equation",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "footnote_endnote",
+          "opened": true,
+          "pages": 2
+        },
+        {
+          "case": "header_footer_page_number",
+          "opened": true,
+          "pages": 2
+        },
+        {
+          "case": "many_pages",
+          "opened": true,
+          "pages": 8
+        },
+        {
+          "case": "memo",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "paragraphs_and_headings",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "picture",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table_merged",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table_of_contents",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "table_of_contents_with_lists",
+          "opened": true,
+          "pages": 1
+        },
+        {
+          "case": "two_columns",
+          "opened": true,
+          "pages": 1
+        }
+      ]
+    }
+  ],
+  "observed": [
+    "모든 파일이 열렸다(27/27).",
+    "table_of_contents_with_lists: 한/글이 열며 '<표 차례>' 묶음을 스스로 만들었다(ContentsMake 19)."
+  ],
+  "scope": "파일이 열리는지와 쪽 수만 본다. 화면이 한/글 저장본과 같은지는 보지 않는다."
+}
