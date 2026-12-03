@@ -1144,10 +1144,12 @@ def _check_mimetype(
             MIMETYPE_PATH,
             f"expected {EXPECTED_MIMETYPE!r}, got {mimetype!r}",
         )
+    # Hancom opens and itself saves files whose mimetype is compressed or not first, and a save keeps
+    # the entry as it was read, so these are reported, not refused; `hwpx-repair` writes it first and stored.
     if infos[0].filename != MIMETYPE_PATH:
-        _error(issues, MIMETYPE_PATH, "must be the first ZIP entry")
+        _warning(issues, MIMETYPE_PATH, "must be the first ZIP entry (Hancom opens it; `hwpx-repair` moves it)")
     if zf.getinfo(MIMETYPE_PATH).compress_type != ZIP_STORED:
-        _error(issues, MIMETYPE_PATH, "must use ZIP_STORED")
+        _warning(issues, MIMETYPE_PATH, "must use ZIP_STORED (Hancom opens it; `hwpx-repair` stores it)")
 
 
 def _check_required_presence(
