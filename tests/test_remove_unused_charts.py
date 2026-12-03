@@ -99,6 +99,6 @@ def test_a_hancom_chart_goes_with_its_ole_copy() -> None:
     holder.remove()
 
     assert document.shapes.remove_unused_charts() == ("Chart/chart1.xml",)
-    assert [str(item) for item in document.media.remove_unused_images()] == ["ole1"]
+    assert document.media.remove_unused_images() == ()  # 7.1: the paragraph took its OLE copy with it
     with zipfile.ZipFile(io.BytesIO(document.to_bytes())) as saved:
         assert not [name for name in saved.namelist() if name.startswith(("Chart/", "BinData/"))]

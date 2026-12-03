@@ -20,6 +20,7 @@ from lxml import etree
 from hwpx import HwpxDocument
 from hwpx.errors import HwpxValueError
 from hwpx.objects import ClearBodyReport
+from hwpx.oxml._paragraph_text_edit import remove_paragraph_element
 from hwpx.oxml.body import INLINE_OBJECT_NAMES
 from hwpx.oxml.namespaces import HP, tag_local_name
 
@@ -69,7 +70,9 @@ def _replay_manual_blank(section) -> dict[str, int]:
         first.element.remove(cache)
     later_paragraphs = section.paragraphs[1:]
     for paragraph in later_paragraphs:
-        paragraph.remove()
+        # the paragraph alone: paragraph.remove() also takes the images and field ends only it held (7.1),
+        # which clear_body() leaves for doc.media.remove_unused_images()
+        remove_paragraph_element(paragraph.element, section.element)
     section.mark_dirty()
     return {
         "removed_paragraphs": len(later_paragraphs),
