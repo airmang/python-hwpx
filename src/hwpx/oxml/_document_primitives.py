@@ -196,8 +196,10 @@ def refused_appends_nothing(method: _M) -> _M:
     with no control in it keeps Hancom from opening the document. Only the runs the method noted as its
     own (:func:`note_made_run`) are taken out: a run something else added while the call ran is not
     this method's to undo. The line cache the method dropped for its run goes back when the paragraph
-    has the children and the attributes it had (what is inside an existing run is not compared: writing
-    the paragraph down on every call cost more than the call).
+    has the children and the attributes it had, and its runs hold what they held (:func:`_runs_held`:
+    a callback of the caller's -- a warning hook -- that changed the text of a run and then raised left
+    the old cache on the new text). Writing the paragraph down on every call cost more than the call,
+    so the runs are compared a level deep, not written.
     """
 
     from functools import wraps
@@ -206,6 +208,7 @@ def refused_appends_nothing(method: _M) -> _M:
     def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
         before = list(self.element)
         attributes = dict(self.element.attrib)
+        held = _runs_held(self.element)
         made: list[Any] = []
         records = self.__dict__.setdefault("_made_run_records", [])
         records.append(made)
@@ -218,7 +221,7 @@ def refused_appends_nothing(method: _M) -> _M:
             now = list(self.element)
             kept = [child for child in before if child.tag != f"{_HP}linesegarray"]
             if (len(kept) != len(before) and len(now) == len(kept) and all(a is b for a, b in zip(now, kept))
-                    and dict(self.element.attrib) == attributes):
+                    and dict(self.element.attrib) == attributes and _runs_held(self.element) == held):
                 for child in now:
                     self.element.remove(child)
                 self.element.extend(before)  # as it was, its line cache too
@@ -227,6 +230,23 @@ def refused_appends_nothing(method: _M) -> _M:
             records.pop()
 
     return cast(_M, wrapper)
+
+
+def _runs_held(paragraph: Any) -> list[Any]:
+    """What the runs of *paragraph* hold, two levels down: each run's attributes (its character shape),
+    and each child's and grandchild's identity, text, tail and count of children (an ``hp:t``'s text and
+    the tabs and breaks in it; a control and what it holds). Its line cache does not count."""
+
+    held: list[Any] = []
+    for run in paragraph:
+        if run.tag == f"{_HP}linesegarray":
+            continue
+        held += (run, dict(run.attrib))
+        for child in run:
+            held += (child, child.text, child.tail, len(child))
+            for node in child:
+                held += (node, node.text, node.tail, len(node))
+    return held
 
 
 def note_made_run(paragraph: Any, run: Any) -> None:
