@@ -697,14 +697,22 @@ def carry_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "Hw
     return moved
 
 
-def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "HwpxOxmlSection") -> int:
+def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "HwpxOxmlSection", *,
+                       only_known: bool = False) -> int:
     """Give each MEMO field in the copied content *root* (not in the document yet) a memo of its own:
     the next memo number (its ``Number`` and ``zorder``, as ``doc.notes.attach`` numbers a memo -- Hancom
     takes memos of one number for one memo), and, when it names a memo of a memo group, that memo's text
     in the copied field under a new id (as Hancom keeps a memo: no ``hp:memogroup`` entry is written).
+    With *only_known*, only a field naming a memo the document already has is renewed: content brought
+    from another document keeps its memos, which the merge that brings them carries over itself.
     Returns how many fields were renewed."""
 
     fields = memo_fields_in(root)
+    if only_known and fields:
+        known = {memo_field_id(field) for section in sections for field in memo_fields_in(section.element)}
+        known |= {str(memo.get("id")) for section in sections
+                  for memo in section.element.findall(f"{_HP}memogroup/{_HP}memo") if memo.get("id")}
+        fields = [field for field in fields if memo_field_id(field) in known]
     if not fields:
         return 0
     highest = max((_memo_order(field) for section in sections for field in memo_fields_in(section.element)),
@@ -724,12 +732,20 @@ def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", targ
                 parts[2] = str(highest)
                 param.text = "/".join(parts)
         source = entries.get(memo_field_id(field) or "")
-        if source is not None:
+        if source is not None and not (only_known and _field_holds_memo_text(field)):
+            # a copy that brings its memo's text keeps it (a paragraph of another opening of the file)
             _fill_field_from_entry(field, source)
         if memo_field_id(field) is not None:  # the copy is a memo of its own: its own id
             _set_memo_param(field, "stringParam", "ID", _memo_id(target._ids))
         target.mark_dirty()
     return len(fields)
+
+
+def _field_holds_memo_text(field: ET.Element) -> bool:
+    """Whether the MEMO field keeps the memo's paragraphs itself (``hp:subList`` with a paragraph)."""
+
+    sub_list = field.find(f"{_HP}subList")
+    return sub_list is not None and sub_list.find(f"{_HP}p") is not None
 
 
 def _memo_order(field: ET.Element) -> int:

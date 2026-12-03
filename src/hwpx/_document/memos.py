@@ -153,6 +153,18 @@ def remove_memo(doc: "HwpxDocument", memo: "HwpxOxmlMemo") -> None:
     memo.remove()
 
 
+def _memo_in_its_section(memo: "HwpxOxmlMemo") -> bool:
+    """Whether the memo's element still hangs in its section (a removed memo keeps its object)."""
+
+    root = memo.group.section.element
+    node = memo.element
+    while node is not None:
+        if node is root:
+            return True
+        node = node.getparent()
+    return False
+
+
 def attach_memo_field(
     doc: "HwpxDocument",
     paragraph: "HwpxOxmlParagraph",
@@ -195,6 +207,12 @@ def attach_memo_field(
             "memo is not attached to a section",
             code="note-memo-detached",
             suggestion="Pass a memo created by doc.notes.add_memo().",
+        )
+    if not _memo_in_its_section(memo):
+        raise HwpxValueError(
+            "the memo was removed from its document",
+            code="note-memo-removed",
+            suggestion="Add a new memo (doc.notes.add_memo()) instead of attaching a removed one.",
         )
     index = _check_match_index(index)
     if match is None and index:

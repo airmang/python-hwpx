@@ -743,7 +743,7 @@ class HwpxOxmlSection:
             # paragraph.insert_after() and note.copy_to() give one: kept, Hancom takes the two for one memo
             from .memo import renew_copied_memos
 
-            renew_copied_memos(clones, owners, self)
+            renew_copied_memos(clones, owners, self, only_known=True)
         for offset, cloned in enumerate(list(clones)):
             self._element.insert(index + offset, cloned)
             inserted.append(HwpxOxmlParagraph(cloned, self))
