@@ -35,6 +35,7 @@ __all__ = [
     "MIN_HEADING_LEVEL",
     "MAX_HEADING_LEVEL",
     "resolve_heading_style",
+    "ensure_outline_styles",
     "bind_outline_level",
 ]
 
@@ -141,10 +142,68 @@ def resolve_heading_style(
         },
         suggestion=(
             "이 문서에는 개요 스타일이 없습니다. "
+            "doc.styles.ensure_outline_styles() 로 한/글의 개요 1~10 스타일을 만들거나, "
             'style="<이 문서의 스타일 이름>" 으로 직접 지정하거나, '
             "doc.styles.names 로 목록을 확인하세요."
         ),
     )
+
+
+def ensure_outline_styles(document: "HwpxDocument") -> "tuple[Style, ...]":
+    """개요 1~10 스타일을 보장하고 수준 순서로 돌려준다(``doc.styles.ensure_outline_styles()``).
+
+    :func:`resolve_heading_style` 이 찾는 스타일이 있는 수준은 그대로 두고, 없는 수준만 한/글의
+    새 문서(엔진의 기본 문서가 그것을 그대로 담는다)가 정의하는 대로 만든다: 이름 ``개요 N``·영문
+    이름 ``Outline N``, 바탕글의 글자 모양, 바탕글의 문단 모양에 개요 N수준
+    (``hh:heading type="OUTLINE" level="N-1"``)·왼쪽 여백 N×10pt·한글 줄 나눔 어절(``KEEP_WORD``)·
+    자동 왼쪽 탭을 더한 문단 모양, 다음 스타일은 자기 자신. 1~7수준은 공백 최소값 20%다.
+    개요 번호 모양(``outlineShapeIDRef``)이 머리에 없는 구역에는 한/글의 기본 번호 정의를 새로
+    만들어 준다(``doc.styles.add_numbering()``).
+    """
+
+    made = False
+    styles: list["Style"] = []
+    for level in range(MIN_HEADING_LEVEL, MAX_HEADING_LEVEL + 1):
+        try:
+            styles.append(resolve_heading_style(document, level=level))
+        except HwpxLookupError:
+            styles.append(_make_outline_style(document, level))
+            made = True
+    if made:
+        _ensure_outline_numbering(document)
+    return tuple(styles)
+
+
+def _make_outline_style(document: "HwpxDocument", level: int) -> "Style":
+    base = document.oxml.styles.get("0") or next(iter(document.oxml.styles.values()), None)
+    base_para = base.para_pr_id_ref if base is not None else None
+    base_char = base.char_pr_id_ref if base is not None else None
+    para_pr = document.styles.ensure_paragraph_format(
+        base_para_pr_id_ref=base_para,
+        heading={"type": "OUTLINE", "idRef": "0", "level": level - 1},
+        margins={"left": 1000 * level},  # hp:case; hp:default holds twice that, as Hancom writes it
+        break_setting={"break_non_latin_word": "KEEP_WORD"},
+        tab_pr_id_ref=document.styles.ensure_tab_definition(auto_tab_left=True),
+        condense=20 if level <= 7 else 0,
+    )
+    name = _OUTLINE_NAME.format(level=level)
+    style_id = document.styles.ensure_style(
+        name, style_type="PARA", eng_name=f"Outline {level}", para_pr_id_ref=para_pr,
+        char_pr_id_ref=base_char if base_char is not None else 0, lang_id=1042, lock_form=False,
+    )
+    document.styles.ensure_style(name, next_style_id_ref=style_id)
+    return document.styles.resolve(int(style_id))
+
+
+def _ensure_outline_numbering(document: "HwpxDocument") -> None:
+    made = None
+    for section in document.sections:
+        reference = section.properties.outline_shape_id_ref
+        if reference is not None and document.styles.numbering(reference) is not None:
+            continue
+        if made is None:
+            made = document.styles.add_numbering()
+        section.properties.outline_shape_id_ref = made
 
 
 def bind_outline_level(

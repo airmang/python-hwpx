@@ -790,7 +790,9 @@ class HwpxDocument(metaclass=_DocumentType):
 
         Raises:
             HwpxValueError: *level* 이 1~10 밖이다.
-            HwpxLookupError: 이 문서에 해당 개요 스타일이 없다.
+            HwpxLookupError: 이 문서에 해당 개요 스타일이 없다(``heading-style-missing``).
+                스타일을 몰래 만들지 않는다. ``doc.styles.ensure_outline_styles()`` 를
+                먼저 부르면 한/글의 개요 1~10 스타일이 생긴다.
 
         Note:
             ``level=0``(``python-docx`` 의 Title)은 지원하지 않는다. Skeleton에
