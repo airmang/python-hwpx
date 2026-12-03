@@ -238,6 +238,25 @@ def test_a_flipped_group_keeps_its_members_unflipped_marked_as_hancom_marks_them
     assert [(m.flip_vertical, m.rotation) for m in group.members] == [(False, 0), (False, 0)]
 
 
+def test_a_flipped_turned_group_turned_to_0_and_back_lands_where_hancom_puts_it() -> None:
+    """``flip_turned_group_up_down_to_0_and_back.hwpx``: Hangul 2024 opened ``flip_turned_group_up_down.hwpx`` and
+    gave the flipped group (330 degrees) the angle 0 and then 330 in its object dialog. It does not come back to
+    where it was: Hangul keeps the box (16856 x 12330) and puts the group 866 lower on the same paragraph
+    (``vertOffset`` 866, offsets 2732), as python-hwpx does."""
+    doc = HwpxDocument.open(HANCOM / "flip_turned_group_up_down.hwpx")
+    target = _by_instid(doc, G_TURNED)
+    target.rotation = 0
+    target.rotation = 330
+    saved = HwpxDocument.open(HANCOM / "flip_turned_group_up_down_to_0_and_back.hwpx")
+    theirs = _by_instid(saved, G_TURNED)
+    assert paragraph_index(saved, theirs) == paragraph_index(doc, target)
+    assert (theirs.flip_horizontal, theirs.flip_vertical, theirs.rotation) == (False, True, 330)
+    assert (target.flip_horizontal, target.flip_vertical, target.rotation) == (False, True, 330)
+    assert theirs.element.find(f"{HP}pos").get("vertOffset") == "866"
+    assert _same(_normalized(target.element), _normalized(theirs.element))
+    _reopen(doc)
+
+
 def test_a_turned_object_flipped_turns_the_other_way() -> None:
     doc = HwpxDocument.new()
     box = doc.add_paragraph("").add_rectangle(8000, 4000)

@@ -1099,6 +1099,12 @@ HANCOM_PAGES = {
     # one to three lines in its first or last cell (none in two), then 60 paragraphs: the note takes room at the
     # page's foot as one anchored in the table's paragraph would, and the page ends that much higher
     "pages_footnotes_in_table_cells": 28,
+    # Fourteen times from a page's top: a 2-column table of 60, 96, 98 or 110 rows flowing with the text (split
+    # between cell lines, or row by row) going on over the page end, a footnote of one to three lines in the cell of
+    # its first row, of the last row on the first page, of one around it, of one on the next page or in two of
+    # those, then 45 paragraphs: the notes go at the foot of the page the table ends on, below its last row, and
+    # the rows of the pages before stay where they were (#628)
+    "pages_footnotes_in_cells_of_a_table_over_pages": 45,
     # Seven times on a page of its own: a table whose cell holds four paragraphs of a picture set as a character,
     # 10 pt and 11 pt text (one line or two), each ended by a run without characters at 9, 11, 12 or 15 pt (or by
     # none): as in the body, the run ending a paragraph makes its last line as tall as itself when it is larger
@@ -2995,29 +3001,41 @@ def test_a_flowing_table_reaching_its_footnotes_is_left_for_hancom() -> None:
     assert at_top.frame == 0 and at_top.floor < 12564 - shape.area(*at_top.page_notes)
 
 
-@pytest.mark.parametrize("rows,split", [(20, False), (80, True)])
-def test_footnotes_in_the_cells_of_a_table_going_on_to_another_page_are_not_left_out(rows: int, split: bool) -> None:
-    # #628: the notes of a flowing table that ends on the page it starts on take room at that page's foot; those of
-    # one going on over the page end were left out of the estimate without a word. Hancom's page for them is not
-    # measured, so the estimate says it does not follow them instead.
-    def document(note: bool) -> HwpxDocument:
-        doc = HwpxDocument.new()
-        doc.add_paragraph("before")
-        table = doc.add_table(rows, 2)
-        for row in range(rows):
-            table.cell(row, 0).text = f"row {row}"
-        if note:
-            doc.notes.add_footnote("note text " * 30, paragraph=table.cell(0, 1).paragraphs[0])
-        doc.add_paragraph("after")
-        return doc
+def _table_with_a_note(rows: int, note_row: int | None, *, after: int = 1, columns: int = 1) -> HwpxDocument:
+    doc = HwpxDocument.new()
+    if columns > 1:
+        doc.page.set_columns(columns)
+    doc.add_paragraph("before")
+    table = doc.add_table(rows, 2)
+    for row in range(rows):
+        table.cell(row, 0).text = f"row {row}"
+    if note_row is not None:
+        doc.notes.add_footnote("note text " * 30, paragraph=table.cell(note_row, 1).paragraphs[0])
+    for index in range(after):
+        doc.add_paragraph(f"after {index}")
+    return doc
 
-    without = estimate_pages(document(False))
+
+@pytest.mark.parametrize("rows", [20, 80])
+def test_footnotes_in_the_cells_of_a_table_going_on_to_another_page_are_not_left_out(rows: int) -> None:
+    # #628: the notes of a flowing table take room at the foot of the page it ends on, whatever page the row holding
+    # them is drawn on (pages_footnotes_in_cells_of_a_table_over_pages.hwpx): the rows before stay where they were,
+    # and fewer lines of the text after it fit that page.
+    without = estimate_pages(_table_with_a_note(rows, None, after=60))
     assert without.unsupported == () and without.pages is not None
-    estimate = estimate_pages(document(True))
-    if split:
+    for note_row in (0, rows - 1):
+        estimate = estimate_pages(_table_with_a_note(rows, note_row, after=60))
+        assert estimate.unsupported == ()
+        assert estimate.lines[:3] == without.lines[:3]  # before, the table's line, the first line after it
+        ends = [lines[0].page for lines in estimate.lines[2:]]
+        assert ends.count(ends[0]) < [lines[0].page for lines in without.lines[2:]].count(ends[0])
+
+
+def test_footnotes_of_a_table_over_pages_are_left_for_hancom_where_they_were_not_measured() -> None:
+    # A table that fills the page it ends on: Hancom sets its notes on a later page and the text after it moves
+    # otherwise (measured, not followed). In columns: the column's foot or the page's, not measured.
+    for doc, reason in ((_table_with_a_note(100, 70), "leaving no room for its footnotes"),
+                        (_table_with_a_note(120, 0, columns=2), "goes on over column ends")):
+        estimate = estimate_pages(doc)
         assert estimate.pages is None and estimate.lines == ()
-        assert estimate.unsupported == (
-            "section 0: footnotes in a paragraph whose flowing table goes on to another page",
-        )
-    else:
-        assert estimate.unsupported == () and estimate.pages == without.pages == 1
+        assert len(estimate.unsupported) == 1 and reason in estimate.unsupported[0]

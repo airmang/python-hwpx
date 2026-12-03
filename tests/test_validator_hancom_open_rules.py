@@ -342,8 +342,22 @@ def _with_a_field_begin_deleted() -> tuple[HwpxDocument, int]:
         and field.end_location.paragraph_index != field.location.paragraph_index
     )
     assert field.paragraph is not None and field.end_location is not None
-    field.paragraph.remove()
+    # in the tree: paragraph.remove() takes the end with the begin (7.1, see test_paragraph_remove_takes_*)
+    element = field.paragraph.element
+    element.getparent().remove(element)
+    field.paragraph.section.mark_dirty()
     return doc, field.end_location.paragraph_index_in_section - 1
+
+
+def test_paragraph_remove_takes_the_end_of_the_field_it_began() -> None:
+    doc = HwpxDocument.open((FIXTURES / "hancom_saved/form_fields_spanning_before.hwpx").read_bytes())
+    begun = [field for field in doc.fields.all
+             if field.end_location is not None and field.end_location.paragraph_index != field.location.paragraph_index]
+    count = len(doc.fields.all)
+    begun[0].paragraph.remove()
+
+    reopened = HwpxDocument.open(doc.to_bytes())  # the save is not refused: no end is left without its begin
+    assert len(reopened.fields.all) == count - 1
 
 
 def test_the_refusal_of_an_unpaired_field_end_says_which_field_and_how_to_save() -> None:

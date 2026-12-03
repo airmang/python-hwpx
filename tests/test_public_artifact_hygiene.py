@@ -33,6 +33,8 @@ EXPECTED_PACKAGES = {
     "hwpx._document.ns",
     "hwpx.objects",
     "hwpx.data",
+    # 계약 문서(Markdown)만 담은 폴더. 목록에 없으면 setuptools가 경고한다(#811).
+    "hwpx.data.contract_docs",
     "hwpx.equation",
     "hwpx.form_fit",
     # HWP 5.0(.hwp) 읽기·쓰기. `hwpx/__init__.py`가 가져오므로 휠에 들어가야 한다.

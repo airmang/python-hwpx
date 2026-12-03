@@ -312,6 +312,15 @@ def _workflow_safety_failures(workflow: str) -> list[str]:
         failures.append("release trigger must be exactly tag-push-only")
     if parsed.get("defaults"):
         failures.append("release workflow must not override the default run shell")
+    # Publishing rights (the PyPI trusted-publishing token, writing the GitHub Release) belong to the
+    # release job alone; the jobs that run the repository's tests and scripts only read it (#811).
+    if parsed.get("permissions") != {"contents": "read"}:
+        failures.append("workflow permissions must be contents: read only")
+    if release.get("permissions") != {"contents": "write", "id-token": "write"}:
+        failures.append("release job must hold exactly the publishing permissions")
+    for job_name, job in (("legacy-cap", legacy), ("prepublish", prepublish)):
+        if "permissions" in job:
+            failures.append(f"{job_name} must keep the workflow's read-only permissions")
     if prepublish.get("needs") != "legacy-cap":
         failures.append("prepublish must need legacy-cap")
     if release.get("needs") != "prepublish":
@@ -688,6 +697,26 @@ def test_public_legacy_cap_is_a_required_fail_closed_job() -> None:
             _checkout_with_ref_main,
             "prepublish checkout inputs must match the frozen release source",
         ),
+        (
+            lambda text: text.replace(
+                "\npermissions:\n  contents: read\n",
+                "\npermissions:\n  contents: write\n  id-token: write\n",
+                1,
+            ),
+            "workflow permissions must be contents: read only",
+        ),
+        (
+            lambda text: text.replace(
+                "  prepublish:\n    needs: legacy-cap\n",
+                "  prepublish:\n    needs: legacy-cap\n    permissions:\n      id-token: write\n",
+                1,
+            ),
+            "prepublish must keep the workflow's read-only permissions",
+        ),
+        (
+            lambda text: text.replace("      id-token: write\n", "", 1),
+            "release job must hold exactly the publishing permissions",
+        ),
     ),
     ids=(
         "remove-legacy-needs",
@@ -715,6 +744,9 @@ def test_public_legacy_cap_is_a_required_fail_closed_job() -> None:
         "workflow-dispatch-trigger",
         "widen-tag-glob",
         "prepublish-checkout-main",
+        "workflow-wide-publish-permissions",
+        "prepublish-token-permission",
+        "release-without-token-permission",
     ),
 )
 def test_release_workflow_mutations_are_rejected(

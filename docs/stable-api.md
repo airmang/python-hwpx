@@ -141,7 +141,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
 `tests/data/public_surface_changes.jsonl` 에 까닭과 함께 한 줄이 남는다. 지우기·이름
 바꾸기·서명 바꾸기는 패키지 메이저가 잠금의 `major` 보다 클 때만 받는다(다음 메이저를
-만드는 동안에는 `--allow-major-break`). 자세한 절차는 [기여 안내](../CONTRIBUTING.md#공개-표면-잠금).
+만드는 동안에는 `--allow-major-break`). 자세한 절차는 [기여 안내](https://github.com/airmang/python-hwpx/blob/main/CONTRIBUTING.md#공개-표면-잠금).
 
 ```bash
 python scripts/public_surface_lock.py check                                  # 같은지 본다
@@ -329,6 +329,7 @@ major 경계에서만 깨지는 이름들입니다. 7.0에서 7개(`HwpxMarkdown
 | `Paragraph.available_width -> int \| None` | `hwpx.model` | 문단이 쓸 수 있는 폭(HWPUNIT): 칸이면 칸 너비 − 안 여백, 본문이면 본문 폭(다단이면 단 폭) |
 | `doc.styles.outline_style(level) -> Style \| None` | 문서 | 개요 N 수준의 스타일(`add_heading`이 고르는 것) |
 | `doc.styles.outline_level(style) -> int \| None` | 문서 | 스타일이 개요 스타일이면 그 수준 |
+| `doc.styles.ensure_outline_styles() -> tuple[Style, ...]` | 문서 | 없는 개요 1~10 스타일을 한/글 새 문서의 것대로 만든다(7.1). 개요 스타일이 없는 문서에서 `add_heading` 전에 부른다 |
 | `ListLabels(doc)` · `.label(paragraph) -> str` · `.kind(paragraph)` | `hwpx.tools.exporter` | 한/글이 문단 앞에 그리는 번호·글머리(`"1."`, `"가."`, `"●"`) |
 | `NoteLabels(doc)` · `.label(note) -> str` | `hwpx.tools.exporter` | 각주·미주 번호(`"1)"`) |
 | `number_text(value, number_format) -> str \| None`, `NUMBER_TEXT_FORMATS` | `hwpx.tools.exporter` | 수를 한/글 번호 형식으로(`3, "HANGUL_SYLLABLE"` → `"다"`) |
@@ -712,7 +713,9 @@ top=..., bottom=...)`는 주지 않은 면을 지금 여백으로 채워 셀 여
 추가하기·지우기, 셀 나누기)을 따릅니다. 새 칸은 한/글처럼 기준 칸의 서식만 받고 빈 문단
 하나를 두며, `copy_content=True`면 기준 칸의 글·개체까지 복사합니다(7.0 전에는 복사가
 기본이었고 `blank=True`가 빈 칸이었습니다). 거부하면 `TableStructureError`를 내고 표를 바꾸지 않습니다.
-편집 전에 얻은 셀·행 객체는 표에 속하지 않으니 다시 얻으세요.
+편집 전에 얻은 셀 객체(과 그 문단)는 편집 뒤에도 표의 칸이라 거기에 쓴 글이 저장됩니다(7.1. 그 전에는
+다시 얻어야 했습니다). 지운 행·열의 칸과 행 객체는 표에 속하지 않습니다. 지운 칸만 가리키던 이미지는
+`table.remove()`처럼 함께 지웁니다.
 
 표의 모양과 크기는 7.0 에서 한 줄로 읽고 쓴다. 값 하나는 속성으로 읽고 쓴다(N2):
 `TableCell.vertical_alignment = "CENTER"`(칸 세로 정렬), `Table.alignment = "CENTER"`(`Alignment`;

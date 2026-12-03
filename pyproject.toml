@@ -123,6 +123,9 @@ packages = [
     # 트리에서만 통과하는 종류의 결함이라 doc-fence 휠 실행 게이트가 잡았다.
     "hwpx._document.ns",
     "hwpx.data",
+    # 계약 문서(Markdown)만 담은 폴더다. 목록에 없으면 setuptools가 "packages 설정에 없다"고
+    # 경고한다(데이터로 실리기는 했다).
+    "hwpx.data.contract_docs",
     "hwpx.equation",
     "hwpx.form_fit",
     # HWP 5.0(.hwp) 읽기·쓰기. `hwpx/__init__.py`가 이 패키지를 가져오므로 빠지면
@@ -156,7 +159,8 @@ packages = [
 # scripts/build_glyph_table.py and tests/test_distribution_file_sizes.py).
 "hwpx.form_fit" = ["_glyph_table.json.gz"]
 "hwpx.tools" = ["_schemas/*.xsd"]
-"hwpx.data" = ["Skeleton.hwpx", "contract_docs/*.md"]
+"hwpx.data" = ["Skeleton.hwpx"]
+"hwpx.data.contract_docs" = ["*.md"]
 
 [tool.pytest.ini_options]
 # scripts/ carries repository QA harnesses that are not library surface — the
