@@ -5,8 +5,8 @@
 here so that ``table.py`` stays inside the owner-file line budget. Each runs the edit of
 :func:`hwpx.table_patch.apply_table_ops` of the same kind on the table's XML, so both follow the same
 rules -- those of Hancom's own row and column insertion and deletion and cell split -- and puts the
-result back into the table's element. Cells and rows taken from the table before an edit no longer
-belong to it: take them again.
+result back into the table's element. A cell taken from the table before an edit stays its cell
+(the edit puts it in place of its rebuilt self); one of a row or column deleted, and a row object, do not.
 """
 
 from __future__ import annotations
@@ -48,6 +48,58 @@ def _offset(self: Any) -> "int | None":
     from .text_offsets import placed_offset
 
     return placed_offset(self)
+
+
+#: Names each cell of a table while its XML is rebuilt, so that the cell can be found again; never saved.
+_CELL_KEY = "hwpxCellKey"
+
+
+def _keep_cells(cells: list[Any], rebuilt: Any) -> None:
+    """Put each of *cells* (the table's cells before the edit, numbered by ``_CELL_KEY``) in place of its
+    rebuilt self in the table *rebuilt*, taking the rebuilt cell's attributes and content, and take the key
+    off every cell. A cell the edit dropped stays out; one it copied is found by its content (the copy's
+    paragraphs got new ids), and one whose copies cannot be told apart from it stays out too."""
+
+    found: dict[str, list[Any]] = {}
+    for cell in rebuilt.iter(f"{_HP}tc"):
+        key = cell.attrib.pop(_CELL_KEY, None)
+        if key is not None:
+            found.setdefault(key, []).append(cell)
+    for index, cell in enumerate(cells):
+        candidates = found.get(str(index), [])
+        if len(candidates) > 1:
+            candidates = [found_cell for found_cell in candidates if _same_content(found_cell, cell)]
+        if len(candidates) == 1:
+            _adopt_cell(cell, candidates[0])
+
+
+def _same_content(first: Any, second: Any) -> bool:
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    sub = f"{_HP}subList"
+    return [etree.tostring(node) for node in first.iter(sub)] == [etree.tostring(node) for node in second.iter(sub)]
+
+
+def _adopt_cell(cell: Any, rebuilt: Any) -> None:
+    """Make *cell* what *rebuilt* is and put it in its place. Each child of *rebuilt* that is the same as
+    *cell*'s child at its place (a paragraph list the edit did not touch) stays *cell*'s own, so that the
+    paragraphs taken from the cell before stay in the document too."""
+
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    own = list(cell)
+    children = []
+    for index, child in enumerate(rebuilt):
+        mine = own[index] if index < len(own) else None
+        same = mine is not None and mine.tag == child.tag and etree.tostring(mine) == etree.tostring(child)
+        children.append(mine if same else child)
+    rebuilt.getparent().replace(rebuilt, cell)
+    for child in own:
+        cell.remove(child)
+    cell.attrib.clear()
+    cell.attrib.update(rebuilt.attrib)
+    cell.text, cell.tail = rebuilt.text, rebuilt.tail
+    cell.extend(children)
 
 
 class TableStructureEdits:
@@ -99,20 +151,22 @@ class TableStructureEdits:
 
         A cell merged across a deleted row loses that row; one starting there moves into the next row,
         content kept. Deleting every row is refused: delete the table instead. Cell zones move with
-        their rows.
+        their rows. The images the pictures in the deleted cells showed leave the package when nothing
+        else in the document points at them, as ``table.remove()`` takes them.
         """
 
-        self._restructure({"op": "delete_row", "rows": _lines(rows, "rows")})
+        self._restructure({"op": "delete_row", "rows": _lines(rows, "rows")}, drops_content=True)
 
     def delete_columns(self, cols: int | Iterable[int]) -> None:
         """Delete the grid columns *cols* (one index or several), sharing their width out among the
         columns left so that the table keeps its width.
 
         A cell merged across a deleted column loses that column. Deleting every column is refused:
-        delete the table instead. Cell zones move with their columns.
+        delete the table instead. Cell zones move with their columns. The images of the deleted cells
+        leave the package as :meth:`delete_rows` takes them.
         """
 
-        self._restructure({"op": "delete_column", "cols": _lines(cols, "cols")})
+        self._restructure({"op": "delete_column", "cols": _lines(cols, "cols")}, drops_content=True)
 
     def move_rows(
         self, rows: int | Iterable[int], *, to: int, source: "HwpxOxmlTable | None" = None
@@ -214,7 +268,14 @@ class TableStructureEdits:
 
         return place_object(self, paragraph, offset, copy=True)  # type: ignore[no-any-return]
 
-    def _restructure(self, op: dict[str, Any]) -> None:
+    def _restructure(self, op: dict[str, Any], *, drops_content: bool = False) -> None:
+        """Run the structure edit *op* on the table's XML and put the result back into its element.
+
+        The cells taken from the table before stay its cells: each one the edit kept (moved, resized,
+        given more or less content) takes the place of its rebuilt self, so ``cell.text = ...`` on a cell
+        taken before ``insert_rows`` is saved. With *drops_content* (deleted rows or columns) the images
+        that only the cells gone showed leave the package, as ``table.remove()`` takes them."""
+
         from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
         from ..table_patch import _CLONE_OPS, TableStructureError, _restructure_table
@@ -236,13 +297,23 @@ class TableStructureEdits:
             if (found := paragraph.get("id") or "").isdigit()
         }
         from .note_authoring import note_kinds_in, renumber_note_kinds
+        from .shape_position import binary_references, remove_orphaned_images
 
         note_kinds = note_kinds_in((element,))  # before: rows deleted take their notes with them
-        xml = etree.tostring(element, encoding="unicode", with_tail=False)
+        images = binary_references(element) if drops_content else set()
+        cells = [cell for row in element.findall(f"{_HP}tr") for cell in row.findall(f"{_HP}tc")]
+        for index, cell in enumerate(cells):
+            cell.set(_CELL_KEY, str(index))
+        try:
+            xml = etree.tostring(element, encoding="unicode", with_tail=False)
+        finally:
+            for cell in cells:
+                cell.attrib.pop(_CELL_KEY, None)
         context = "".join(etree.tostring(part.element, encoding="unicode") for part in sections) \
             if op.get("op") in _CLONE_OPS else ""
         new = etree.fromstring(_restructure_table(xml, op, used_ids=used, context=context))
         before = self._rows_height()
+        _keep_cells(cells, new)  # after the height above: it takes the cells out of the table
         for child in list(element):
             element.remove(child)
         element.attrib.clear()
@@ -257,6 +328,7 @@ class TableStructureEdits:
         # Rows or columns copied with their content repeated their notes' numbers (1, 1), and rows
         # deleted left the numbers after them as they were: number the kinds the table held or holds.
         renumber_note_kinds(section, note_kinds | note_kinds_in((element,)))
+        remove_orphaned_images(section, images)
 
     def _rows_height(self) -> int | None:
         """The table's rows' height as the page estimate measures them (:mod:`hwpx.layout.pages`), or None

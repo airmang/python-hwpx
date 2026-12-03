@@ -38,7 +38,7 @@ data = doc.to_bytes()
 
 ## 구조화 예외 (신규, 4.0.0)
 
-fail-closed 공개 경로는 이제 [`HwpxError`](stable-api.md#오류-계약-4.0.0-신규) 베이스를
+fail-closed 공개 경로는 이제 [`HwpxError`](stable-api.md#오류-계약-400-도입) 베이스를
 상속하는 예외를 던집니다 — `code`·`context`·`suggestion` 속성이 붙습니다. 기존
 `except` 타입(`ValueError`/`RuntimeError`/`PreservationDowngradeError`)은 그대로
 동작합니다(상속 관계 유지). 자세한 내용은 stable-api.md의 오류 계약 절을 보세요.

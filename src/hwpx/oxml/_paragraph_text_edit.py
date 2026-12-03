@@ -488,15 +488,44 @@ def remove_paragraph_element(element: ET.Element, section_element: ET.Element) -
 def remove_paragraph(paragraph: Any) -> None:
     """``paragraph.remove()``: take the paragraph out (:func:`remove_paragraph_element`), mark its section
     and number the notes again whose count it changed -- the notes after the ones it held, or after a
-    restart (``hp:newNum``) it held, kept the numbers they were saved with."""
+    restart (``hp:newNum``) it held, kept the numbers they were saved with.
+
+    What it held does not outlive it, as ``table.remove()`` and ``obj.remove()`` leave nothing behind: the
+    images its pictures showed leave the package when nothing else in the document points at them, and a
+    field it began loses its end (``hp:fieldEnd``) in a paragraph after it, as a range deleted over a
+    field's start takes the field (:func:`drop_unpaired_field_ends`)."""
 
     from .note_authoring import note_kinds_in_document, renumber_note_kinds
+    from .shape_position import binary_references, remove_orphaned_images
 
     section = paragraph.section
-    note_kinds = note_kinds_in_document(section, paragraph.element)
-    if remove_paragraph_element(paragraph.element, section.element):
+    element = paragraph.element
+    note_kinds = note_kinds_in_document(section, element)
+    images = binary_references(element)
+    if remove_paragraph_element(element, section.element):
+        drop_unpaired_field_ends(element, section.element)
         section.mark_dirty()
         renumber_note_kinds(section, note_kinds)
+        remove_orphaned_images(section, images)
+
+
+def drop_unpaired_field_ends(removed: Any, section_element: Any) -> None:
+    """Take out the field ends (``hp:fieldEnd``) left in *section_element* whose field began in *removed*, a
+    paragraph just taken out, with the control and run each leaves empty; the text that was in the field
+    stays. An end whose begin id is still in the section (ids written twice) stays."""
+
+    from ._document_primitives import _clear_paragraph_layout_cache
+    from .hyperlink_form import remove_mark
+
+    begin_tag, end_tag = f"{{{_HP_NS}}}fieldBegin", f"{{{_HP_NS}}}fieldEnd"
+    gone = {value for node in removed.iter(begin_tag) if (value := node.get("id"))}
+    if not gone:
+        return
+    gone -= {node.get("id") for node in section_element.iter(begin_tag)}
+    for end in [node for node in section_element.iter(end_tag) if node.get("beginIDRef") in gone]:
+        holder = remove_mark(end)
+        if holder is not None:
+            _clear_paragraph_layout_cache(holder)  # the control's room went from its line
 
 
 def _section_holding(element: Any, sections: list[Any]) -> Any:

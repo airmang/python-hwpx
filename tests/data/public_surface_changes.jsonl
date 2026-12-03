@@ -832,3 +832,6 @@
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 list_labels", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 notes", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 tracked_deletions", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.page.set_footer: 인자 생김 keep_page_number", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.page.set_header: 인자 생김 keep_page_number", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.styles.ensure_outline_styles: 생김", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
