@@ -553,22 +553,41 @@ def _note_session_memo(section: "HwpxOxmlSection", memo: ET.Element) -> None:
         made.add(str(memo.get("id")))
 
 
-def _fill_field_from_entry(field: ET.Element, entry: ET.Element) -> None:
+def _outer_paragraphs(root: ET.Element) -> "list[ET.Element]":
+    """The ``hp:p`` under *root* that are not inside another ``hp:p`` (a table cell's or a note's)."""
+
+    found: list[ET.Element] = []
+    pending = list(root)
+    while pending:
+        node = pending.pop(0)
+        if node.tag == f"{_HP}p":
+            found.append(node)
+        else:
+            pending[0:0] = list(node)
+    return found
+
+
+def _fill_field_from_entry(field: ET.Element, entry: ET.Element, *, move: bool = False) -> None:
     """Make the MEMO field *field* hold the memo-group memo *entry* as Hancom keeps a memo: the field's
     ``hp:subList`` holds the memo's paragraphs. Its parameters stay as they are: a memo's shape is its
-    section's, and Hancom writes ``MemoShapeIDRef=65535`` in every memo field."""
+    section's, and Hancom writes ``MemoShapeIDRef=65535`` in every memo field.
+
+    With *move* (the entry leaves its group: the memo is folded into its field) the paragraphs move
+    themselves, so a paragraph object taken from the memo before keeps writing into the document;
+    otherwise they are copied (the entry stays, as the source of another memo)."""
 
     from copy import deepcopy
 
     sub_list = field.find(f"{_HP}subList")
     if sub_list is None:
         sub_list = _append_child(field, f"{_HP}subList", {**_default_sublist_attributes(), "vertAlign": "TOP"})
-    paragraphs = entry.findall(f".//{_HP}p")
+    # moved, only the memo's own paragraphs go (a cell's paragraphs go along inside their table)
+    paragraphs = _outer_paragraphs(entry) if move else entry.findall(f".//{_HP}p")
     if paragraphs:
         for node in sub_list.findall(f"{_HP}p"):
             sub_list.remove(node)
         for node in paragraphs:
-            copied = deepcopy(node)
+            copied = node if move else deepcopy(node)
             copied.tail = None
             copied.set("id", "0")  # Hancom numbers a memo field's paragraphs 0
             _clear_paragraph_layout_cache(copied)
@@ -626,7 +645,7 @@ def fold_into_field(
         section = memo.group.section
     if field is None or section is None:
         return False
-    _fill_field_from_entry(field, memo.element)
+    _fill_field_from_entry(field, memo.element, move=True)
     group = memo.group
     try:
         group.element.remove(memo.element)
@@ -687,7 +706,7 @@ def carry_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "Hw
         if group is None:
             continue
         for memo in [memo for memo in group.findall(f"{_HP}memo") if memo.get("id") in fields]:
-            _fill_field_from_entry(fields[str(memo.get("id"))], memo)
+            _fill_field_from_entry(fields[str(memo.get("id"))], memo, move=True)
             group.remove(memo)
             _note_folded(memo, fields[str(memo.get("id"))], target)
             moved += 1
