@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### 바꿈
+
+- `validate_package`는 `mimetype`이 첫 항목이 아니거나 압축된 파일을 오류가 아니라 경고로 본다. 한/글은 이런 파일을 열고
+  스스로 그렇게 저장하기도 하며, 저장은 읽은 그대로의 자리와 압축을 지킨다. 표준 꼴로 바꾸려면 `hwpx-repair`를
+  쓴다. `mimetype`이 없거나 값이 틀리면 그대로 오류다(#811).
+
 ### 고침
 
 - `doc.notes.attach`는 다른 문서에 이미 걸린 메모를 `note-memo-other-document`로 거부한다. 전에는 이 문서에 복사본을
