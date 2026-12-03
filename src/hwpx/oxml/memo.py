@@ -716,14 +716,19 @@ def carry_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "Hw
     return moved
 
 
-def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "HwpxOxmlSection") -> int:
+def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", target: "HwpxOxmlSection", *,
+                       only_known: bool = False) -> int:
     """Give each MEMO field in the copied content *root* (not in the document yet) a memo of its own:
     the next memo number (its ``Number`` and ``zorder``, as ``doc.notes.attach`` numbers a memo -- Hancom
     takes memos of one number for one memo), and, when it names a memo of a memo group, that memo's text
     in the copied field under a new id (as Hancom keeps a memo: no ``hp:memogroup`` entry is written).
+    With *only_known*, only a field naming a memo the document already has is renewed: content brought
+    from another document keeps its memos, which the merge that brings them carries over itself.
     Returns how many fields were renewed."""
 
     fields = memo_fields_in(root)
+    if only_known:
+        fields = _fields_naming_known_memos(fields, sections)
     if not fields:
         return 0
     highest = max((_memo_order(field) for section in sections for field in memo_fields_in(section.element)),
@@ -735,20 +740,46 @@ def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", targ
                 entries.setdefault(str(memo.get("id")), memo)
     for field in fields:
         highest += 1
-        _set_memo_param(field, "integerParam", "Number", str(highest))
-        field.set("zorder", str(highest))
-        for param in field.iter(f"{_HP}stringParam"):  # "MEMO/<shape>/<number>/...": the number there too
-            parts = (param.text or "").split("/")
-            if param.get("name") == "Command" and len(parts) > 2 and parts[0] == "MEMO":
-                parts[2] = str(highest)
-                param.text = "/".join(parts)
+        _number_memo_field(field, highest)
         source = entries.get(memo_field_id(field) or "")
-        if source is not None:
+        if source is not None and not (only_known and _field_holds_memo_text(field)):
+            # a copy that brings its memo's text keeps it (a paragraph of another opening of the file)
             _fill_field_from_entry(field, source)
         if memo_field_id(field) is not None:  # the copy is a memo of its own: its own id
             _set_memo_param(field, "stringParam", "ID", _memo_id(target._ids))
         target.mark_dirty()
     return len(fields)
+
+
+def _number_memo_field(field: ET.Element, number: int) -> None:
+    """Give a MEMO field the memo *number*: its ``Number``, its ``zorder`` and the number in its ``Command``
+    (``MEMO/<shape>/<number>/...``)."""
+
+    _set_memo_param(field, "integerParam", "Number", str(number))
+    field.set("zorder", str(number))
+    for param in field.iter(f"{_HP}stringParam"):
+        parts = (param.text or "").split("/")
+        if param.get("name") == "Command" and len(parts) > 2 and parts[0] == "MEMO":
+            parts[2] = str(number)
+            param.text = "/".join(parts)
+
+
+def _fields_naming_known_memos(fields: "list[ET.Element]", sections: "list[HwpxOxmlSection]") -> "list[ET.Element]":
+    """The MEMO *fields* naming a memo the *sections* already have (in a MEMO field or a memo group)."""
+
+    if not fields:
+        return fields
+    known = {memo_field_id(field) for section in sections for field in memo_fields_in(section.element)}
+    known |= {str(memo.get("id")) for section in sections
+              for memo in section.element.findall(f"{_HP}memogroup/{_HP}memo") if memo.get("id")}
+    return [field for field in fields if memo_field_id(field) in known]
+
+
+def _field_holds_memo_text(field: ET.Element) -> bool:
+    """Whether the MEMO field keeps the memo's paragraphs itself (``hp:subList`` with a paragraph)."""
+
+    sub_list = field.find(f"{_HP}subList")
+    return sub_list is not None and sub_list.find(f"{_HP}p") is not None
 
 
 def _memo_order(field: ET.Element) -> int:

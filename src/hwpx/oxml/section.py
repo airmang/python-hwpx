@@ -739,6 +739,11 @@ class HwpxOxmlSection:
             taken = {str(node.get("id")) for owner in owners for node in owner.element.iter(f"{_HP}fieldBegin")}
             renumber_copied_fields(clones, ids=self._ids, taken=taken)
             keep_ids_clear_of(self._ids, (node.get("id") for node in clones.iter(f"{_HP}fieldBegin")))
+            # a copied memo anchor gets a memo of its own (its number, zorder and id), as
+            # paragraph.insert_after() and note.copy_to() give one: kept, Hancom takes the two for one memo
+            from .memo import renew_copied_memos
+
+            renew_copied_memos(clones, owners, self, only_known=True)
         for offset, cloned in enumerate(list(clones)):
             self._element.insert(index + offset, cloned)
             inserted.append(HwpxOxmlParagraph(cloned, self))
