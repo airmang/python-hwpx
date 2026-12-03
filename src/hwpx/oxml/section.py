@@ -869,7 +869,7 @@ class HwpxOxmlSection:
             self.mark_dirty()
         return removed
 
-    def _remove_outlived_layout_caches(self, *, force: bool = False, rebuilding: Any = None) -> int:
+    def _remove_outlived_layout_caches(self, *, force: bool = False, rebuilding: Any = None, rebuilt: Any = None) -> int:
         """Drop the caches an edit left on a paragraph whose content it changed.
 
         *force* judges them even when the section is not marked edited: an edit about to
@@ -877,13 +877,14 @@ class HwpxOxmlSection:
         paragraph no longer matches the cache it was read with by identity, and then once
         more after, so the rebuilt caches are tracked from there. Both judge every cache of
         the section. Such an edit names its table the first time (*rebuilding*), which
-        changes no answer (:meth:`._line_caches.TrackedCaches.judge_all`).
+        changes no answer (:meth:`._line_caches.TrackedCaches.judge_all`), and the second time, when
+        nothing else changed in between, too (*rebuilt*): the other blocks are not read again.
         """
 
         tracked = self._tracked_caches
         if tracked is None or (not self._dirty and not force):
             return 0
-        return tracked.judge_all(self._element, about_to_rebuild=rebuilding)
+        return tracked.judge_all(self._element, about_to_rebuild=rebuilding, rebuilt=rebuilt)
 
     def _remember_source(self, source_xml: bytes) -> None:
         """Note the part's bytes and its line caches as read, before anything edits the tree.
