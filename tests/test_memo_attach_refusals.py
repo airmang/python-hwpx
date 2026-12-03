@@ -31,3 +31,20 @@ def test_a_memo_of_this_document_is_attached() -> None:
     memo = document.notes.add_memo("합성 메모")
     document.notes.attach(paragraph, memo)
     assert [m.text for m in HwpxDocument.open(document.to_bytes()).notes.memos] == ["합성 메모"]
+
+
+def test_a_memo_anchored_in_another_document_is_refused() -> None:
+    source, target = HwpxDocument.new(), HwpxDocument.new()
+    memo = source.notes.add_memo("합성 메모", paragraph=source.paragraphs[0])
+    before_source, before_target = source.to_bytes(), target.to_bytes()
+    with pytest.raises(HwpxError) as excinfo:
+        target.notes.attach(target.paragraphs[0], memo)
+    assert excinfo.value.code == "note-memo-other-document" and excinfo.value.suggestion
+    assert (source.to_bytes(), target.to_bytes()) == (before_source, before_target)
+
+
+def test_a_memo_anchored_in_this_document_is_not_refused_as_another_documents() -> None:
+    document = HwpxDocument.new()
+    memo = document.notes.add_memo("합성 메모", paragraph=document.paragraphs[0])
+    other = document.add_paragraph("다른 합성 문단")
+    document.notes.attach(other, memo)
