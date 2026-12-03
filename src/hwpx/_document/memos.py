@@ -209,6 +209,15 @@ def attach_memo_field(
             code="note-memo-removed",
             suggestion="Add a new memo (doc.notes.add_memo()) instead of attaching a removed one.",
         )
+    if memo.field_id is not None and memo.group.section.document is not paragraph.section.document:
+        # the paragraph's document would get a copy while the memo returned stays the other document's,
+        # so edits through it would never reach the copy; a memo not yet anchored moves in instead
+        raise HwpxValueError(
+            "the memo is anchored in another document",
+            code="note-memo-other-document",
+            suggestion="Add the memo to this document with doc.notes.add_memo(memo.text, paragraph=...); "
+                       "a memo that is not anchored yet moves in with attach().",
+        )
     index = _check_match_index(index)
     if match is None and index:
         raise HwpxValueError(

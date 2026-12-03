@@ -217,6 +217,7 @@ except HwpxError as exc:
 | `note-memo-detached` | 메모가 섹션에 속해 있지 않다. |
 | `note-memo-index-value` | 메모를 넣을 자리(index)가 int 가 아니거나 0..메모 묶음의 메모 수 밖이다. |
 | `note-memo-removed` | 지운 메모를 다시 걸려 했다. 새 메모를 doc.notes.add_memo 로 만든다. |
+| `note-memo-other-document` | 다른 문서에 걸린 메모를 이 문서에 걸려 했다. doc.notes.add_memo(memo.text, paragraph=...)로 새로 만든다. |
 | `note-memo-shape-not-found` | 구역에 줄 메모 모양(hh:memoPr) id 가 머리에 없다. |
 | `note-memo-unanchored` | 이번에 만든 메모를 어느 문단에도 걸지 않고 저장하려 했다(한/글은 메모를 MEMO 누름틀 안에만 둔다). |
 | `note-move-into-itself` | 각주·미주를 자기 글 안(그 안의 표 칸·글상자)으로 옮기려 했다(복사는 된다). |
