@@ -1400,6 +1400,32 @@ assert run.bold is True and run.underline is True
 document.save("edited.hwpx")
 ```
 
+## 평문 내보내기 (`doc.text.plain`)
+
+`doc.text.plain()`은 본문을 한/글의 "텍스트로 저장"과 같은 평문으로 돌려줍니다. 문단의 표·글상자·캡션은
+문단 글 안 그 자리에 나옵니다. 선택 인자는 모두 키워드로만 받습니다.
+
+- `list_labels=True`: 번호·개요·글머리표 문단 앞에 한/글이 그리는 표지(`1.`, `가.`, `●` 등)와 빈칸 하나를 붙입니다.
+- `notes=True`: 각주·미주를 그것이 있는 자리에 넣습니다(주 번호 `1)`, 주의 문단 글, 줄바꿈).
+- `tracked_deletions="drop"`: 변경 추적으로 지운 글을 뺍니다(기본 `"keep"`은 다른 글처럼 씁니다).
+- `include_tables=False`: 표 칸의 글을 뺍니다.
+- `paragraph_separator`·`section_separator`·`tab_token`: 문단 사이(기본 `"\n"`), 구역 사이(기본 `"\n\n"`),
+  탭 자리(기본 `"\t"`)에 넣는 글입니다.
+- `masking_policy`: 문단 글마다 불러 그 결과를 내는 함수입니다(개인정보 가리기 등).
+
+이 밖의 이름을 주면 `HwpxTypeError`(`text-plain-argument-unknown`)가 납니다. 같은 기능을 함수로 쓰려면
+`hwpx.tools.exporter.export_text(doc, ...)`입니다.
+
+## 줄 배치 정보 쓰기 (실험, `write_line_caches`)
+
+한/글은 문단마다 줄 배치 정보(`hp:linesegarray`)를 함께 저장합니다. python-hwpx가 새로 쓴 문단에는 이 정보가
+없고, 한/글은 문서를 열 때 그 문단을 다시 배치합니다. 실험 기능
+`hwpx.layout.line_cache.write_line_caches(doc)`는 한/글 없이 줄 위치를 확실히 알 수 있는 본문·표 칸 문단에만
+이 정보를 써 넣고, 쓴 문단·남긴 문단·원래 있던 문단의 수를 `LineCacheReport`(`written`, `skipped`, `kept`,
+`unsupported`)로 돌려줍니다. 확실하지 않은 문단은 비워 두어 한/글이 배치하게 하고, 추정이 따르지 못하는 문서에는
+아무것도 쓰지 않습니다. 문서는 메모리에서만 바뀌니 평소처럼 저장합니다. 어떤 문단이 대상인지는 그 모듈의 설명에
+있습니다. 쪽 수만 알고 싶으면 `from hwpx.experimental import estimate_pages`입니다(지원 범위는 {doc}`stable-api`).
+
 ## 텍스트 추출과 주석 표현
 
 `hwpx.tools.text_extractor.TextExtractor`는 섹션과 문단을 순회하며 텍스트를 문자열로 변환합니다. `AnnotationOptions`를 통해 하이라이트, 각주, 하이퍼링크, 컨트롤 등 주석 요소의 표현 방식을 제어할 수 있습니다.
