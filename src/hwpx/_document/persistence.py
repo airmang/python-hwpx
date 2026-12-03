@@ -128,6 +128,15 @@ def _warn_about_target_format(
         warnings.warn(message, UserWarning, stacklevel=5)
 
 
+def _check_what_hancom_reads_differently(doc: "HwpxDocument") -> None:
+    """Stale line caches and header lists out of order (:mod:`.save_checks`, loaded only when saving)."""
+
+    from . import save_checks
+
+    save_checks.drop_stale_line_caches(doc, stacklevel=6)
+    save_checks.warn_about_misplaced_definitions(doc, stacklevel=6)
+
+
 def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
     """Warn when an edited section holds a table Hancom will cut at a page end (``table-taller-than-page``):
     it is not changed here; ``doc.tables.fix_page_overflow()`` lets it run across pages."""
@@ -747,6 +756,7 @@ def save(
     try:
         _run_pre_save_validation(doc)
         _warn_about_tables_cut_at_page_end(doc)
+        _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, open_safety = _build_measured(doc, reset_dirty=False)
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
         if path is not None:
@@ -922,6 +932,7 @@ def to_bytes(
     moved = _move_section_properties_to_first(doc)
     try:
         _run_pre_save_validation(doc)
+        _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, _open_safety = _build_measured(doc, reset_dirty=False)
         _resolve_grade(mode, fallback, measurement)
         data = _hwp5_bytes(archive_bytes) if format == "hwp" else archive_bytes

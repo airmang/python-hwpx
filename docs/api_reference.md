@@ -105,6 +105,8 @@
   - 글자 모양 정의(id 색인)와 그 하나(`RunStyle`).
 - `doc.styles.ensure_run(..., base_char_pr_id_ref=None) -> str`
   - 기준 글자 모양(없으면 첫 글자 모양)에서 요청한 값만 바꾼 글자 모양의 id를 돌려줍니다. 내용이 같은 정의가 있으면 그것을, 없으면 기준을 복제해 만듭니다.
+- `doc.styles.misplaced_definitions() -> tuple[MisplacedDefinitions, ...]`, `doc.styles.put_definitions_in_id_order() -> tuple[str, ...]`
+  - 한/글은 머리 정의를 id가 아니라 목록 자리로 찾습니다(`charPrIDRef="7"` = 글자 모양 목록의 여덟째). 앞의 것은 id가 자리와 다른 목록(`kind`·`ids`·`first`·`sortable`)을, 뒤의 것은 그 목록을 id 순으로 다시 놓고 다시 놓은 목록 이름을 돌려줍니다. id가 자리에 필요한 수와 정확히 같지 않으면(빠지거나 겹치면) 바꾸지 않고 `header-definition-ids-not-places`. 저장은 바뀐 머리에서 이런 목록을 `UserWarning`으로 알립니다. 엔진의 서식 동사는 늘 목록 끝에 붙이므로 이 상태를 만들지 않습니다.
 - `doc.text.iter_runs()`
   - 문서 본문의 모든 런을 차례로 내놓습니다(`Iterator[Run]`).
 - `doc.text.find_runs(...) -> tuple[Run, ...]`
