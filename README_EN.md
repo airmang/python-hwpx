@@ -203,7 +203,12 @@ the date.
 
 - **7.0.0** (2026-11-21, Hancom Office 12.30.0 on macOS): all 72 documents made with the 7.0.0 wheel opened. They
   include 54 edits of real documents of 27 kinds made by others, new documents, and the results of copying and merging
-  between documents. Hangul on Windows has not been checked for 7.0.0 yet.
+  between documents.
+- **7.0.3 and the 7.1.0 candidate** (2026-12-03, Hangul 2024 13.0.0.653 on Windows): synthetic documents made with the
+  public API, one feature each (blank, headings, many pages, tables, merged cells, picture, equation, footnote and
+  endnote, memo, header and page number, two columns, check box, table of contents), 13 with 7.0.3 and 14 with the
+  7.1.0 candidate, all opened ([receipt](docs/measurements/2026-12-03-windows-hangul-open.json), made by
+  `scripts/hangul_open_set.py`).
 - Whole-corpus measurements of earlier versions are in [corpus metrics](https://airmang.github.io/python-hwpx/corpus-metrics.html).
 
 These numbers measure whether Hangul accepts the file, not that it looks identical. The engine does not lay out pages:
