@@ -198,11 +198,11 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         else:
             replacement = ET.fromstring(xml_bytes)
         text_marks_as_elements_in(replacement)  # "\n" set on a model span, as hp:lineBreak
-        paragraph_children = list(parent)
-        index = paragraph_children.index(self.element)
+        index = list(parent).index(self.element)
         parent.remove(self.element)
         parent.insert(index, replacement)
-        self.element = replacement
+        removed, self.element = self.element, replacement
+        self.section._properties_replaced(removed)  # the section's hp:secPr went with it: the new one
         if content_changed and not cache_changed:
             # The model changed the paragraph and brought its old line cache back
             # unchanged: those lines are the old content's.
