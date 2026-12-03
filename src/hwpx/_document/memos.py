@@ -156,13 +156,8 @@ def remove_memo(doc: "HwpxDocument", memo: "HwpxOxmlMemo") -> None:
 def _memo_in_its_section(memo: "HwpxOxmlMemo") -> bool:
     """Whether the memo's element still hangs in its section (a removed memo keeps its object)."""
 
-    root = memo.group.section.element
-    node = memo.element
-    while node is not None:
-        if node is root:
-            return True
-        node = node.getparent()
-    return False
+    element = memo.element
+    return any(node is element for node in memo.group.section.element.iter(element.tag))
 
 
 def attach_memo_field(

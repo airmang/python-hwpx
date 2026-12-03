@@ -708,11 +708,8 @@ def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", targ
     Returns how many fields were renewed."""
 
     fields = memo_fields_in(root)
-    if only_known and fields:
-        known = {memo_field_id(field) for section in sections for field in memo_fields_in(section.element)}
-        known |= {str(memo.get("id")) for section in sections
-                  for memo in section.element.findall(f"{_HP}memogroup/{_HP}memo") if memo.get("id")}
-        fields = [field for field in fields if memo_field_id(field) in known]
+    if only_known:
+        fields = _fields_naming_known_memos(fields, sections)
     if not fields:
         return 0
     highest = max((_memo_order(field) for section in sections for field in memo_fields_in(section.element)),
@@ -724,13 +721,7 @@ def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", targ
                 entries.setdefault(str(memo.get("id")), memo)
     for field in fields:
         highest += 1
-        _set_memo_param(field, "integerParam", "Number", str(highest))
-        field.set("zorder", str(highest))
-        for param in field.iter(f"{_HP}stringParam"):  # "MEMO/<shape>/<number>/...": the number there too
-            parts = (param.text or "").split("/")
-            if param.get("name") == "Command" and len(parts) > 2 and parts[0] == "MEMO":
-                parts[2] = str(highest)
-                param.text = "/".join(parts)
+        _number_memo_field(field, highest)
         source = entries.get(memo_field_id(field) or "")
         if source is not None and not (only_known and _field_holds_memo_text(field)):
             # a copy that brings its memo's text keeps it (a paragraph of another opening of the file)
@@ -739,6 +730,30 @@ def renew_copied_memos(root: ET.Element, sections: "list[HwpxOxmlSection]", targ
             _set_memo_param(field, "stringParam", "ID", _memo_id(target._ids))
         target.mark_dirty()
     return len(fields)
+
+
+def _number_memo_field(field: ET.Element, number: int) -> None:
+    """Give a MEMO field the memo *number*: its ``Number``, its ``zorder`` and the number in its ``Command``
+    (``MEMO/<shape>/<number>/...``)."""
+
+    _set_memo_param(field, "integerParam", "Number", str(number))
+    field.set("zorder", str(number))
+    for param in field.iter(f"{_HP}stringParam"):
+        parts = (param.text or "").split("/")
+        if param.get("name") == "Command" and len(parts) > 2 and parts[0] == "MEMO":
+            parts[2] = str(number)
+            param.text = "/".join(parts)
+
+
+def _fields_naming_known_memos(fields: "list[ET.Element]", sections: "list[HwpxOxmlSection]") -> "list[ET.Element]":
+    """The MEMO *fields* naming a memo the *sections* already have (in a MEMO field or a memo group)."""
+
+    if not fields:
+        return fields
+    known = {memo_field_id(field) for section in sections for field in memo_fields_in(section.element)}
+    known |= {str(memo.get("id")) for section in sections
+              for memo in section.element.findall(f"{_HP}memogroup/{_HP}memo") if memo.get("id")}
+    return [field for field in fields if memo_field_id(field) in known]
 
 
 def _field_holds_memo_text(field: ET.Element) -> bool:
