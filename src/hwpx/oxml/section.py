@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import warnings
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
 import xml.etree.ElementTree as ET
 
@@ -114,8 +115,14 @@ class HwpxOxmlSection:
     def _section_properties_element(self) -> ET.Element | None:
         return self._element.find(f".//{_HP}secPr")
 
-    def _ensure_section_properties_element(self, element: ET.Element | None = None) -> ET.Element:
-        """The section's ``hp:secPr``, put in its first run when it has none (*element*: the one to put)."""
+    def _ensure_section_properties_element(self, element: ET.Element) -> ET.Element:
+        """The section's ``hp:secPr``: *element* put first in its first run when it has none.
+
+        Hancom refuses a ``hp:secPr`` without ``hp:startNum`` and ``hp:visibility``, so the ones a
+        write did not make are put in, with the values Hancom writes for a new section (counts go on
+        from the section before, nothing hidden). The paragraph's line cache is dropped: Hancom
+        counts the section's definition as a character before the text, so the cached lines'
+        text positions were of a paragraph without it."""
         existing = self._section_properties_element()
         if existing is not None:
             return existing
@@ -135,11 +142,9 @@ class HwpxOxmlSection:
                 _child_tag_like(paragraph, "run", _HP_NS),
                 {"charPrIDRef": "0"},
             )
-        if element is None:
-            element = _append_child(run, _child_tag_like(run, "secPr", _HP_NS))
-            self._properties_cache = None
-        else:
-            run.append(element)
+        _put_required_section_children(element)
+        run.insert(0, element)
+        _clear_paragraph_layout_cache(paragraph)
         self._unattached_properties = None
         self.mark_dirty()
         return element
@@ -155,8 +160,27 @@ class HwpxOxmlSection:
                 # hp:secPr (every value None, as not written), and a write puts it in the section.
                 element = self._element.makeelement(f"{_HP}secPr", {})
                 self._unattached_properties = element
+            else:
+                _warn_of_more_section_definitions(self)
             self._properties_cache = HwpxOxmlSectionProperties(element, self)
         return self._properties_cache
+
+    def _properties_replaced(self, removed: ET.Element) -> None:
+        """*removed* (a paragraph replaced by another, :meth:`HwpxOxmlParagraph.apply_model`) left the
+        section: when it held the ``hp:secPr`` :attr:`properties` reads and writes, that object goes on
+        with the one the section holds now, or reads as empty and puts a written one in the section when
+        it holds none. A write through it went to the ``hp:secPr`` taken out, and was lost."""
+
+        cache = self._properties_cache
+        if cache is None or self._unattached_properties is not None:
+            return
+        if not any(node is cache.element for node in removed.iter(cache.element.tag)):
+            return
+        element = self._section_properties_element()
+        if element is None:
+            element = self._element.makeelement(f"{_HP}secPr", {})
+            self._unattached_properties = element
+        cache.element = element
 
     def _attach_written_properties(self) -> None:
         """Put the ``hp:secPr`` :attr:`properties` read as empty into the section once something is written to it."""
@@ -895,6 +919,47 @@ class HwpxOxmlSection:
     def to_bytes(self) -> bytes:
         self._attach_written_properties()
         return _serialize_xml(self._element)
+
+
+def _warn_of_more_section_definitions(section: "HwpxOxmlSection") -> None:
+    """Warn when *section* holds more than one ``hp:secPr``. Hancom saves one in each section; another
+    writer may leave more. The first, in document order, is the one read and written: the section's
+    page settings and note numbering (:attr:`HwpxOxmlSection.properties`) and the numbers of its notes."""
+
+    definitions = section.element.iter(f"{_HP}secPr")
+    next(definitions, None)
+    if next(definitions, None) is not None:
+        count = 2 + sum(1 for _ in definitions)
+        warnings.warn(
+            f"{section.part_name}: the section holds {count} hp:secPr; the first is read and written, "
+            "the others are left as they are",
+            UserWarning,
+            stacklevel=3,
+        )
+
+
+#: The ``hp:secPr`` children Hancom will not open a section without, with the values it writes for a
+#: new section, in the order of the schema (after ``hp:grid``, before the rest).
+_REQUIRED_SECTION_CHILDREN: tuple[tuple[str, dict[str, str]], ...] = (
+    ("startNum", {"pageStartsOn": "BOTH", "page": "0", "pic": "0", "tbl": "0", "equation": "0"}),
+    ("visibility", {
+        "hideFirstHeader": "false", "hideFirstFooter": "false", "hideFirstMasterPage": "false",
+        "hideFirstPageNum": "false", "hideFirstEmptyLine": "false", "showLineNumber": "false",
+    }),
+)
+
+
+def _put_required_section_children(sec_pr: ET.Element) -> None:
+    """Put into *sec_pr* the children of :data:`_REQUIRED_SECTION_CHILDREN` it does not have."""
+
+    place = 1 if len(sec_pr) and sec_pr[0].tag == f"{_HP}grid" else 0
+    for name, attributes in _REQUIRED_SECTION_CHILDREN:
+        existing = sec_pr.find(f"{_HP}{name}")
+        if existing is None:
+            sec_pr.insert(place, sec_pr.makeelement(f"{_HP}{name}", dict(attributes)))
+            place += 1
+        else:
+            place = list(sec_pr).index(existing) + 1
 
 
 def _column_controls(paragraph: ET.Element) -> list[ET.Element]:

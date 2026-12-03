@@ -56,8 +56,10 @@ and `flip_line_*` were made the same way from a text box and a group already tur
 polygon and a line (the dialog's size boxes given back the object's own size). `flip_*picture*.hwpx` likewise from
 a picture and one turned 30 degrees (`_resized`: resized to 6000 x 6000 through the object's properties after the
 flip). `tests/test_turn_text_shapes_and_groups.py` says what each
-shows. The preview image was left out and the metadata listed above emptied; every other part keeps Hangul's
-bytes.
+shows. `flip_turned_group_up_down_to_0_and_back.hwpx` is `flip_turned_group_up_down.hwpx` opened by Hangul 2024
+(13.0.0.653), its flipped group given the dialog's angle 0 and then 330, and saved
+(`docs/measurements/2026-12-03-flip-turned-group-round-trip.json`). The preview image was left out and the
+metadata listed above emptied; every other part keeps Hangul's bytes.
 
 `one_*.hwpx` were made from one-object documents python-hwpx wrote (Hangul's control order changes once an object
 turns, so each document holds one), changed by Hangul in the order their names say (`f`/`v` flip, `30` the object

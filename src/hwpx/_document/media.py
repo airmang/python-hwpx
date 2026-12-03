@@ -596,7 +596,8 @@ def remove_unused_images(doc: "HwpxDocument") -> tuple[BinaryItem, ...]:
     return the removed items.
 
     Hancom drops such items when it saves a document; a picture removed from the
-    body (``section.clear_body()``, a deleted paragraph) leaves its image behind.
+    body by ``section.clear_body()`` leaves its image behind (a deleted paragraph,
+    row or column, ``table.remove()`` and ``obj.remove()`` take theirs with them).
     An item is kept while anything :func:`remove_image` checks points at it.
     """
 

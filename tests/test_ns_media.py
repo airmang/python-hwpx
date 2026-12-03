@@ -66,11 +66,13 @@ def test_replace_picture_swaps_the_underlying_item(document: HwpxDocument) -> No
 
 
 def test_the_binary_axis_is_separate_from_the_object_axis(document: HwpxDocument) -> None:
-    """개체를 지워도 이진 항목은 남는다 — 그래서 축이 둘이다."""
+    """개체를 지워도 이진 항목은 남을 수 있다 — 그래서 축이 둘이다.
 
-    document.add_picture(PNG, "png", section=0)
+    (7.1부터 문단 지우기는 그 문단만 가리키던 이미지를 함께 지운다. 남기는 것은 remove_orphaned=False.)"""
+
+    picture = document.add_picture(PNG, "png", section=0)
     assert len(document.media.images) == 1
-    document.paragraphs[-1].remove()
+    picture.remove(remove_orphaned=False)
     assert document.media.pictures == ()
     assert len(document.media.images) == 1
 

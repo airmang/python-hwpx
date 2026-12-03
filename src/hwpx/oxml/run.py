@@ -1039,7 +1039,8 @@ class HwpxOxmlRun(SameElement):
         index = run_children.index(self.element)
         parent.remove(self.element)
         parent.insert(index, replacement)
-        self.element = replacement
+        removed, self.element = self.element, replacement
+        self.paragraph.section._properties_replaced(removed)  # the section's hp:secPr went with it: the new one
         # Replacing the run rewrites its text/markup, so the cached line layout
         # of the containing paragraph no longer holds. Tracked-change marks also
         # make the paragraph unjudgeable for the save-time stale sweep, so this

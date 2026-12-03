@@ -523,7 +523,7 @@
 - `insert_columns(ref_col, count=1, side="right", copy_content=False)`: 격자 열 `ref_col` 오른쪽(`side="left"`면 왼쪽)에 빈 열을 넣고, 표는 새 열만큼 넓어집니다. `copy_content=True`면 기준 칸의 글·개체까지 복사합니다.
 - `delete_rows(rows)`, `delete_columns(cols)`: 행·열(번호 하나나 여럿)을 지웁니다. 열을 지우면 그 폭을 남은 열에 나눠 표 폭을 지킵니다. 모든 행·열은 지울 수 없습니다.
 - `split_cell(row, col, rows=1, cols=1)`: 칸을 줄·칸(각 2~63)으로 나눕니다(한/글의 셀 나누기). 글은 첫 칸에 남습니다.
-- 위 다섯 메서드는 `hwpx.table_patch.apply_table_ops`의 같은 편집과 같은 규칙을 따르고, 칸 영역(`hp:cellzone`)도 함께 옮깁니다. 편집 전에 얻은 셀·행 객체는 더 이상 표에 속하지 않으니 다시 얻습니다. `doc.tables`에도 같은 이름의 메서드가 있습니다(첫 인자로 표).
+- 위 다섯 메서드는 `hwpx.table_patch.apply_table_ops`의 같은 편집과 같은 규칙을 따르고, 칸 영역(`hp:cellzone`)도 함께 옮깁니다. 편집 전에 얻은 셀 객체와 그 문단은 편집 뒤에도 표의 칸이라 거기에 쓴 글이 저장됩니다(지운 행·열의 칸과 행 객체는 표에 속하지 않습니다). `doc.tables`에도 같은 이름의 메서드가 있습니다(첫 인자로 표).
 
 ### 클래스 `HwpxOxmlParagraph`
 
