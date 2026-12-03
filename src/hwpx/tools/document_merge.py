@@ -53,7 +53,7 @@ from typing import Any
 
 from .._document.media import _find_binary_item, add_image
 from ..document import HwpxDocument
-from ..errors import HwpxValueError
+from ..errors import HwpxTypeError, HwpxValueError
 from ..oxml.field_marks import field_type_id
 from ..oxml._document_primitives import (
     IdSource,
@@ -1876,6 +1876,13 @@ def insert_document(
         # images had been merged into the target, which then saved another document's image.
         target_section = target.sections[target_section_index]
         total = len(target_section.paragraphs)
+        if isinstance(after_paragraph_index, bool) or not isinstance(after_paragraph_index, int):
+            raise HwpxTypeError(
+                f"after_paragraph_index must be an int; got {after_paragraph_index!r}",
+                code="document-merge-index-type",
+                context={"afterParagraphIndex": repr(after_paragraph_index)},
+                suggestion="Pass a paragraph index: -1 for before the first paragraph, or 0..N-1.",
+            )
         if not -1 <= after_paragraph_index < total:
             raise HwpxValueError(
                 f"after_paragraph_index {after_paragraph_index} out of range "

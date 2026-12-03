@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping
 from ..errors import HwpxValueError
 from ..objects.results import BorderFillInfo, BorderLine, FontReplaceReport
 from ._document_primitives import (
+    require_writable_face,
     _FONT_FACE_LANG_TO_REF,
     _HC,
     _HH,
@@ -501,6 +502,9 @@ def check_run_fonts(font: object, font_by_lang: "Mapping[str, str] | None") -> N
     if font is not None and not isinstance(font, str):
         raise HwpxValueError(f"font must be a font name; got {font!r}", code="style-font-face-empty",
                              suggestion='Pass a face such as "맑은 고딕".')
+    require_writable_face("font", font)
+    for face in (font_by_lang or {}).values():
+        require_writable_face("font_by_lang", face)
 
 
 def _letter_spacing_by_lang(letter_spacing_by_lang: "Mapping[str, int] | None") -> dict[str, int]:

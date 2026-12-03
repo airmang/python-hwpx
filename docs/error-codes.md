@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 389 | 11 |
+| 개수 | 392 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -91,6 +91,7 @@ except HwpxError as exc:
 | `document-history-root-invalid` | history.xml 루트가 history 가 아니다. |
 | `document-master-page-root-invalid` | 바탕쪽 파트 루트가 masterPage 가 아니다. |
 | `document-merge-index-out-of-range` | after_paragraph_index 가 대상 섹션의 문단 개수 범위를 벗어났다. |
+| `document-merge-index-type` | after_paragraph_index 가 정수가 아니다(실수·글·None·True/False). 아무것도 바꾸지 않았다. |
 | `document-merge-unsupported-policy-axis` | 그 정책 축의 값이 아직 지원 기본값 밖이다(신규 값 미구현). |
 | `document-merge-unsupported-reference` | 가져올 문단이 아직 지원 안 하는 참조 요소를 담고 있다(예: 메모 필드). |
 | `document-name-moved` | 7.0에서 python-hwpx-automation으로 옮긴 문서 메서드(doc.text.markdown 등 묶음 메서드 8개, export_markdown 등 루트 옛 이름 5개)를 불렀다(새 자리는 context.replacement, 설치는 context.install). |
@@ -494,6 +495,7 @@ except HwpxError as exc:
 | `style-definition-not-found` | 기준으로 준 글자 모양·문단 모양·탭·테두리·번호·글머리표 정의 id 가 헤더에 없다. |
 | `style-font-container-create-failed` | fontfaces/fontface 컨테이너를 만들지 못했다. |
 | `style-font-face-empty` | face 값이 비어 있다. |
+| `style-font-face-invalid` | face/subst_face 글꼴 이름에 XML 이 담을 수 없는 문자(제어 문자·짝 없는 서러게이트)가 있다. 아무것도 쓰지 않았다. |
 | `style-font-lang-invalid` | lang 값이 OWPML 어휘(HANGUL/LATIN/HANJA/JAPANESE/OTHER/SYMBOL/USER) 밖이다. |
 | `style-font-replace-same-face` | replace_font 의 src_face 와 dst_face 가 같은 글꼴이다. |
 | `style-font-substitute-incomplete` | 대체 글꼴 인자가 일부만 주어졌다(subst_face 가 필요하다). |
@@ -512,6 +514,7 @@ except HwpxError as exc:
 | `style-number-format-invalid` | 번호 형식이 한컴 번호 모양 밖이다(목록·개요 머리와 쪽 번호는 hc:NumberType1 15개, 각주·미주 번호는 hc:NumberType2 19개). |
 | `style-numbering-level-invalid` | 번호 수준 지정(add_numbering 의 levels 한 항목, set_numbering_level 의 인자)이 text·number_format·start 밖의 키를 갖거나, text 가 문자열이 아니거나, 바꿀 값이 없다. |
 | `style-numbering-level-missing` | 번호 정의에 고치려는 수준(hh:paraHead)이 없다. |
+| `style-para-pr-missing` | para_pr_id_ref 가 문서 머리의 문단 모양(hh:paraPr) id 가 아니다. 아무것도 만들지 않았다. |
 | `style-remove-default` | 첫 스타일(id 0, 바탕글)은 지울 수 없다. |
 | `style-run-font-by-lang-invalid` | font_by_lang 이 언어 이름 → 글꼴 이름 매핑이 아니다(문자열 아닌 키·값, 같은 언어 두 번). |
 | `style-run-format-empty` | 바꿀 글자 서식이 하나도 없다. |
@@ -573,7 +576,7 @@ except HwpxError as exc:
 | `text-highlight-match-crosses-markup` | 찾은 구간이 인라인 마크업을 가로질러 안전하게 감쌀 수 없다. |
 | `text-highlight-match-empty` | 형광펜으로 감쌀 문자열이 비어 있다. |
 | `text-highlight-match-not-found` | 문단에서 형광펜으로 감쌀 문자열을 찾지 못했다. |
-| `text-invalid-xml-character` | 쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다). |
+| `text-invalid-xml-character` | 쓰려는 글에 XML 이 담을 수 없는 문자(U+0000~U+0008, U+000B, U+000C, U+000E~U+001F, 짝 없는 서러게이트 U+D800~U+DFFF, U+FFFE, U+FFFF)가 있다. 아무것도 쓰지 않았다(탭과 줄바꿈은 된다). |
 | `text-outline-budget` | outline 의 글자·항목 예산이 1보다 작다. |
 | `text-pattern-invalid` | doc.text.find/replace 에 regex=True 로 준 찾을 글이 정규식으로 컴파일되지 않는다. |
 | `text-place-invalid` | doc.text.iter_paragraphs()/iter_objects() 의 where·kinds 에 모르는 자리·개체 종류를 줬다. |

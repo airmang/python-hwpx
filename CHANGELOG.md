@@ -46,6 +46,15 @@
 
 ### 고침
 
+- 반쯤 하다 실패하거나 코드 없는 오류를 내던 호출 넷이 먼저 확인하고 코드로 거부한다. 문서는 바이트까지 그대로다(#807).
+  - 짝 없는 서러게이트(예: `"x\ud800"`)를 문단 글로 주면 옛 글을 지운 뒤 `UnicodeEncodeError`가 나고 저장이 거부됐다.
+    이제 글을 쓰는 모든 길이 쓰기 전에 `text-invalid-xml-character`로 거부한다. XML이 금하는 제어 문자는 전처럼 지운다.
+  - `doc.add_paragraph(para_pr_id_ref=...)`가 머리에 없는 문단 모양 번호를 받았다. 이제 `style-para-pr-missing`
+    (`char_pr_id_ref`는 전처럼 받는다).
+  - 머리말·꼬리말 `content`나 글꼴 선언의 글꼴 이름에 XML이 담을 수 없는 문자가 있으면 lxml 오류가 그대로 나오고 문단
+    모양 하나가 남았다. 이제 무엇이든 쓰기 전에 `style-font-face-invalid`.
+  - `insert_document(after_paragraph_index=...)`에 정수가 아닌 값(실수·글·None·True)은 코드 없는 `TypeError`나 "범위 밖"이었다.
+    이제 `document-merge-index-type`.
 - 경로가 260자를 넘는 폴더(긴 설정 폴더 아래 플러그인 설치본 등)에서 스키마를 읽지 못하던 것을 고쳤다. Windows에서는
   libxml2가 이런 경로의 파일을 직접 열지 못했고, 전체 OWPML 스키마가 불러오는 `owpml-core.xsd` 같은 상대 import도 같은
   이유로 실패했다. 이제 `load_schema()`는 스키마와 그것이 불러오는 파일을 모두 Python으로 읽어 lxml에 넘긴다. 검증기의

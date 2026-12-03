@@ -251,6 +251,44 @@ def _require_text(value: object) -> None:
             code="paragraph-text-invalid-type",
             suggestion=f"Convert it first: str({value!r}).",
         )
+    found = _XML_UNWRITABLE_TEXT.search(value)
+    if found is not None:
+        # lxml refuses one only while writing, after the old text was already taken out.
+        from ..errors import HwpxValueError
+
+        character = f"U+{ord(found.group(0)):04X}"
+        raise HwpxValueError(
+            f"text holds the unpaired surrogate {character}, which cannot be written; nothing was changed",
+            code="text-invalid-xml-character",
+            context={"argument": "text", "character": character, "at": found.start()},
+            suggestion="Decode the text properly (a surrogate pair in a str is two code points; join them first).",
+        )
+
+
+def require_writable_face(argument: str, value: object) -> None:
+    """Refuse a font name holding a character XML cannot hold, before anything is declared
+    (``style-font-face-invalid``): lxml refused it only while the font was being written."""
+
+    found = _UNWRITABLE_FACE_CHARACTER.search(value) if isinstance(value, str) else None
+    if found is not None:
+        from ..errors import HwpxValueError
+
+        character = f"U+{ord(found.group(0)):04X}"
+        raise HwpxValueError(
+            f"{argument} {value!r} holds the character {character}, which a font name in XML cannot hold",
+            code="style-font-face-invalid",
+            context={"argument": argument, "character": character},
+            suggestion="Pass the font's name as Hangul shows it (no control characters).",
+        )
+
+
+#: Characters a font name cannot hold: the controls XML 1.0 forbids, surrogates, U+FFFE/U+FFFF.
+_UNWRITABLE_FACE_CHARACTER = _re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\ud800-\\udfff\\ufffe\\uffff]")
+
+
+#: A surrogate code point has no UTF-8 encoding. (Control characters XML forbids are removed by the
+#: writers themselves, as before; a surrogate cannot be dropped without losing what it stood for.)
+_XML_UNWRITABLE_TEXT = _re.compile("[\\ud800-\\udfff]")
 
 
 def _child_tag_like(parent: ET.Element, local_name: str, fallback_namespace: str) -> str:
