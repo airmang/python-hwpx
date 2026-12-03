@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "hwpx.hangul-behaviour-receipt.v1",
+  "date": "2026-12-03",
+  "issue": "airmang/python-hwpx#811",
+  "question": "뒤집고 돈 묶음(330도)을 0도로 돌렸다가 330도로 되돌리면 한/글은 어디에 두는가",
+  "hangul": {
+    "product": "한/글 2024 (Windows)",
+    "version": "13.0.0.653",
+    "channel": "desktop COM, 새 인스턴스, 입력을 %TEMP%로 복사해 열기",
+    "operation": "개체를 고른 뒤(SetPosBySet + FindCtrl) 개체 대화상자의 각도: HAction.GetDefault/Execute(\"ShapeObjDialog\", HShapeObject), ShapeDrawRotate.Angle"
+  },
+  "input": {
+    "file": "tests/fixtures/hancom_saved/flip_turned_group_up_down.hwpx",
+    "sha256": "8523ddb9870e782617ef9e035a9e8b39e48de79aaa51d9d2880d8e61816972cf",
+    "object": "instid 1976520070 (묶음, 330도, 상하 뒤집힘, 16856 x 12330, 문단 1, vertOffset 0, offset 428/3598)"
+  },
+  "runs": [
+    {
+      "angles": [0],
+      "saved": {"angle": 0, "size": [16000, 6000], "paragraph": 3, "vertOffset": 398, "horzOffset": 428, "offset": [0, 0]},
+      "note": "한/글은 옮긴 개체를 그 높이의 문단(3)에 건다. python-hwpx는 문단 1에 vertOffset 3598로 둔다(두 문단 높이 3200 차이). 시험은 이 경우를 기존 carry_down_offset 규칙으로 본다."
+    },
+    {
+      "angles": [0, 330],
+      "saved": {"angle": 330, "size": [16856, 12330], "paragraph": 1, "vertOffset": 866, "horzOffset": 0, "offset": [428, 2732], "rotationCenter": [8428, 5732]},
+      "fixture": {
+        "file": "tests/fixtures/hancom_saved/flip_turned_group_up_down_to_0_and_back.hwpx",
+        "sha256": "3d07fe8d756ef306dd7d11ee0c27f60db0817a3224f4d0236b2f8a211c0d2690",
+        "sanitized": "appVersion·제목·작성자·날짜 메타를 비우고 미리보기 그림을 뺐다. 나머지 파트는 한/글이 쓴 바이트 그대로"
+      },
+      "pythonHwpx": {"source": "main 4dfab848", "same": true, "compare": "tests/test_flip_shapes_and_groups.py 의 비교(id·curSz·줄 캐시 제외, 수는 0.01 안)"},
+      "note": "한/글도 원래 자리로 돌아오지 않고 866 아래(vertOffset 866)에 둔다. python-hwpx의 왕복 결과와 같다."
+    },
+    {
+      "angles": [330],
+      "saved": {"angle": 330, "size": [16856, 12330], "paragraph": 1, "vertOffset": 0, "horzOffset": 0, "offset": [428, 3598]},
+      "note": "같은 각도를 다시 주면 한/글은 움직이지 않는다(#810이 고친 경우와 같다)."
+    }
+  ],
+  "conclusion": "#811의 '866 아래'는 한/글이 같은 조작으로 저장한 자리와 같다. 엔진을 바꾸지 않고 한/글 저장본을 시험 자료로 더해 이 동작을 고정한다."
+}
