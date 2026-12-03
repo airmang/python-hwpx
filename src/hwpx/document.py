@@ -663,6 +663,7 @@ class HwpxDocument(metaclass=_DocumentType):
                 suggestion=f"str() 로 바꿔 넘기세요: doc.add_paragraph(str({text!r})).",
             )
         extra = dict(xml_attributes or {})
+        self._require_shape_ids(para_pr_id_ref, char_pr_id_ref)
         resolved_style = self.styles.resolve(style) if style is not None else None
         if resolved_style is not None:
             para_pr_id_ref, char_pr_id_ref = self._style_shapes(
@@ -685,6 +686,37 @@ class HwpxDocument(metaclass=_DocumentType):
         if include_run:  # a paragraph made to hold an object does not take the first line
             self._take_first_line(paragraph)
         return paragraph
+
+    def _require_shape_ids(self, para_pr_id_ref: object, char_pr_id_ref: object) -> None:
+        """Refuse a paragraph shape id the document's header does not define, before the paragraph is
+        made: Hangul opens such a file, but the paragraph has no shape of its own. A document without a
+        header part has no shapes to check against and is left as it was.
+
+        *char_pr_id_ref* is not checked here: callers have long passed a run's id that a later step
+        declares (7.x keeps taking it); a run's shape is checked where it is written."""
+
+        del char_pr_id_ref
+        if self.styles._primary_header() is None:
+            return
+        for value, known, kind, code in (
+            (para_pr_id_ref, self.styles.paragraph_properties, "paragraph shape (hh:paraPr)", "style-para-pr-missing"),
+        ):
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (str, int)):
+                raise HwpxTypeError(
+                    f"the {kind} id must be a str or an int; got {value!r}",
+                    code=code,
+                    context={"requested": repr(value)},
+                    suggestion="Pass the id of a shape in the document's header.",
+                )
+            if str(value).strip() not in known:
+                raise HwpxValueError(
+                    f"the document has no {kind} {value!r}",
+                    code=code,
+                    context={"requested": str(value)},
+                    suggestion="Use an id from doc.styles, or let a style choose the shape (style=...).",
+                )
 
     def _take_first_line(self, paragraph: HwpxOxmlParagraph) -> None:
         """Put *paragraph*, just appended, on the empty first line of a document from :meth:`new`.
