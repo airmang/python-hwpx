@@ -824,6 +824,14 @@
 {"date": "2026-12-02", "version": "7.0.3", "kind": "additive", "change": "doc.styles.misplaced_definitions: 생김", "reason": "doc.styles.misplaced_definitions()·put_definitions_in_id_order(): 한/글은 머리 정의를 id가 아니라 목록 자리로 찾는다(Mac 한/글 확인), 그 어긋남을 찾고 고친다"}
 {"date": "2026-12-02", "version": "7.0.3", "kind": "additive", "change": "doc.styles.put_definitions_in_id_order: 생김", "reason": "doc.styles.misplaced_definitions()·put_definitions_in_id_order(): 한/글은 머리 정의를 id가 아니라 목록 자리로 찾는다(Mac 한/글 확인), 그 어긋남을 찾고 고친다"}
 {"date": "2026-12-02", "version": "7.0.3", "kind": "additive", "change": "objects.MisplacedDefinitions: hwpx.objects에 생김", "reason": "doc.styles.misplaced_definitions()·put_definitions_in_id_order(): 한/글은 머리 정의를 id가 아니라 목록 자리로 찾는다(Mac 한/글 확인), 그 어긋남을 찾고 고친다"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 paragraph_separator", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 section_separator", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 include_tables", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 tab_token", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 masking_policy", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 list_labels", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 notes", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
+{"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.text.plain: 인자 생김 tracked_deletions", "reason": "doc.text.plain: 받는 선택 인자를 서명에 적는다(#811)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.page.set_footer: 인자 생김 keep_page_number", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.page.set_header: 인자 생김 keep_page_number", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.styles.ensure_outline_styles: 생김", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
