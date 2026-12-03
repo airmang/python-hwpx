@@ -19,6 +19,10 @@
 
 ### 더함
 
+- `hwpx.form_fit.resolve_table_slot_metrics(table, document, ...)`: 표의 모든 칸 슬롯을 한 번에 잰다. 칸마다
+  `resolve_slot_metrics`와 같은 값을 주고, 열 격자·칸 설정·행의 줄 끝은 표 전체에 한 번만 읽는다. `height=False`는 높이 예산
+  없이 폭·글자 크기·글 모양만 준다(행 높이를 스스로 정하는 쪽). 합성 120×6 표에서 칸당 9.4 ms → 1.5 ms(높이 없이 0.7 ms),
+  Windows 11·Python 3.13. 칸 하나씩 부르는 `resolve_slot_metrics`의 값과 비용은 그대로다(#695).
 - `doc.refs.add_table_of_contents(lists=...)`: 한/글이 차례를 만들 때 모을 것을 고른다. 제목(`"headings"`, 늘 들어간다)에
   `"tables"`·`"pictures"`·`"equations"`를 더하면 표·그림·수식 차례 묶음이 붙는다(`ContentsMake` 비트 2·4·8, 한/글 2024에서
   잰 값). 읽을 때는 `TableOfContents.lists`. 모르는 이름은 `toc-lists-value`, 제목 없이 다른 것만 모으는 조합은 한/글에서 재 보지
