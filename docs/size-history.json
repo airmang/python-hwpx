@@ -278,6 +278,27 @@
    },
    "importedModules": 95,
    "importMs": 696
+  },
+  {
+   "version": "7.1.0",
+   "commit": "3e4f9e03",
+   "totalLines": 121392,
+   "packages": {
+    ".": 11800,
+    "_document": 16087,
+    "equation": 2597,
+    "form_fit": 4379,
+    "hwp5": 11780,
+    "layout": 10878,
+    "objects": 3384,
+    "opc": 3805,
+    "oxml": 41732,
+    "plan": 949,
+    "quality": 1461,
+    "tools": 12540
+   },
+   "importedModules": 95,
+   "importMs": 976
   }
  ]
 }
