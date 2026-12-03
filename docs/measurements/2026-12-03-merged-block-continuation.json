@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "hwpx.hangul-behaviour-receipt.v1",
+  "date": "2026-12-03",
+  "issue": "airmang/python-hwpx#628 (둘째 항목, #627 본문의 \"Left as it is\")",
+  "question": "셀 단위로 나뉘는 병합 행 블록에서 병합 칸만 덮는 행이 다음 쪽으로 넘어가는 부분에 들 때, 한/글은 그 행을 100 이상으로 그리는가(#627의 최소 높이)",
+  "hangul": {
+    "product": "한/글 2024 (Windows)",
+    "version": "13.0.0.653",
+    "channel": "desktop COM, 새 인스턴스, python-hwpx가 만든 합성 문서(줄 캐시 없음)를 열어 그대로 HWPX로 저장"
+  },
+  "documents": {
+    "made": "python-hwpx 공개 API, 지어낸 글만. 각 경우가 쪽 처음에서 시작: 'before' 문단 n개, 흐르는 5 x 2 표(pageBreak=CELL), 'after' 문단 30개. 1-2행에 걸친 병합 칸(L줄)과 2-3행에 걸친 병합 칸(M줄)이 있어 2행은 병합 칸만 덮는다",
+    "cases": ["n=40, L=1, M=30", "n=40, L=1, M=20", "n=40, L=2, M=30", "n=39, L=1, M=30", "n=40, L=1, M=10"],
+    "fixture": {
+      "file": "tests/fixtures/hancom_saved/pages_merged_block_split_row_of_merged_cells_alone.hwpx",
+      "sha256": "8733fa214768658fd1195c70e62e55ed4964092aa75a514608a8049bdb8b6f79",
+      "pages": 14,
+      "sanitized": "appVersion·제목·작성자·날짜 메타를 비우고 미리보기 그림을 뺐다. 나머지 파트는 한/글이 쓴 바이트 그대로"
+    }
+  },
+  "observed": "쪽 끝이 1행에 떨어지는 n=40, L=1 세 경우에 2행은 다음 쪽 부분에서 0으로 그려진다(최소 100을 주지 않는다). 표 뒤 글의 줄 자리가 python-hwpx의 지금 추정과 모두 같다.",
+  "estimate": {
+    "source": "main 4dfab848 (엔진 바꾸지 않음)",
+    "paragraphs": 354,
+    "paragraphsDiffering": 0,
+    "withLeast100": "다음 쪽 부분의 그 행에 100을 주면 60문단의 줄이 한/글보다 100 아래로 간다"
+  },
+  "conclusion": "#627이 남겨 둔 경우는 지금 엔진이 한/글과 같다. 엔진을 바꾸지 않고 한/글 저장본을 시험 자료로 더해 고정한다."
+}

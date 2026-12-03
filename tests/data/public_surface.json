@@ -273,7 +273,7 @@
    "iter_paragraphs": {"kind": "method", "params": [["where", "K", true]], "returns": "Iterator[ParagraphPlace]"},
    "iter_runs": {"kind": "method", "params": [], "returns": "Iterator[Run]"},
    "outline": {"kind": "method", "params": [["max_chars", "K", true], ["max_items", "K", true], ["max_block_chars", "K", true], ["after", "K", true]], "returns": "TextOutline"},
-   "plain": {"kind": "method", "params": [["kwargs", "VK", false]], "returns": "str"},
+   "plain": {"kind": "method", "params": [["paragraph_separator", "K", true], ["section_separator", "K", true], ["include_tables", "K", true], ["tab_token", "K", true], ["masking_policy", "K", true], ["list_labels", "K", true], ["notes", "K", true], ["tracked_deletions", "K", true], ["kwargs", "VK", false]], "returns": "str"},
    "replace": {"kind": "method", "params": [["search", "P", false], ["replacement", "P", false], ["regex", "K", true], ["text_color", "K", true], ["underline_type", "K", true], ["underline_color", "K", true], ["char_pr_id_ref", "K", true], ["limit", "K", true], ["everywhere", "K", true]], "returns": "int"}
   },
   "parts": {

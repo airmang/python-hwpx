@@ -12,8 +12,8 @@
 지운 이름·인자를 부르면 대부분 새 자리와 한 줄 예를 알려 주는 오류가 난다. 테스트를 한 번 돌려 오류가 가리키는 대로
 고치고, 오류 없이 결과만 달라지는 것은 아래 표로 확인한다. 가장 먼저 바로 아래 `new()` 의 첫 줄을 본다.
 
-표의 왼쪽 열에는 6.12.0 에 있던 이름과 함께, 6.12.0 뒤 7.0 을 만드는 동안에만 있던 이름도 들어 있다(저장소의 main 을
-따라 쓴 경우를 위한 것이다). 6.12.0 에서 그 이름이 없었다면 그 줄은 건너뛴다.
+표의 "python-hwpx 6.x" 열은 PyPI 의 6.12.0 배포본에 있던 이름이다. 6.12.0 뒤 7.0 을 만드는 동안에만 있던 이름(저장소의
+main 을 따라 쓴 경우)은 "7.0 개발 중의" 를 붙여 적었다. 6.12.0 을 쓰던 코드라면 그 이름은 건너뛴다.
 
 ## 가장 먼저 볼 것 — `HwpxDocument.new()` 의 첫 줄
 
@@ -113,11 +113,11 @@ python-hwpx 만 7.0 으로 올리면 pip 가 충돌을 알리고 자동화 패�
 | `doc.text.markdown(...)`, `doc.text.markdown(rich=True, ...)`, `hwpx.tools.markdown_export.export_markdown` | `hwpx_automation.markdown.to_markdown(doc, ...)`, `to_markdown(doc, rich=True, ...)` |
 | `doc.text.html(...)`, `hwpx.tools.exporter.export_html` | `hwpx_automation.markdown.to_html(doc, ...)` |
 | `hwpx.tools.exporter.export_markdown` | `hwpx_automation.markdown.to_markdown(doc)` |
-| `hwpx.tools.markdown_export.equation_markdown` | `hwpx_automation.markdown.equation_markdown` |
+| 7.0 개발 중의 `hwpx.tools.markdown_export.equation_markdown` | `hwpx_automation.markdown.equation_markdown` |
 | `hwpx.HwpxMarkdownConverter`, `hwpx.ingest.*`, `hwpx.experimental` 의 ingest 7개 | `hwpx_automation.ingest.*` |
-| `hwpx.integrations.langchain.HwpxLoader`, `hwpx.integrations.llama_index.HwpxReader` | `hwpx_automation.integrations.langchain` / `.llama_index` |
-| `doc.tables.find_cell_by_label(label, ...)`, `form_slots(...)`, `fill_by_path(mappings, ...)` | `hwpx_automation.forms.find_cell_by_label(doc, label, ...)`, `form_slots(doc, ...)`, `fill_by_path(doc, mappings, ...)` |
-| `doc.fields.choices()`, `doc.fields.choose(selections)` | `hwpx_automation.forms.form_choices(doc)`, `choose(doc, selections)` |
+| 7.0 개발 중의 `hwpx.integrations.langchain.HwpxLoader`, `hwpx.integrations.llama_index.HwpxReader` | `hwpx_automation.integrations.langchain` / `.llama_index` |
+| `doc.tables.find_cell_by_label(label, ...)`, `fill_by_path(mappings, ...)`, 7.0 개발 중의 `form_slots(...)` | `hwpx_automation.forms.find_cell_by_label(doc, label, ...)`, `form_slots(doc, ...)`, `fill_by_path(doc, mappings, ...)` |
+| 7.0 개발 중의 `doc.fields.choices()`, `doc.fields.choose(selections)` | `hwpx_automation.forms.form_choices(doc)`, `choose(doc, selections)` |
 | `hwpx.merge_template_rows`·`load_mail_merge_rows`·`inspect_mail_merge_placeholders`·`MAIL_MERGE_REPORT_VERSION`, `hwpx.tools.mail_merge` | `hwpx_automation.mail_merge.*` |
 | `hwpx.experimental.render_layout_preview`·`LayoutPreview`·`PreviewPage`·`render_document_viewer`·`DocumentViewer`, `hwpx.tools.layout_preview`·`document_viewer` | `hwpx_automation.preview.*` |
 | `hwpx.equation.render_equation`·`EquationRender`·`LABEL_*`·`latex_to_mathml`·`latex2mathml_available`·`MathMLUnavailableError` | `hwpx_automation.preview.*` |
@@ -259,13 +259,13 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 
 | python-hwpx 6.x | python-hwpx 7.0 |
 |---|---|
-| 모델 `Document`·`Section` 의 `add_paragraph(run_attributes=, inherit_outline=, <XML 속성>=)` | 없어졌다. 돌려받은 문단의 속성으로 쓴다 |
+| 모델 `Document`·`Section` 의 `add_paragraph(run_attributes=, <XML 속성>=)`(7.0 개발 중에는 `inherit_outline=` 도) | 없어졌다. 돌려받은 문단의 속성으로 쓴다 |
 | `header.add_paragraph(text, align="CENTER")` | `p = header.add_paragraph(text)`; `p.alignment = "CENTER"`. 머리말·바탕쪽·각주의 `add_paragraph` 가 `style=`·`para_pr_id_ref=`·`char_pr_id_ref=` 를 받는다 |
 | `header.apply_page_type` | `header.page_type`(읽고 쓰기). 옛 이름은 읽을 때도 쓸 때도 오류로 새 이름을 알려 준다 |
 | `properties.get_header()`·`get_footer()` | `properties.header()`·`footer()` |
 | `properties.start_numbering`·`set_start_numbering(...)` | `properties.start_numbers`·`set_start_numbers(...)` → `hwpx.objects.StartNumbers`(`hwpx.oxml.SectionStartNumbering` 은 없어졌다) |
 | `properties.add_master_page_reference(id_ref=)` | `add_master_page_reference(master_page_id=)`. `MasterPage` 도 받는다 |
-| `properties.remove_master_page_reference(id_ref)` | `remove_master_page_reference(master_page_id)`. `MasterPage` 도 받는다 |
+| 7.0 개발 중의 `properties.remove_master_page_reference(id_ref)` | `remove_master_page_reference(master_page_id)`. `MasterPage` 도 받는다 |
 
 ### 반환 형식만 바뀐 것
 
@@ -297,7 +297,7 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 |---|---|
 | `doc.text.runs()`·`blocks()` | `doc.text.iter_runs()`·`iter_blocks()`(문서 전체를 차례로 훑는 것은 `iter_`). 7.0 개발 중의 `paragraphs()`·`objects()` 도 `iter_paragraphs()`·`iter_objects()` |
 | `doc.shapes.add_line`·`add_rectangle`·`add_ellipse`·`add_arc`·`add_polygon`·`add_curve`·`add_connector` 의 `line_width='33'` | `line_width_mm=0.12`(0 은 선 없음) |
-| `doc.styles.ensure_border_fill(border_width='0.12 mm', base_border_fill_id=)` | `ensure_border_fill(border_width_mm=0.12, base_border_fill_id_ref=)`. 한/글 굵기 목록에 있는 값만 받는다(아래 "결과가 달라지는 것") |
+| `doc.styles.ensure_border_fill(border_width='0.12 mm')`(7.0 개발 중에는 `base_border_fill_id=` 도) | `ensure_border_fill(border_width_mm=0.12, base_border_fill_id_ref=)`. 한/글 굵기 목록에 있는 값만 받는다(아래 "결과가 달라지는 것") |
 | `doc.styles.apply_paragraph_format(paragraph_index=, paragraph_indexes=, line_spacing_percent=, border_width='0.12 mm')` | `apply_paragraph_format(paragraph=, paragraphs=, line_spacing=, border_width_mm=0.12)`. `paragraph=`·`paragraphs=` 는 번호와 문단 객체를 모두 받는다 |
 | `doc.styles.apply_list_format(paragraph_index=, paragraph_indexes=)` | `apply_list_format(paragraph=, paragraphs=)` |
 | `doc.styles.ensure_paragraph_format(base_para_pr_id=, line_spacing_percent=)` | `ensure_paragraph_format(base_para_pr_id_ref=, line_spacing=)` |
@@ -330,7 +330,7 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 |---|---|
 | `check_box.section_index`(구역 번호) | `check_box.section`(구역 객체). 번호는 `doc.sections.index(check_box.section)` |
 | `from hwpx.objects import PictureRef`, `PictureRef.picture_index`·`section_index`·`binary_item_id_ref`·`width`·`height` | 없어졌다: `doc.media.pictures` 의 `Picture`(`item_id`·`width`·`height`, 몇 번째는 tuple 순서) |
-| `ensure_border_fill(sides={"top": {"width": "0.4 mm"}})`, `apply_paragraph_format(border={"width": "0.4 mm"})` | `"width_mm": 0.4`(mm 수, 한/글 굵기 목록의 값). 옛 키는 `style-border-side-invalid`·`paragraph-border-invalid` 로 거부하며 문장이 `width_mm` 을 알려 준다 |
+| `apply_paragraph_format(border={"width": "0.4 mm"})`, 7.0 개발 중의 `ensure_border_fill(sides={"top": {"width": "0.4 mm"}})` | `"width_mm": 0.4`(mm 수, 한/글 굵기 목록의 값). 옛 키는 `style-border-side-invalid`·`paragraph-border-invalid` 로 거부하며 문장이 `width_mm` 을 알려 준다 |
 | `ContainerMember.rect`·`ellipse`·`polygon`·`line`·`text_box` 의 `line_width="33"`, `text_box(vert_align=)` | `line_width_mm=0.12`, `vertical_alignment=`(도형·`set_draw_text` 와 같은 이름) |
 | `doc.styles.bullet(id).para_head.align`(문자열) | `.para_head.alignment`(`Alignment`) |
 | `doc.styles.ensure_memo_shape(line_width=1)`(XML `lineWidth` 를 그대로 적음, 모델 `ensure_memo_shape` 도) | `ensure_memo_shape(line_width_mm=0.12)`. `lineWidth` 는 한/글 굵기 목록의 순번이고(0.12 mm → 1, 0.2 mm → 3) 목록의 값만 받는다. `memo_shape(id).line_width_mm` 은 순번이 아닌 값(`"0.6mm"`)을 한/글처럼 0.1 mm 로 읽는다 |
@@ -367,7 +367,7 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 | `table.get_cell_map()` | `table.cell_map` | 괄호를 뗀다 |
 | `doc.add_picture(..., line_width=33, align=)`, `paragraph.add_picture(binary_item_id_ref, ...)` | `line_width_mm=0.12, alignment=`, `item_id` | 값도 mm 로 |
 | `doc.add_paragraph(..., pageBreak="1")` | `p = doc.add_paragraph(...)`; `p.page_break = True` | 손으로 |
-| `ensure_border_fill(border_width="0.4 mm", sides={...: {"width": "0.4 mm"}})` | `border_width_mm=0.4`, `{"width_mm": 0.4}` | 값도 mm 수로 |
+| `ensure_border_fill(border_width="0.4 mm")`(7.0 개발 중에는 `sides={...: {"width": "0.4 mm"}}` 도) | `border_width_mm=0.4`, `{"width_mm": 0.4}` | 값도 mm 수로 |
 | `ensure_run(base_char_pr_id=)` | `base_char_pr_id_ref=` | 이름만 |
 | `RunStyle.text_color()` | `RunStyle.color` | 속성 |
 | `doc.notes.add_memo(anchor=p)` | `paragraph=p` | 이름만 |
