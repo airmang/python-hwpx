@@ -53,6 +53,11 @@
 - 끝(`hp:fieldEnd`)이 없는 누름틀(한/글이 저장한 견본 둘에 있다)이 든 문단을 `section.insert_paragraphs`나
   `paragraph.copy_to`로 같은 문서 안에 복사하면 복사본이 원본과 같은 id를 가져 id로 둘을 가를 수 없었다. 이제
   `paragraph.insert_after()`처럼 새 id를 준다. 다른 문서에서 조각조각 가져오는 문단은 전처럼 가져온 id를 지킨다(#807).
+- `section.insert_paragraphs`로 메모가 붙은 문단을 복사하면 복사본의 메모가 원본과 같은 번호·`zorder`·`ID`를 가졌다
+  (한/글은 번호가 같은 메모를 하나로 본다). 이제 `paragraph.insert_after()`·`note.copy_to()`처럼 메모마다 제 번호·`zorder`·
+  `ID`를 준다. 표 행 복사는 이미 그랬다(#807).
+- `doc.notes.attach`가 지운 메모를 받아 아무 메모도 가리키지 않는 필드를 만들던 것을, 문서를 바꾸기 전에
+  `note-memo-removed`로 거부한다(#807). 다른 문서의 걸리지 않은 메모는 전처럼 이 문서로 옮겨 온다.
 - 반쯤 하다 실패하거나 코드 없는 오류를 내던 호출 넷이 먼저 확인하고 코드로 거부한다. 문서는 바이트까지 그대로다(#807).
   - 짝 없는 서러게이트(예: `"x\ud800"`)를 문단 글로 주면 옛 글을 지운 뒤 `UnicodeEncodeError`가 나고 저장이 거부됐다.
     이제 글을 쓰는 모든 길이 쓰기 전에 `text-invalid-xml-character`로 거부한다. XML이 금하는 제어 문자는 전처럼 지운다.
