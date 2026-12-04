@@ -84,13 +84,14 @@ def _read_entries(
                 continue
             if info.file_size > max_entry_size:
                 raise ValueError(f"entry exceeds max_entry_size={max_entry_size}: {info.filename}")
-            total_size += info.file_size
+            payload = read_member(archive, info, limit=max_entry_size)
+            total_size += len(payload)
             if total_size > max_total_size:
                 raise ValueError(f"archive exceeds max_total_size={max_total_size}")
             entries.append(
                 _BufferedEntry(
                     info=info,
-                    payload=read_member(archive, info, limit=max_entry_size),
+                    payload=payload,
                 )
             )
     return tuple(entries)
