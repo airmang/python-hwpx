@@ -297,7 +297,11 @@ class BodyOpsResult:
 def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     find = str(op["find"])
     if not find:
-        raise ValueError("replace_text: find must not be empty")
+        raise HwpxValueError(
+            "replace_text: find must not be empty",
+            code="text-search-empty",
+            suggestion="Pass the text to look for.",
+        )
     replace = str(op.get("replace", ""))
     expected = int(op.get("count", 1))
     esc_find = html.escape(find, quote=False)
@@ -523,7 +527,11 @@ def _materialize_restyled_charpr(
 def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     find = str(op["find"])
     if not find:
-        raise ValueError("restyle_text: find must not be empty")
+        raise HwpxValueError(
+            "restyle_text: find must not be empty",
+            code="text-search-empty",
+            suggestion="Pass the text to look for.",
+        )
     expected = int(op.get("count", 1))
     from .oxml.color import normalize_color
 
