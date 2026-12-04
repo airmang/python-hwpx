@@ -32,6 +32,11 @@
 - `doc.notes.attach`는 다른 문서에 이미 걸린 메모를 `note-memo-other-document`로 거부한다. 전에는 이 문서에 복사본을
   걸고 원래 문서의 메모를 돌려줘서, 돌려받은 객체로 고친 글이 이 문서에 남지 않았다. 아직 걸리지 않은 메모는 전처럼
   옮겨 온다(#807).
+- `apply_body_ops`의 `replace_text`·`restyle_text`가 빈 `find`를 `text-search-empty`로 거부하고, 겹치는 자리는 한 번만
+  센다. `restyle_text`는 한 run에 든 여러 자리를 한 번만 바꿔 태그가 깨지거나 `charPr`이 겹쳐 생기지 않는다. 빈 문단에
+  `set_paragraph_text`·`insert_paragraph_by_clone`으로 글을 넣어도 `<hp:p>`·`<hp:run>`이 남는다. `insert_document`를 맨 앞에
+  넣을 때 연결선과 문단 링크가 새 개체를 따라가고, 쓸 수 없는 글자(짝 없는 서러게이트)는 쓰기 전에 거부하며,
+  `content.hpf` 메타데이터를 고칠 때 `opf:creator` 같은 요소 이름이 유지된다(#899).
 - 차례의 `ContentsLevel`을 0부터 센다. 한/글은 대화상자의 '3 수준'을 2로 저장하고 2로 저장된 차례를 1~3 수준으로 다시
   만든다. 전에는 `add_table_of_contents(levels=2)`가 2를 써서 한/글이 3수준까지 모았고, `TableOfContents.levels`는 한/글
   차례를 한 수준 적게 읽었다. 이제 `levels=N`은 `N-1`을 쓰고 `levels`는 저장된 값에 1을 더해 읽는다(#640).

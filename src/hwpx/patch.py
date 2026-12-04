@@ -226,12 +226,19 @@ def _nothing_applied_counts(result: Any) -> dict[str, Any]:
         changes["discarded"] = (*getattr(result, "discarded", ()), *applied)
     transcript = getattr(result, "transcript", ())
     if any(isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply") for entry in transcript):
+        discarded_entries = tuple(
+            {**entry, "status": "discarded"}
+            for entry in transcript
+            if isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply")
+        )
         changes["transcript"] = tuple(
             {**entry, "status": "discarded"}
             if isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply")
             else entry
             for entry in transcript
         )
+        if not hasattr(result, "applied") and hasattr(result, "discarded"):
+            changes["discarded"] = (*getattr(result, "discarded", ()), *discarded_entries)
     return changes
 
 
@@ -1026,7 +1033,7 @@ def _refuse_line_break_outside_paragraph(element: str) -> None:
 
 def _refuse_invalid_xml_characters(values: Mapping[str, str] | Sequence[str], *, argument: str) -> None:
     """Refuse text holding a character XML 1.0 does not allow (U+0000-U+0008, U+000B, U+000C, U+000E-U+001F,
-    U+FFFE, U+FFFF) before anything is built: written into a part it makes the XML unreadable."""
+    U+D800-U+DFFF, U+FFFE, U+FFFF) before anything is built: written into a part it makes the XML unreadable."""
 
     from .errors import HwpxValueError
 
@@ -1043,7 +1050,7 @@ def _refuse_invalid_xml_characters(values: Mapping[str, str] | Sequence[str], *,
 
 
 #: Characters XML 1.0 does not allow in text (a tab, a line feed and a carriage return are allowed).
-_INVALID_XML_CHARACTER_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_INVALID_XML_CHARACTER_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _namespace_declarations(tag: str, start: int) -> dict[str, str]:
