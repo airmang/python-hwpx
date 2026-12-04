@@ -25,6 +25,10 @@
 - `doc.notes.attach`는 다른 문서에 이미 걸린 메모를 `note-memo-other-document`로 거부한다. 전에는 이 문서에 복사본을
   걸고 원래 문서의 메모를 돌려줘서, 돌려받은 객체로 고친 글이 이 문서에 남지 않았다. 아직 걸리지 않은 메모는 전처럼
   옮겨 온다(#807).
+- 망가진 `.hwp`(CFB)의 FAT·DIFAT 순환·중복과 잘린 디렉터리·미니 FAT 섹터를 `hwp5-damaged`로 거부한다. 전에는
+  `struct.error`가 나거나 같은 섹터를 되풀이해 읽었다. `validate_package`·`hwpx-unpack`·`hwpx-repair`와 공유 읽기는 실제로
+  풀린 바이트로 항목별·전체 압축 해제 상한을 센다. HWPX→HWP 변환과 OWPML 검사는 문서를 여는 것과 같은 안전한
+  XML 파서를 쓴다.
 
 ## [7.1.0] - 2026-12-03
 

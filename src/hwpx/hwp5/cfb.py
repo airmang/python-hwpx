@@ -230,7 +230,7 @@ class CompoundFile:
         return chain
 
     def _read_directory(self, first_sector: int) -> list[DirectoryEntry]:
-        chunks: list[bytes] = []
+        chunks: list[bytes | memoryview] = []
         for s in self._chain(first_sector, "directory"):
             chunk = self._sector(s)
             if len(chunk) < self.sector_size:
@@ -278,7 +278,7 @@ class CompoundFile:
         if first_sector == ENDOFCHAIN or count == 0:
             return []
         chain = self._chain(first_sector, "mini FAT")
-        chunks: list[bytes] = []
+        chunks: list[bytes | memoryview] = []
         for s in chain:
             chunk = self._sector(s)
             if len(chunk) < self.sector_size:
