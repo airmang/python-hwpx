@@ -87,6 +87,56 @@ PY
 
 PyPI 패키지에는 예제 HWPX 파일이 포함되지 않으므로, 직접 확보한 문서를 대상으로 테스트하거나 저장소의 `examples/` 디렉터리를 사용하세요.
 
+## 배포한 앱에서 점검하기
+
+`HwpxDocument.new()`와 `hwpx.templates.blank_document_bytes()`는 패키지에 든 빈 문서 틀
+`hwpx/data/Skeleton.hwpx`를 읽어 문서를 만듭니다. 정상 wheel에는 이 파일이 들어 있습니다. 엔진은
+패키지 자원(`hwpx.data`)을 먼저 찾고, 없으면 개발 체크아웃의 `examples/Skeleton.hwpx`를 찾습니다. 둘 다
+없으면 다음 예외를 냅니다.
+
+```text
+FileNotFoundError: Could not locate Skeleton.hwpx; ensure the template asset is packaged.
+```
+
+이 파일은 `new()`를 부를 때 처음 읽습니다. 그래서 `import hwpx`가 성공해도 빈 문서를 만들 수 있다는 뜻은
+아닙니다. 저장소 체크아웃에서 돌리면 `examples/`로 대신 찾아지므로, 점검은 저장소 **밖**에서, 최종 배포
+산출물(설치한 환경, 앱 번들, 컨테이너 이미지)로 합니다.
+
+```python
+import tempfile
+from pathlib import Path
+
+import hwpx
+from hwpx import HwpxDocument
+
+doc = HwpxDocument.new()  # 여기서 빈 문서 틀을 읽는다
+doc.add_paragraph("배포 점검")
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "check.hwpx"
+    doc.save(path)
+    reopened = HwpxDocument.open(path)
+    assert "배포 점검" in reopened.text.plain()
+print("python-hwpx", hwpx.__version__, "OK")
+```
+
+앱 시작 때 같은 점검을 한 번 돌리면, 문서를 만드는 요청이 처음 들어올 때가 아니라 시작할 때 문제를 알 수
+있습니다.
+
+위 예외가 나면 어디서 빠졌는지에 따라 고칩니다.
+
+- **일반 설치(pip, uv)**: 설치가 깨진 것입니다. 같은 버전을 다시 설치합니다.
+  `python -m pip install --force-reinstall --no-deps python-hwpx==<버전>`
+- **앱 번들**: 번들러가 파이썬 파일만 담고 패키지 데이터를 빠뜨린 것입니다. 패키지 데이터를 담도록 설정하고
+  다시 빌드합니다. 예를 들어 PyInstaller는 기본 설정으로 빌드하면 이 파일이 빠져 위 예외가 나고,
+  `--collect-data hwpx`를 주면 담깁니다(PyInstaller 6.22.3, python-hwpx 7.1.0에서 확인). 다른 번들러도
+  `hwpx/data/` 아래 파일이 산출물에 들어가는지 확인합니다.
+
+앱이 따로 보관한 빈 서식으로 문서를 만들고 싶다면 그 파일을 `HwpxDocument.open(...)`으로 열어 편집합니다.
+이것은 `new()`와 같지 않습니다. `new()`는 작성자·마지막 저장자를 비우고 만든 날짜·고친 날짜를 지금으로
+적지만, `open()`은 서식 파일에 적힌 메타데이터를 그대로 둡니다. 필요하면
+`doc.package.set_document_metadata(...)`로 고칩니다. `blank_document_bytes` 같은 엔진 함수를 바꿔 끼우지는
+마세요.
+
 ## 테스트 실행 (선택 사항)
 
 개발 환경을 준비했다면 단위 테스트로 기본 동작을 검증하세요.
