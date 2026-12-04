@@ -43,11 +43,29 @@ _NON_UNIQUE_PARA_ID = "2147483648"
 #: numbers filled), and dropped the 표/그림/수식 list for 29/27/23 (bits 2/4/8);
 #: without 16 it made no title entries. A title TOC is 17; ``lists`` adds the
 #: measured 표/그림/수식 bits to it (17 to 31, the values Hangul was seen to build).
-_TOC_COMMAND = (
-    "TableOfContents:set:140:ContentsMake:uint:{make} ContentsStyles:wstring:0: "
-    "ContentsLevel:int:{level} ContentsAutoTabRight:int:0 "
-    "ContentsLeader:int:{leader} ContentsHyperlink:bool:{hyperlink}  "
-)
+#:
+#: 스타일로 모으기 (measured in the Hangul 2024 차례 만들기 dialog, saved as HWPX):
+#: bit 32 turns it on -- 33 with styles only, 49 with outline paragraphs too --
+#: and ``ContentsStyles`` holds the style names, each followed by ``;``, with the
+#: outline styles the levels cover first when outline paragraphs are collected too
+#: (``개요 1;개요 2;개요 3;모음갑;모음을;``), its length in characters before the
+#: names. Hangul greys out 하이퍼링크 for it and saves ``ContentsHyperlink:bool:0``.
+#: ``ContentsLevel`` counts from 0: Hangul's "3 수준" is 2, and a TOC saved with 2
+#: was rebuilt by Hangul with levels 1 to 3. ``set:N`` is the length of the items
+#: after it, the last of the two closing spaces not counted (140, 148, 164 measured).
+_TOC_STYLES_BIT = 32
+
+
+def toc_command(*, make: int, styles: str, level: int, leader: int, hyperlink: bool) -> str:
+    """The ``TableOfContents:set`` Command Hancom writes for these values (*level* is
+    ``ContentsLevel``, counted from 0; *styles* is the ``ContentsStyles`` text)."""
+
+    items = (
+        f"ContentsMake:uint:{make} ContentsStyles:wstring:{len(styles)}:{styles} "
+        f"ContentsLevel:int:{level} ContentsAutoTabRight:int:0 "
+        f"ContentsLeader:int:{leader} ContentsHyperlink:bool:{1 if hyperlink else 0}  "
+    )
+    return f"TableOfContents:set:{len(items) - 1}:{items}"
 
 #: ``hh:tabItem/@leader`` names indexed by the leader code the TOC Command
 #: (``ContentsLeader``) and the inline ``hp:tab/@leader`` use. Hancom draws
@@ -59,8 +77,9 @@ TOC_LISTS = {"headings": 16, "tables": 2, "pictures": 4, "equations": 8}
 _TOC_MAKE_BASE = 1
 
 
-def toc_make_value(lists: Sequence[str]) -> int:
-    """The ``ContentsMake`` value for *lists* (names from :data:`TOC_LISTS`); refuses anything unmeasured."""
+def toc_make_value(lists: Sequence[str], *, styles: bool = False) -> int:
+    """The ``ContentsMake`` value for *lists* (names from :data:`TOC_LISTS`), collecting by style
+    too when *styles*; refuses anything unmeasured."""
 
     if isinstance(lists, str) or not all(isinstance(name, str) for name in lists):
         raise _toc_refuse(f"lists must be a sequence of list names; got {lists!r}", "toc-lists-value",
@@ -69,14 +88,92 @@ def toc_make_value(lists: Sequence[str]) -> int:
     if unknown:
         raise _toc_refuse(f"unknown TOC list(s) {unknown}; known: {', '.join(TOC_LISTS)}", "toc-lists-value",
                           "Pass names from headings, tables, pictures, equations.", requested=repr(list(lists)))
+    if styles:
+        others = sorted(set(lists) - {"headings"})
+        if others:
+            raise _toc_refuse(
+                f"a TOC collecting by style together with {others} was not measured in Hangul",
+                "toc-lists-unmeasured",
+                "Collect by style with lists=(\"headings\",) or lists=() (styles only), or leave styles out.",
+                requested=repr(list(lists)),
+            )
+        return _TOC_MAKE_BASE + _TOC_STYLES_BIT + (TOC_LISTS["headings"] if "headings" in lists else 0)
     if "headings" not in lists:
         raise _toc_refuse(
             "a TOC without the headings list was not measured in Hangul (it made no title entries)",
             "toc-lists-unmeasured",
-            "Include \"headings\"; tables, pictures and equations are added to it.",
+            "Include \"headings\"; tables, pictures and equations are added to it. "
+            "To collect paragraphs of chosen styles only, pass styles=[...] with lists=().",
             requested=repr(list(lists)),
         )
     return _TOC_MAKE_BASE + sum(TOC_LISTS[name] for name in set(lists))
+
+
+def _para_style_named(doc: HwpxDocument, name: str) -> Any:
+    for style in doc.oxml.styles.values():
+        if (style.name or "") == name and (style.type or "PARA").upper() == "PARA":
+            return style
+    return None
+
+
+def check_toc_styles(doc: HwpxDocument, styles: Sequence[str], *, outline: bool, levels: int) -> tuple[str, ...]:
+    """*styles* as the names a style TOC collects; refuses, before anything is written, what Hancom
+    could not be given: not a sequence of names, an empty or repeated name, a ``;`` (the separator)
+    or a character outside the BMP in it, no paragraph style of that name, or an outline style the
+    outline levels already collect."""
+
+    def refuse(message: str, **context: Any) -> HwpxValueError:
+        return _toc_refuse(message, "toc-styles-value",
+                           "Pass the names of the document's paragraph styles, e.g. styles=[\"모음갑\"] "
+                           "(doc.styles.names lists them).", **context)
+
+    if isinstance(styles, str) or not all(isinstance(name, str) for name in styles):
+        raise refuse(f"styles must be a sequence of style names; got {styles!r}", requested=repr(styles))
+    names = tuple(styles)
+    for name in names:
+        if not name.strip() or ";" in name or any(ord(ch) > 0xFFFF for ch in name):
+            raise refuse(f"style name {name!r} cannot go into a TOC command (empty, ';' or a non-BMP character)",
+                         requested=name)
+        if names.count(name) > 1:
+            raise refuse(f"style {name!r} is given twice", requested=name)
+        style = _para_style_named(doc, name)
+        if style is None:
+            raise refuse(f"the document has no paragraph style named {name!r}", requested=name)
+        if outline:
+            level = doc.styles.outline_level(style.id)
+            if level is not None and level <= levels:
+                raise refuse(f"style {name!r} is outline level {level}, already collected with the outline levels",
+                             requested=name, level=level)
+    return names
+
+
+def toc_styles_text(doc: HwpxDocument, styles: Sequence[str], *, outline: bool, levels: int) -> str:
+    """The ``ContentsStyles`` text Hancom writes for *styles*: with the outline paragraphs also
+    collected, the outline styles of levels 1 to *levels* come first (as Hancom lists them)."""
+
+    if not styles:
+        return ""
+    names: list[str] = []
+    if outline:
+        for level in range(1, levels + 1):
+            style = doc.styles.outline_style(level)
+            if style is not None and style.name and style.name not in names:
+                names.append(style.name)
+    names.extend(name for name in styles if name not in names)
+    return "".join(f"{name};" for name in names)
+
+
+def toc_collects(values: dict[str, str]) -> tuple[bool, tuple[str, ...]]:
+    """Whether the TOC described by Command *values* collects outline paragraphs, and the style
+    names it collects (``ContentsMake`` bits 16 and 32; ``ContentsStyles``)."""
+
+    make_text = values.get("ContentsMake", "")
+    make = int(make_text) if make_text.isdigit() else None
+    outline = make is None or bool(make & TOC_LISTS["headings"])
+    styles: tuple[str, ...] = ()
+    if make is None or make & _TOC_STYLES_BIT:
+        styles = tuple(name for name in values.get("ContentsStyles", "").split(";") if name)
+    return outline, styles
 
 
 def toc_lists(make: int) -> tuple[str, ...]:
@@ -381,11 +478,12 @@ def add_native_toc(
     title: str = "<제목 차례>",
     level: int = 2,
     leader: int = 3,
-    hyperlink: bool = True,
+    hyperlink: bool | None = None,
     dirty: bool | None = None,
     headings: Sequence[Any] | None = None,
     section: int = 0,
     lists: Sequence[str] = ("headings",),
+    styles: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Insert a Hancom-native TABLEOFCONTENTS field region at ``at_index`` of section *section*.
 
@@ -408,8 +506,24 @@ def add_native_toc(
     Entry paragraphs get a right tab stop at the text edge of the first
     section with the ``leader`` fill (a code from 0 to 11: 0 none, 3 the
     dotted leader of Hancom's own TOC), so page numbers line up on the right.
+
+    *level* is Hancom's ``ContentsLevel``, counted from 0: the default 2 is its
+    "3 수준" (outline levels 1 to 3). *styles* names paragraph styles Hancom
+    collects too (차례 만들기 > 스타일로 모으기); with ``lists=()`` only those. A
+    style TOC carries no links (Hancom greys 하이퍼링크 out for it), so
+    *hyperlink* defaults to ``True`` without *styles* and ``False`` with them.
     """
-    make = toc_make_value(lists)
+    make = toc_make_value(lists, styles=bool(styles))
+    styles = check_toc_styles(doc, styles, outline="headings" in lists, levels=level + 1)
+    if hyperlink is None:
+        hyperlink = not styles
+    elif hyperlink and styles:
+        raise _toc_refuse(
+            "Hancom makes no links in a TOC collected by style (its 하이퍼링크 box is greyed out)",
+            "toc-styles-hyperlink",
+            "Leave hyperlink out (or pass False) for a TOC with styles.",
+            styles=list(styles),
+        )
     if isinstance(leader, bool) or not 0 <= leader < len(_TAB_LEADER_NAMES):
         raise HwpxValueError(
             f"leader must be a tab leader code from 0 to {len(_TAB_LEADER_NAMES) - 1}, got {leader!r}",
@@ -448,7 +562,8 @@ def add_native_toc(
     _param(params, "integerParam", "Prop", "8")
     _param(
         params, "stringParam", "Command",
-        _TOC_COMMAND.format(make=make, level=level, leader=leader, hyperlink=1 if hyperlink else 0),
+        toc_command(make=make, styles=toc_styles_text(doc, styles, outline="headings" in lists, levels=level + 1),
+                    level=level, leader=leader, hyperlink=hyperlink),
         preserve=True,
     )
     t = ET.SubElement(run, f"{_HP}t")
@@ -725,19 +840,32 @@ def _clean(text: str) -> str:
     return " ".join(text.replace("\t", " ").replace("\n", " ").split())
 
 
-def toc_headings(doc: HwpxDocument, levels: int, *, exclude: Sequence[Any] = ()) -> list[tuple[Any, int, str]]:
+def toc_headings(
+    doc: HwpxDocument,
+    levels: int,
+    *,
+    exclude: Sequence[Any] = (),
+    outline: bool = True,
+    styles: Sequence[str] = (),
+) -> list[tuple[Any, int, str]]:
     """``(paragraph, level, entry text)`` for the body paragraphs a TOC of *levels* collects: outline
-    paragraphs of level 1 to *levels* that are not marked 차례 숨기기 and hold text. The entry text is
-    the paragraph's number and its text, as Hancom writes an entry (``1. 개요 첫 번째``)."""
+    paragraphs of level 1 to *levels* (when *outline*) and paragraphs of the *styles* (as level 1)
+    that are not marked 차례 숨기기 and hold text. The entry text is the paragraph's number and its
+    text, as Hancom writes an entry (``1. 개요 첫 번째``)."""
 
     skip = {id(element) for element in exclude}
+    wanted = set(styles)
     labels = _outline_labels(doc)
     found = []
     for paragraph in doc.paragraphs:
         element = paragraph.element
-        level = paragraph.outline_level
-        if id(element) in skip or not 1 <= level <= levels or _hidden_from_toc(element):
+        if id(element) in skip or _hidden_from_toc(element):
             continue
+        level = paragraph.outline_level
+        if not (outline and 1 <= level <= levels):
+            if not wanted or _style_name(doc, element)[0] not in wanted:
+                continue
+            level = 1
         text = _clean(paragraph.text)
         if not text:
             continue
@@ -825,8 +953,9 @@ def rebuild_toc(doc: HwpxDocument, begin: Any) -> None:
     """Rewrite the heading entries of the TOC opened by *begin* from the document's outline paragraphs.
 
     The entries of its first block (up to the next 차례 제목 paragraph: "<표 차례>" …) are replaced by one
-    entry per outline paragraph of level 1 to its ``ContentsLevel`` (not marked 차례 숨기기), in
-    document order, with the paragraph's number and text, its level's 차례 N style and the look of
+    entry per paragraph it collects (not marked 차례 숨기기), in document order: outline paragraphs of
+    level 1 to ``ContentsLevel`` + 1 (Hancom counts that from 0) and paragraphs of the styles in
+    ``ContentsStyles`` when it collects by style (``ContentsMake`` bits 16 and 32), with the paragraph's number and text, its level's 차례 N style and the look of
     the entries it had; linked to the heading when the TOC links (``ContentsHyperlink``). Page numbers
     are left empty and the field is marked ``dirty``: Hancom fills them in -- and builds the region
     again by its own rules -- the next time it opens the document. Other blocks stay as they are.
@@ -834,6 +963,7 @@ def rebuild_toc(doc: HwpxDocument, begin: Any) -> None:
 
     values = toc_command_values(_param_text(begin, "Command"))
     level_text = values.get("ContentsLevel", "")
+    outline, styles = toc_collects(values)
     if not level_text.isdigit():
         raise _toc_refuse(
             "the table of contents does not say how many outline levels it collects (ContentsLevel)",
@@ -860,7 +990,8 @@ def rebuild_toc(doc: HwpxDocument, begin: Any) -> None:
     leader_text = values.get("ContentsLeader", "3")
     leader = int(leader_text) if leader_text.isdigit() and int(leader_text) < len(_TAB_LEADER_NAMES) else 3
     new_entries = []
-    for heading, level, text in toc_headings(doc, int(level_text), exclude=region):
+    for heading, level, text in toc_headings(doc, int(level_text) + 1, exclude=region, outline=outline,
+                                             styles=styles):
         anchor = ""
         if hyperlink:
             before = heading.element.get("id")
@@ -907,31 +1038,47 @@ def add_table_of_contents(
     index: int = 0,
     section: int = 0,
     title: str = "<제목 차례>",
-    levels: int = 2,
+    levels: int = 3,
     leader: str = "DASH",
-    hyperlink: bool = True,
+    hyperlink: bool | None = None,
     lists: Sequence[str] = ("headings",),
+    styles: Sequence[str] = (),
 ) -> Any:
     """Put a TOC of the document's outline paragraphs of level 1 to *levels* at paragraph *index* of
     *section*, written as Hancom writes one, and return it (``refresh_on_open`` on, page numbers empty).
 
-    *lists* says what Hancom collects when it builds the table: ``headings`` always, plus any of
-    ``tables``, ``pictures`` and ``equations`` (a 표/그림/수식 차례 block each, built by Hancom when it
-    opens the document; only the heading entries are written here)."""
+    *lists* says what Hancom collects when it builds the table: ``headings`` (the outline
+    paragraphs), plus any of ``tables``, ``pictures`` and ``equations`` (a 표/그림/수식 차례 block
+    each, built by Hancom when it opens the document; only the heading entries are written here).
+    *styles* names paragraph styles whose paragraphs are collected too (Hancom's 스타일로 모으기),
+    as level-1 entries; with ``lists=()`` only those. A TOC with *styles* has no links: Hancom
+    greys 하이퍼링크 out for it, so *hyperlink* defaults to ``True`` without *styles* and to
+    ``False`` with them. *levels* defaults to Hancom's own 3."""
 
-    toc_make_value(lists)  # refuse an unknown or unmeasured choice before anything is written
+    toc_make_value(lists, styles=bool(styles))  # refuse an unknown or unmeasured choice before anything is written
 
     if isinstance(levels, bool) or not isinstance(levels, int) or not 1 <= levels <= 10:
         raise _toc_refuse(f"levels must be an int from 1 to 10; got {levels!r}", "toc-levels-value",
-                          "Pass how many outline levels the table collects (Hancom's default is 2).",
+                          "Pass how many outline levels the table collects (Hancom's default is 3).",
                           requested=repr(levels))
     if leader not in _TAB_LEADER_NAMES:
         raise _toc_refuse(f"leader must be one of {', '.join(_TAB_LEADER_NAMES)}; got {leader!r}",
                           "toc-leader-value", "Pass 'DASH' for Hancom's dotted leader, 'NONE' for none.",
                           requested=repr(leader))
-    if not isinstance(title, str) or not isinstance(hyperlink, bool):
+    if not isinstance(title, str) or not (hyperlink is None or isinstance(hyperlink, bool)):
         raise _toc_refuse("title must be a str and hyperlink True or False", "toc-levels-value",
                           "Pass the title shown over the entries, e.g. '<제목 차례>'.")
+    outline = "headings" in lists
+    styles = check_toc_styles(doc, styles, outline=outline, levels=levels)
+    if hyperlink is None:
+        hyperlink = not styles
+    elif hyperlink and styles:
+        raise _toc_refuse(
+            "Hancom makes no links in a TOC collected by style (its 하이퍼링크 box is greyed out)",
+            "toc-styles-hyperlink",
+            "Leave hyperlink out (or pass False) for a TOC with styles.",
+            styles=list(styles),
+        )
     # Where it goes, before anything is written: an index past the section's paragraphs was refused
     # by the insertion (a bare IndexError), after the headings had been given their anchor ids.
     sections = doc.oxml.sections
@@ -948,18 +1095,22 @@ def add_table_of_contents(
                           "toc-place-value", "Pass where the table goes among the section's paragraphs (0: first).",
                           requested=repr(index), count=count)
     index = place
-    headings = toc_headings(doc, levels)
+    headings = toc_headings(doc, levels, outline=outline, styles=styles)
     if not headings:
+        kinds = [f"outline paragraph of level 1 to {levels}"] if outline else []
+        if styles:
+            kinds.append(f"paragraph of the styles {', '.join(styles)}")
         raise _toc_refuse(
-            f"the document has no outline paragraph of level 1 to {levels} to list",
+            f"the document has no {' or '.join(kinds)} to list",
             "toc-no-headings",
-            "Add headings first (doc.add_heading), or give a paragraph an outline level.",
-            levels=levels,
+            "Add headings first (doc.add_heading), or give a paragraph an outline level"
+            + (" or one of the styles." if styles else "."),
+            levels=levels, **({"styles": list(styles)} if styles else {}),
         )
-    summary = add_native_toc(doc, at_index=index, title=title, level=levels,
+    summary = add_native_toc(doc, at_index=index, title=title, level=levels - 1,
                              leader=_TAB_LEADER_NAMES.index(leader), hyperlink=hyperlink, dirty=True,
                              headings=[heading for heading, _level, _text in headings], section=section,
-                             lists=lists)
+                             lists=lists, styles=styles)
     toc = next(toc for toc in list_tables_of_contents(doc) if toc.element.get("id") == summary["tocFieldId"])
     toc.rebuild()
     return toc
