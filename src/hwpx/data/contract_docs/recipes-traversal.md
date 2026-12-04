@@ -100,6 +100,83 @@ print("빨간 런:", len(red_runs))
 `column + col_span` 열이다. 라벨 글자로 칸을 찾는 탐색(`find_cell_by_label`)은 7.0에서
 python-hwpx-automation(`hwpx_automation.forms`)으로 옮겼다.
 
+## 병합 머리글·중첩 표를 원문 위치와 함께 읽기
+
+검색·RAG용으로 표 값을 뽑을 때는 값마다 "어느 머리글 아래인지"와 "원문의 어디인지"가 함께 있어야 한다.
+`cell_map`의 자리마다 병합 시작 칸(`anchor`)·크기(`span`)가 있고, `header_rows`는 위에서부터 제목
+칸(`is_header`, 한/글의 제목 셀)만으로 된 행 수다. 이 둘로 열마다 위→아래 머리글 경로를 만들고, 칸 안의
+표(`cell.tables`)는 부모 칸의 위치를 달고 내려간다.
+
+```python
+from hwpx import HwpxDocument
+
+
+def header_paths(table):
+    """열마다 제목 행의 글을 위에서 아래로. 제목 칸이 없는 표는 빈 경로다."""
+    grid = table.cell_map
+    paths = []
+    for column in range(table.column_count):
+        labels, seen = [], set()
+        for row in range(table.header_rows):
+            position = grid[row][column]
+            label = position.cell.text.strip()
+            if label and position.anchor not in seen:
+                labels.append(label)
+            seen.add(position.anchor)
+        paths.append(tuple(labels))
+    return paths
+
+
+def read_table(table, where, parent=None):
+    caption = table.caption
+    yield {"where": where, "caption": caption.text if caption else None, "parent": parent}
+    grid = table.cell_map
+    headers = header_paths(table)
+    for row in range(table.header_rows, table.row_count):
+        for column in range(table.column_count):
+            position = grid[row][column]
+            top, left = position.anchor
+            if left != column:  # 가로 병합이 덮은 자리: 시작 열에서 읽었다
+                continue
+            height, width = position.span
+            cell_where = (*where, f"행 {row + 1}", f"열 {column + 1}")
+            yield {
+                "where": cell_where,
+                "text": position.cell.text.strip(),
+                "headers": headers[column:column + width],
+                "anchor": (top, left),
+                "span": (height, width),
+                "merged_from_row": top + 1 if top != row else None,
+                "parent": parent,
+            }
+            if top == row:  # 세로 병합 칸 안의 표는 시작 행에서 한 번만
+                for number, inner in enumerate(position.cell.tables, 1):
+                    yield from read_table(inner, (*cell_where, f"표 {number}"), parent=cell_where)
+
+
+document = HwpxDocument.open("input.hwpx")
+for s, section in enumerate(document.sections, 1):
+    for p, paragraph in enumerate(section.paragraphs, 1):
+        for t, table in enumerate(paragraph.tables, 1):
+            for record in read_table(table, (f"구역 {s}", f"문단 {p}", f"표 {t}")):
+                print(record)
+```
+
+머리글 `지점`이 `기한`·`금액` 두 열에 가로로 병합된 표라면, 행 `회원`의 `8일`은 `headers`가
+`[("지점", "기한")]`, `500원`은 `[("지점", "금액")]`이다. 두 열에 걸친 칸은 두 경로를 다 가진다.
+
+- **세로 병합**: 병합이 덮은 행에도 값이 한 번 더 나오고 `merged_from_row`가 시작 행을 가리킨다. 그
+  행에 조건이 걸렸다는 것은 원문의 병합이 말하는 사실이다. 병합되지 않은 빈 칸은 빈 글로 남기고,
+  위 행의 값을 채워 넣지 않는다.
+- **위치**: `where`의 번호는 1부터 센다. `document.sections[구역-1].paragraphs[문단-1].tables[표-1]`,
+  `table.cell(행-1, 열-1)`, `cell.tables[표-1]`로 원문의 그 칸까지 되짚어 갈 수 있다. 번호는 지금 판의
+  순서라서, 앞에 문단이나 표를 넣으면 바뀐다.
+- **제목 칸**: 제목 칸 표시가 없거나 한 행의 일부에만 있으면 `header_rows`가 0이고 경로도 비어 있다.
+  첫 행을 머리글로 볼지는 읽는 쪽이 정한다. 레시피는 이것을 추정하지 않는다.
+- **비정상 표**: 칸이 겹치면 `ValueError`, 덮지 않은 자리가 있으면 `IndexError`가 나고, 표를 고쳐
+  읽지 않는다.
+- **글상자**: 칸 안 글상자의 글은 `cell.text`에 들지 않는다. `paragraph.shapes`의 `draw_text`로 읽는다.
+
 ## 메모와 누름틀(필드) 나열하기
 
 ```python
