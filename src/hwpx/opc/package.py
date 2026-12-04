@@ -1851,6 +1851,45 @@ class HwpxPackage:
         if tree is not None:
             self.set_part(self.main_content.full_path, tree)
 
+    def _snapshot_state(self) -> tuple[Any, ...]:
+        """What a save or a validation may change in this package, for :meth:`_restore_state`.
+
+        The part payloads are bytes, so a copy of the mapping keeps them as they are now."""
+
+        return (
+            dict(self._files),
+            list(self._zip_order),
+            self._mimetype,
+            self._rootfiles,
+            self._version,
+            self._verified_archive_digest,
+            self._verified_archive_report,
+            self._last_built_archive,
+            getattr(self, "_zip_records_outcome", None),
+        )
+
+    def _restore_state(self, state: tuple[Any, ...]) -> None:
+        """Put back what :meth:`_snapshot_state` took: a validation, or a save that was refused, leaves
+        the package holding the parts it held before the call (#902)."""
+
+        (
+            files,
+            zip_order,
+            self._mimetype,
+            self._rootfiles,
+            self._version,
+            self._verified_archive_digest,
+            self._verified_archive_report,
+            self._last_built_archive,
+            self._zip_records_outcome,
+        ) = state
+        changed = self._files != files or self._zip_order != zip_order
+        self._files.clear()
+        self._files.update(files)
+        self._zip_order[:] = zip_order
+        if changed:
+            self._invalidate_caches(self.CONTAINER_PATH)
+
     def _invalidate_caches(self, changed_path: str) -> None:
         if changed_path in {self.CONTAINER_PATH, self.main_content.full_path}:
             self._manifest_tree = None
