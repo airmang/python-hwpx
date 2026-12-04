@@ -837,3 +837,5 @@
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.page.set_footer: 인자 생김 keep_page_number", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.page.set_header: 인자 생김 keep_page_number", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
 {"date": "2026-12-03", "version": "7.0.0", "kind": "additive", "change": "doc.styles.ensure_outline_styles: 생김", "reason": "#811: 개요 스타일 만들기(ensure_outline_styles)와 머리말·꼬리말 쪽 번호 남기기(keep_page_number)"}
+{"date": "2026-12-04", "version": "7.1.0", "kind": "additive", "change": "doc.refs.add_table_of_contents: 인자 생김 styles", "reason": "차례 스타일로 모으기(styles=)와 TableOfContents.styles (#640)"}
+{"date": "2026-12-04", "version": "7.1.0", "kind": "additive", "change": "objects.TableOfContents.styles: 생김", "reason": "차례 스타일로 모으기(styles=)와 TableOfContents.styles (#640)"}
