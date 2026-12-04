@@ -374,7 +374,9 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # file passes four fifths of 256 KiB (tests/test_distribution_file_sizes.py).
     # +2: what the file says that Hancom reads differently from the engine, checked at a save
     # (oxml/definition_order.py, _document/save_checks.py, 087).
-    assert report["classifiedFiles"] == 187
+    # +2: the PyInstaller hook, so app bundles carry the package data (_pyinstaller/__init__.py,
+    # _pyinstaller/hook-hwpx.py, #889).
+    assert report["classifiedFiles"] == 189
 
 
 def test_gitless_cli_reproduces_literal_dynamic_import_failure_without_mutating_source(

@@ -28,11 +28,24 @@ def test_pyinstaller_finds_the_hook_through_the_entry_point() -> None:
     assert (Path(hook_dir) / "hook-hwpx.py").is_file()
 
 
-def test_the_hook_bundles_the_blank_template_and_the_other_data() -> None:
-    pytest.importorskip("PyInstaller.utils.hooks")
+def _hook_datas() -> list[tuple[str, str]]:
     (hook_dir,) = get_hook_dirs()
-    datas = runpy.run_path(str(Path(hook_dir) / "hook-hwpx.py"))["datas"]
-    bundled = {Path(source).name for source, _ in datas}
-    assert {"Skeleton.hwpx", "_glyph_table.json.gz"} <= bundled
-    assert any(name.endswith(".xsd") for name in bundled)
-    assert not any(name.endswith(".py") for name in bundled)
+    return runpy.run_path(str(Path(hook_dir) / "hook-hwpx.py"))["datas"]
+
+
+def test_the_hook_bundles_the_blank_template_and_the_other_data() -> None:
+    datas = _hook_datas()
+    placed = {Path(source).name: destination for source, destination in datas}
+    assert placed["Skeleton.hwpx"] == str(Path("hwpx", "data"))
+    assert placed["_glyph_table.json.gz"] == str(Path("hwpx", "form_fit"))
+    assert any(name.endswith(".xsd") for name in placed)
+    assert not any(Path(source).suffix in {".py", ".pyc"} for source, _ in datas)
+
+
+def test_the_hook_lists_what_pyinstallers_own_helper_lists() -> None:
+    hooks = pytest.importorskip("PyInstaller.utils.hooks")
+
+    def resolved(datas):
+        return sorted((str(Path(source).resolve()), destination) for source, destination in datas)
+
+    assert resolved(_hook_datas()) == resolved(hooks.collect_data_files("hwpx"))

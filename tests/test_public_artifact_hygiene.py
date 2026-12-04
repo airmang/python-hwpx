@@ -45,6 +45,8 @@ EXPECTED_PACKAGES = {
     "hwpx.opc",
     "hwpx.oxml",
     "hwpx.plan",
+    # PyInstaller 훅(#889). pyinstaller40 진입점만 이 패키지를 찾는다.
+    "hwpx._pyinstaller",
     "hwpx.quality",
     "hwpx.tools",
     "hwpx.tools._schemas",
