@@ -127,9 +127,10 @@ print("python-hwpx", hwpx.__version__, "OK")
 - **일반 설치(pip, uv)**: 설치가 깨진 것입니다. 같은 버전을 다시 설치합니다.
   `python -m pip install --force-reinstall --no-deps python-hwpx==<버전>`
 - **앱 번들**: 번들러가 파이썬 파일만 담고 패키지 데이터를 빠뜨린 것입니다. 패키지 데이터를 담도록 설정하고
-  다시 빌드합니다. 예를 들어 PyInstaller는 기본 설정으로 빌드하면 이 파일이 빠져 위 예외가 나고,
-  `--collect-data hwpx`를 주면 담깁니다(PyInstaller 6.22.3, python-hwpx 7.1.0에서 확인). 다른 번들러도
-  `hwpx/data/` 아래 파일이 산출물에 들어가는지 확인합니다.
+  다시 빌드합니다. PyInstaller는 python-hwpx 7.1.0보다 새 판이면 패키지에 든 훅이 이 파일을 담으므로
+  기본 설정으로 빌드해도 됩니다. 7.1.0까지는 기본 설정으로 빌드하면 이 파일이 빠져 위 예외가 나고,
+  `--collect-data hwpx`를 주면 담깁니다(PyInstaller 6.22.3에서 확인). 다른 번들러는 `hwpx/data/` 아래
+  파일이 산출물에 들어가는지 확인합니다.
 
 앱이 따로 보관한 빈 서식으로 문서를 만들고 싶다면 그 파일을 `HwpxDocument.open(...)`으로 열어 편집합니다.
 이것은 `new()`와 같지 않습니다. `new()`는 작성자·마지막 저장자를 비우고 만든 날짜·고친 날짜를 지금으로

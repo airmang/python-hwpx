@@ -10,6 +10,9 @@
   (`{"table_index", "row", "col", "cell_paragraph_index"}`)이고 본문의 표는 `None`이다. 전에는 칸 안의 표도 바깥 본문
   문단만 가리켜서 지도만으로는 어느 칸인지 알 수 없었다. `caption`은 표 캡션(`hp:caption`)의 글이다. 이름이 비슷한
   `caption_text`는 같은 문단에서 표 앞에 있는 글이고, 뜻은 그대로 둔다(#893).
+- PyInstaller 훅을 패키지에 싣는다. PyInstaller로 만든 앱 번들에 빈 문서 틀(`Skeleton.hwpx`)과 스키마·글자 폭 표가
+  `--collect-data hwpx` 없이도 담긴다. 전에는 기본 설정으로 빌드한 앱에서 `HwpxDocument.new()`가
+  `FileNotFoundError`를 냈다(#889).
 
 ### 바꿈
 
