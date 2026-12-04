@@ -39,7 +39,6 @@ from ..opc.relationships import (
 )
 from ..opc.security import (
     guard_xml_bytes,
-    guard_xml_depth,
     guard_zip_file,
     parse_xml_stdlib,
 )
@@ -286,12 +285,32 @@ def _parse_xml(payload: bytes) -> ET.Element:
     return parse_xml_stdlib(payload)
 
 
+_ROOT_TAG_READ_STEP = 64 * 1024
+
+
 def _root_declared_namespaces(payload: bytes) -> dict[str, str]:
+    """The namespace declarations on the root element of *payload*.
+
+    Only the bytes up to the root's start tag are read (audit EFF-08): the declarations sit on
+    that tag, and the caller has already parsed the whole part, so it is well-formed. Reading the
+    rest again only repeated that parse.
+    """
     try:
         guard_xml_bytes(payload)
-        parser = LET.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
-        root = LET.fromstring(payload, parser=parser)
-        guard_xml_depth(root)
+        parser = LET.XMLPullParser(
+            events=("start",), resolve_entities=False, no_network=True, huge_tree=False
+        )
+        root = None
+        for offset in range(0, len(payload), _ROOT_TAG_READ_STEP):
+            parser.feed(payload[offset : offset + _ROOT_TAG_READ_STEP])
+            for _event, element in parser.read_events():
+                root = element
+                break
+            if root is not None:
+                break
+        if root is None:
+            parser.close()  # an empty or broken payload raises here
+            return {}
     except (LET.XMLSyntaxError, ValueError):
         return {}
     return {
