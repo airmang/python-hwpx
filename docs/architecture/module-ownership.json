@@ -334,6 +334,18 @@
       "rationale": "doc.tracking 도메인 네임스페이스 — 5.x 루트 표면의 해당 축을 위임으로 재노출"
     },
     {
+      "path": "src/hwpx/_pyinstaller/__init__.py",
+      "disposition": "core",
+      "approvedBy": "owner-approved 2026-12-04 (python-hwpx issue 889)",
+      "rationale": "PyInstaller hook directory for the pyinstaller40 entry point: returns the folder of hook-hwpx.py; python-hwpx never imports it"
+    },
+    {
+      "path": "src/hwpx/_pyinstaller/hook-hwpx.py",
+      "disposition": "core",
+      "approvedBy": "owner-approved 2026-12-04 (python-hwpx issue 889)",
+      "rationale": "PyInstaller hook that lists the package's data files (Skeleton.hwpx, schemas, glyph tables) so app bundles carry them; standard library only"
+    },
+    {
       "path": "src/hwpx/capabilities.py",
       "disposition": "core",
       "approvedBy": "059-agent-contract-surface/P1",

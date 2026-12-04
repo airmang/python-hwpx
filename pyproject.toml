@@ -86,6 +86,11 @@ Issues = "https://github.com/airmang/python-hwpx/issues"
 Changelog = "https://github.com/airmang/python-hwpx/blob/main/CHANGELOG.md"
 "Migration to 7.0" = "https://github.com/airmang/python-hwpx/blob/main/docs/migration-7.0.md"
 
+# PyInstaller finds hook-hwpx.py through this entry point, so an app bundle carries
+# Skeleton.hwpx and the other package data without --collect-data hwpx (#889).
+[project.entry-points.pyinstaller40]
+hook-dirs = "hwpx._pyinstaller:get_hook_dirs"
+
 [project.scripts]
 # The `hwpx` application CLI moved to python-hwpx-automation, which declares the
 # name in the train that raises its core floor to 5.0 — so no valid install ever
@@ -140,6 +145,8 @@ packages = [
     "hwpx.opc",
     "hwpx.oxml",
     "hwpx.plan",
+    # PyInstaller hook (#889): only the pyinstaller40 entry point below reaches it.
+    "hwpx._pyinstaller",
     "hwpx.quality",
     "hwpx.tools",
     "hwpx.tools._schemas",
