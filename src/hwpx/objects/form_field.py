@@ -1021,10 +1021,21 @@ class TableOfContents:
 
     @property
     def levels(self) -> int | None:
-        """How many outline levels it collects (``ContentsLevel``); ``None`` when it does not say."""
+        """How many outline levels it collects; ``None`` when it does not say. Hancom writes it as
+        ``ContentsLevel`` counted from 0 (its "3 수준" is 2), so this is that value plus one."""
 
         value = self._values().get("ContentsLevel", "")
-        return int(value) if value.isdigit() else None
+        return int(value) + 1 if value.isdigit() else None
+
+    @property
+    def styles(self) -> tuple[str, ...]:
+        """The paragraph styles it collects (Hancom's 스타일로 모으기, ``ContentsStyles``) as Hancom
+        lists them -- the outline styles first when it collects outline paragraphs too; ``()``
+        when it does not collect by style."""
+
+        from ..tools.toc_author import toc_collects
+
+        return toc_collects(self._values())[1]
 
     @property
     def hyperlink(self) -> bool:

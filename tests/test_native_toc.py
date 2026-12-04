@@ -56,8 +56,9 @@ def _headings(document: HwpxDocument):
 def test_a_hancom_saved_table_of_contents_reads_as_written() -> None:
     (toc,) = HwpxDocument.open(GOLD_A).refs.tables_of_contents
     assert isinstance(toc, TableOfContents)
+    # ContentsLevel:int:2 is Hancom's "3 수준": it counts the levels from 0.
     assert (toc.title, toc.levels, toc.hyperlink, toc.leader, toc.refresh_on_open) == (
-        "<제목 차례>", 2, True, "DASH", False)
+        "<제목 차례>", 3, True, "DASH", False)
     assert [entry.to_dict() for entry in toc.entries] == [
         {"text": "1. 개요 첫 번째", "level": 1, "page": "1", "target": "#56578383"},
         {"text": "2. 개요 두 번째", "level": 1, "page": "2", "target": "#56578352"},
@@ -193,7 +194,7 @@ def test_add_table_of_contents_writes_hancoms_region() -> None:
     document.add_paragraph("본문", style="본문")
     document.add_heading("둘째 장", level=1)
     toc = document.refs.add_table_of_contents(title="차례", leader="DOT")
-    assert (toc.title, toc.levels, toc.leader, toc.hyperlink, toc.refresh_on_open) == ("차례", 2, "DOT", True, True)
+    assert (toc.title, toc.levels, toc.leader, toc.hyperlink, toc.refresh_on_open) == ("차례", 3, "DOT", True, True)
     assert [e.text for e in toc.entries] == ["1. 첫째 장", "2. 둘째 장"]
     assert all(e.target.startswith("#") and e.target[1:].isdigit() and e.target != "#0" for e in toc.entries)
     assert document.paragraphs[0].element.find(f"{HP}run/{HP}secPr") is not None  # the setup stays first

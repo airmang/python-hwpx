@@ -594,10 +594,14 @@ except HwpxError as exc:
 | `toc-command-unknown` | 차례가 몇 수준을 모으는지(ContentsLevel) 적혀 있지 않아 항목을 다시 만들 수 없다. |
 | `toc-leader-value` | 차례 쪽 번호 앞 채움(leader)이 탭 채움 이름(NONE·SOLID·DOT·DASH …) 밖이다. |
 | `toc-levels-value` | 차례 수준(levels)이 1~10의 int 가 아니거나 title·hyperlink 형식이 틀렸다. |
-| `toc-no-headings` | 차례에 넣을 개요 문단(수준 1~levels)이 문서에 없다. |
+| `toc-lists-unmeasured` | 차례에 모을 것의 조합(lists·styles)이 한/글에서 재 보지 않은 것이다(개요도 스타일도 없음, 스타일과 표·그림·수식 차례 함께). |
+| `toc-lists-value` | 차례에 모을 것(lists)이 이름의 나열이 아니거나 headings·tables·pictures·equations 밖의 이름이 있다. |
+| `toc-no-headings` | 차례에 넣을 개요 문단(수준 1~levels)이나 모을 스타일의 문단이 문서에 없다. |
 | `toc-place-value` | 차례를 넣을 구역(section)이나 자리(index)가 int 가 아니거나 그 문서·구역의 범위 밖이다. |
 | `toc-refresh-value` | 차례 refresh_on_open 이 True·False 가 아니다. |
 | `toc-region-unsupported` | 차례의 시작과 끝이 한 문단에 있어 항목 문단을 둘 자리가 없다. |
+| `toc-styles-hyperlink` | 스타일로 모으는 차례에 hyperlink=True 를 주었다(한/글은 이 차례에 하이퍼링크를 만들지 않는다). |
+| `toc-styles-value` | 차례에 모을 스타일(styles)이 이름의 나열이 아니거나, 빈·겹친 이름, ';'·BMP 밖 글자가 든 이름, 문서에 없는 문단 스타일, 개요 수준으로 이미 모이는 개요 스타일이다. |
 | `toc-word-box-extractor-required` | PDF에서 글자 상자를 읽을 방법 없이 차례 쪽 대조를 불렀다. |
 
 ### `track-*`

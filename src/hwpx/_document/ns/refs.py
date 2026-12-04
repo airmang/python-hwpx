@@ -82,10 +82,11 @@ class RefsNamespace(_Namespace):
         index: int = 0,
         section: "int | Section | None" = None,
         title: str = "<제목 차례>",
-        levels: int = 2,
+        levels: int = 3,
         leader: str = "DASH",
-        hyperlink: bool = True,
+        hyperlink: bool | None = None,
         lists: Sequence[str] = ("headings",),
+        styles: Sequence[str] = (),
     ) -> "TableOfContents":
         """개요 1~*levels* 수준 문단의 차례를 *section* 의 *index* 번째 문단 자리에 한/글이 쓰는
         모양으로 넣고 돌려준다(*section* 을 주지 않으면 첫 구역).
@@ -99,6 +100,14 @@ class RefsNamespace(_Namespace):
         ``"tables"``·``"pictures"``·``"equations"`` 를 더하면 표·그림·수식 차례 묶음이 붙는다(한/글이
         열며 만든다. 여기서는 제목 항목만 쓴다). 모르는 이름은 ``toc-lists-value``, 제목 없이 다른 것만
         모으는 조합은 한/글에서 재 보지 않아 ``toc-lists-unmeasured`` 로 거부한다.
+
+        *styles* 는 함께 모을 문단 스타일 이름이다(한/글 차례 만들기의 '스타일로 모으기'). 그
+        스타일 문단이 1수준 항목으로 들어가고, ``lists=()`` 로 주면 개요 문단은 빼고 그 스타일만
+        모은다. 스타일로 모으는 차례는 한/글이 하이퍼링크를 만들지 않으므로 *hyperlink* 는
+        *styles* 가 없으면 ``True``, 있으면 ``False`` 가 기본이고, *styles* 와 ``True`` 를 함께
+        주면 ``toc-styles-hyperlink`` 로 거부한다. 없는 스타일·겹친 이름·``;`` 가 든 이름은
+        ``toc-styles-value``, 스타일과 표·그림·수식 차례를 함께 모으는 조합은
+        ``toc-lists-unmeasured`` 로 문서를 바꾸기 전에 거부한다. *levels* 기본값은 한/글과 같은 3이다.
         """
 
         from ...tools import toc_author
@@ -107,7 +116,7 @@ class RefsNamespace(_Namespace):
                                  caller="doc.refs.add_table_of_contents")
         return toc_author.add_table_of_contents(
             self._doc, index=index, section=self._doc.oxml.sections.index(target), title=title,
-            levels=levels, leader=leader, hyperlink=hyperlink, lists=lists,
+            levels=levels, leader=leader, hyperlink=hyperlink, lists=lists, styles=styles,
         )
 
     def add_cross_reference(

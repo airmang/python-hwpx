@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "hwpx.hangul-measurement.v1",
+  "date": "2026-12-04",
+  "issue": "airmang/python-hwpx#640",
+  "hangul": {
+    "product": "한/글 2024 (Windows)",
+    "version": "13.0.0.653",
+    "channel": "데스크톱 화면 조작: 도구 > 제목 차례 > 차례 만들기 대화상자, 다른 이름으로 저장(HWPX)"
+  },
+  "document": "지어낸 글만 든 문서: 개요 1 문단 둘, 본문·바탕글 문단, 사용자 문단 스타일 '모음갑'·'모음을' 문단",
+  "findings": [
+    "스타일로 모으기는 ContentsMake 비트 32다: 개요와 함께면 49(1+16+32), 스타일만이면 33(1+32).",
+    "ContentsStyles 는 스타일 이름마다 뒤에 ';' 를 붙여 잇고, 개요도 모으면 개요 수준의 개요 스타일 이름이 앞에 온다. wstring 길이는 글자 수다.",
+    "스타일로 모으기를 켜면 대화상자의 하이퍼링크가 흐려지고 ContentsHyperlink:bool:0 으로 저장된다.",
+    "ContentsLevel 은 0부터 센다: 대화상자의 '3 수준'이 2로 저장되고, python-hwpx 가 levels=2 로 쓴 2를 한/글은 1~3 수준으로 다시 만들었다.",
+    "set:N 은 뒤따르는 항목의 길이에서 끝의 공백 하나를 뺀 값이다(140·148·164).",
+    "python-hwpx 가 쓴 스타일 Command(dirty) 를 한/글이 열며 그 스타일 문단으로 차례를 다시 만들었다(처음 적힌 개요 항목은 빠짐).",
+    "스타일로 모은 차례에는 바탕글 문단이 들어가지 않았다."
+  ],
+  "cases": [
+    {
+      "case": "dialog-outline-3-and-styles",
+      "dialog": "개요 문단으로 모으기(3 수준) + 스타일로 모으기(모음갑, 모음을), 표·그림·수식 차례 끔",
+      "command": "TableOfContents:set:164:ContentsMake:uint:49 ContentsStyles:wstring:23:개요 1;개요 2;개요 3;모음갑;모음을; ContentsLevel:int:2 ContentsAutoTabRight:int:0 ContentsLeader:int:3 ContentsHyperlink:bool:0  ",
+      "entries": [
+        "1. 합성 장 하나",
+        "갑 스타일 합성 문단",
+        "을 스타일 합성 문단",
+        "2. 합성 장 둘",
+        "두 번째 갑 스타일 문단"
+      ]
+    },
+    {
+      "case": "dialog-styles-only",
+      "dialog": "개요 문단으로 모으기 끔 + 스타일로 모으기(모음갑, 모음을), 표·그림·수식 차례 끔",
+      "command": "TableOfContents:set:148:ContentsMake:uint:33 ContentsStyles:wstring:8:모음갑;모음을; ContentsLevel:int:2 ContentsAutoTabRight:int:0 ContentsLeader:int:3 ContentsHyperlink:bool:0  ",
+      "entries": [
+        "갑 스타일 합성 문단",
+        "을 스타일 합성 문단",
+        "두 번째 갑 스타일 문단"
+      ]
+    },
+    {
+      "case": "reopen-python-hwpx-levels-2",
+      "made": "python-hwpx main(7.1.0 뒤): add_table_of_contents(levels=2), 개요 1·2·3 수준 제목 하나씩",
+      "command": "TableOfContents:set:140:ContentsMake:uint:17 ContentsStyles:wstring:0: ContentsLevel:int:2 ContentsAutoTabRight:int:0 ContentsLeader:int:3 ContentsHyperlink:bool:1  ",
+      "entriesAfterHangulRebuild": [
+        "1. 첫째 수준 제목",
+        "가. 둘째 수준 제목",
+        "1) 셋째 수준 제목"
+      ]
+    },
+    {
+      "case": "reopen-python-hwpx-style-command",
+      "made": "python-hwpx 차례의 Command 를 dialog-styles-only 의 값으로 바꾸고 dirty=1",
+      "entriesAfterHangulRebuild": [
+        "갑 스타일 합성 문단",
+        "을 스타일 합성 문단",
+        "두 번째 갑 스타일 문단"
+      ]
+    }
+  ],
+  "notMeasured": [
+    "스타일로 모으기와 표·그림·수식 차례를 함께 켠 조합",
+    "BMP 밖 글자가 든 스타일 이름",
+    "개요 2 수준 이상 문단과 스타일 문단이 섞일 때 항목 수준"
+  ]
+}
