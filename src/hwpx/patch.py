@@ -674,6 +674,19 @@ def _patch_section_xml(
             )
             continue
         paragraph_edits, original_text = own
+        if nested and not original_text:
+            # The index's chunk (paragraph_chunks) stops at the first nested paragraph's end, so it shows
+            # a cell's text; the paragraph itself only holds the table or text box. Writing here would put
+            # new text above the table, not into the cell the caller read (#903).
+            skipped.append(
+                PatchSkipped(
+                    section_path,
+                    patch.paragraph_index,
+                    "paragraph holds a table or text box and has no text of its own; "
+                    "patch its cells with hwpx.table_patch",
+                )
+            )
+            continue
         if original_text == patch.text:
             continue
         # Only the paragraph's own text and its own <hp:linesegarray> change, so Hangul recomputes the
@@ -813,7 +826,14 @@ def _rewrite_zip_entries(source: bytes, replacements: Mapping[str, bytes]) -> by
 
 
 def paragraph_chunks(section: bytes) -> list[bytes]:
-    """Return paragraph XML chunks in document order, including nested cells."""
+    """Return paragraph XML chunks in document order, including nested cells.
+
+    The list index is the ``paragraph_index`` :func:`paragraph_patch` takes. It is not the body
+    paragraph count: a paragraph holding a table or text box has one chunk that runs from its start to
+    the end of the first paragraph nested in it (so it shows that paragraph's text too), and each further
+    nested paragraph has its own. To address body paragraphs use :mod:`hwpx.body_patch`
+    (``direct_paragraph_spans``); to address table cells use :mod:`hwpx.table_patch`.
+    """
 
     return [match.group(0) for match in _PARAGRAPH_RE.finditer(section)]
 
