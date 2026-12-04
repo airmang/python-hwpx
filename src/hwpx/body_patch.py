@@ -44,6 +44,7 @@ from .errors import HwpxValueError
 from .opc.security import guard_zip_file, read_member
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
+    _apply_edits,
     _escaped_text,
     _finalize,
     _gate_refusal_returns_the_source,
@@ -295,6 +296,8 @@ class BodyOpsResult:
 
 def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     find = str(op["find"])
+    if not find:
+        raise ValueError("replace_text: find must not be empty")
     replace = str(op.get("replace", ""))
     expected = int(op.get("count", 1))
     esc_find = html.escape(find, quote=False)
@@ -307,7 +310,7 @@ def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, An
         pos = xml.find(esc_find, a)
         while pos != -1 and pos + len(esc_find) <= b:
             hits.append((pos, pos + len(esc_find)))
-            pos = xml.find(esc_find, pos + 1)
+            pos = xml.find(esc_find, pos + len(esc_find))
             if pos >= b:
                 break
     if len(hits) != expected:
@@ -395,6 +398,18 @@ def _op_delete_paragraph(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str
     return xml[:a] + xml[b:], {"index": index, "old": _preview(html.unescape(old))}
 
 
+def _apply_paragraph_text_edit(paragraph_bytes: bytes, text: str) -> bytes | None:
+    """Splice *text* into *paragraph_bytes*, preserving outer ``<hp:p>``/``<hp:run>`` on empty paragraphs."""
+
+    edited = _text_edit_for_paragraph(paragraph_bytes, text)
+    if edited is None:
+        return None
+    start, end, replacement, _ = edited
+    if (start, end) == (0, len(paragraph_bytes)):
+        return replacement
+    return _apply_edits(paragraph_bytes, [(start, end, replacement)])
+
+
 def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     spans = direct_paragraph_spans(xml)
     ref = int(op["ref_index"])
@@ -430,10 +445,10 @@ def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str,
             stripped,
         )
         if texts:
-            edited = _text_edit_for_paragraph(clone.encode("utf-8"), str(texts[i]))
-            if edited is None:
+            updated = _apply_paragraph_text_edit(clone.encode("utf-8"), str(texts[i]))
+            if updated is None:
                 raise ValueError("insert_paragraph_by_clone: ref paragraph has no text run to fill")
-            clone = edited[2].decode("utf-8")
+            clone = updated.decode("utf-8")
         clones.append(clone)
     return xml[:b] + "".join(clones) + xml[b:], {
         "refIndex": ref,
@@ -507,6 +522,8 @@ def _materialize_restyled_charpr(
 
 def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     find = str(op["find"])
+    if not find:
+        raise ValueError("restyle_text: find must not be empty")
     expected = int(op.get("count", 1))
     from .oxml.color import normalize_color
 
@@ -519,7 +536,7 @@ def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tu
         pos = xml.find(esc_find, a)
         while pos != -1 and pos + len(esc_find) <= b:
             hits.append(pos)
-            pos = xml.find(esc_find, pos + 1)
+            pos = xml.find(esc_find, pos + len(esc_find))
             if pos >= b:
                 break
     if len(hits) != expected:
@@ -530,10 +547,14 @@ def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tu
     # 찾은 글을 **직접** 가진 run. 바로 앞의 여는 태그는 그 run이 품은 표·글상자 안
     # run의 것일 수 있다(글이 표 뒤에 올 때).
     owners = [(a, b, run) for run in _scan_runs(xml) for a, b in run.texts]
-    for pos in sorted(hits, reverse=True):
+    target_runs: dict[int, _RunScan] = {}
+    for pos in hits:
         owner = next((run for a, b, run in owners if a <= pos < b), None)
         if owner is None:
             raise ValueError("restyle_text: enclosing <hp:run> not found")
+        target_runs[owner.open_start] = owner
+    for open_start in sorted(target_runs, reverse=True):
+        owner = target_runs[open_start]
         run_open, tag_end = owner.open_start, owner.open_end - 1
         open_tag = xml[run_open: tag_end + 1]
         m = re.search(r'charPrIDRef="(\d+)"', open_tag)
@@ -566,10 +587,10 @@ def _op_set_paragraph_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[s
             "its inner text would be emptied",
             code="body-op-nested-paragraph",
         )
-    edited = _text_edit_for_paragraph(block.encode("utf-8"), str(op["text"]))
-    if edited is None:
+    updated = _apply_paragraph_text_edit(block.encode("utf-8"), str(op["text"]))
+    if updated is None:
         raise ValueError("set_paragraph_text: paragraph has no text run to set")
-    new_block = _strip_paragraph_layout_cache(edited[2], _root_namespace_scope(xml)).decode("utf-8")
+    new_block = _strip_paragraph_layout_cache(updated, _root_namespace_scope(xml)).decode("utf-8")
     old = "".join(m.group(1) for m in _T_CONTENT_RE.finditer(block))
     return xml[:a] + new_block + xml[b:], {"index": index, "old": _preview(html.unescape(old)),
                                            "new": _preview(str(op["text"]))}
