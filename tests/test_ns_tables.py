@@ -106,3 +106,46 @@ def test_the_removed_lookup_names_point_at_their_new_place(document: HwpxDocumen
             getattr(document, name)
         assert target in str(excinfo.value)
         assert excinfo.value.context["movingToAutomation"] is moving
+
+
+def test_the_map_names_the_cell_a_nested_table_sits_in(document: HwpxDocument) -> None:
+    outer = document.add_table(2, 3)
+    outer.merge_cells(0, 0, 0, 1)
+    document.add_table(1, 1)  # a body table after the nested ones keeps no parent
+    inner = outer.cell(0, 0).add_table(1, 2)
+    inner.cell(0, 1).add_table(1, 1)
+    outer.cell(1, 2).add_table(2, 2)
+
+    mapped = document.tables.map()["tables"]
+    parents = [entry["parent"] for entry in mapped]
+    assert parents == [
+        None,
+        {"table_index": 0, "row": 0, "col": 0, "cell_paragraph_index": 1},
+        {"table_index": 1, "row": 0, "col": 1, "cell_paragraph_index": 1},
+        {"table_index": 0, "row": 1, "col": 2, "cell_paragraph_index": 1},
+        None,
+    ]
+    # every parent leads back to the table it names
+    nested = document.tables.with_nested
+    for index, entry in enumerate(mapped):
+        parent = entry["parent"]
+        if parent is None:
+            continue
+        cell = nested[parent["table_index"]].cell(parent["row"], parent["col"])
+        held = cell.paragraphs[parent["cell_paragraph_index"]].tables
+        assert any(table.element is nested[index].element for table in held)
+
+
+def test_the_map_reports_the_caption_apart_from_the_text_before_the_table(document: HwpxDocument) -> None:
+    captioned = document.add_table(2, 2)
+    captioned.set_caption("요금표")
+    captioned.cell(1, 1).add_table(1, 1)
+    paragraph = document.add_paragraph("표 앞 글 ")
+    paragraph.add_table(1, 1)
+
+    mapped = document.tables.map()["tables"]
+    assert [(entry["caption"], entry["caption_text"]) for entry in mapped] == [
+        ("요금표", ""),
+        (None, ""),
+        (None, "표 앞 글"),
+    ]

@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "TableMapEntry",
+    "TableMapParent",
     "TableMapResult",
     "get_table_map",
 ]
@@ -29,14 +30,31 @@ _HP = f"{{{_HP_NS}}}"
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+class TableMapParent(TypedDict):
+    """The cell a nested table sits in: the parent table's map index, the cell's address, and the cell paragraph."""
+
+    table_index: int
+    row: int
+    col: int
+    cell_paragraph_index: int
+
+
 class TableMapEntry(TypedDict):
-    """Compact metadata describing a table in document order."""
+    """Compact metadata describing a table in document order.
+
+    ``paragraph_index`` and ``location`` name the body paragraph the table hangs from; a table inside a
+    cell reports its outermost table's paragraph there, and the cell it sits in is ``parent`` (``None`` for a
+    table placed in the body). ``caption`` is the table's own caption (``hp:caption``, ``table.caption``), or
+    ``None``. ``caption_text`` is not the caption: it is the text before the table in the same paragraph.
+    """
 
     table_index: int
     paragraph_index: int
     location: dict[str, object]
+    parent: TableMapParent | None
     rows: int
     cols: int
+    caption: str | None
     caption_text: str
     preceding_paragraph_text: str
     header_text: str
@@ -55,6 +73,7 @@ class TableMapResult(TypedDict):
 class _AnchoredTable:
     table: HwpxOxmlTable
     paragraph_index: int
+    parent: TableMapParent | None
     caption_text: str
     preceding_paragraph_text: str
     header_text: str
@@ -65,6 +84,7 @@ class _IndexedTable:
     table_index: int
     table: HwpxOxmlTable
     paragraph_index: int
+    parent: TableMapParent | None
     caption_text: str
     preceding_paragraph_text: str
     header_text: str
@@ -86,6 +106,7 @@ def _direct_paragraph_text(paragraph: HwpxOxmlParagraph) -> str:
 def _collect_tables_from_table(
     table: HwpxOxmlTable,
     *,
+    table_index: int,
     anchor_paragraph_index: int,
     inherited_header_text: str,
     sink: list[_AnchoredTable],
@@ -93,12 +114,19 @@ def _collect_tables_from_table(
     last_header_text = inherited_header_text
     for row in table.rows:
         for cell in row.cells:
-            for paragraph in cell.paragraphs:
+            cell_row, cell_col = cell.address
+            for cell_paragraph_index, paragraph in enumerate(cell.paragraphs):
                 last_header_text = _collect_tables_from_paragraph(
                     paragraph,
                     anchor_paragraph_index=anchor_paragraph_index,
                     inherited_header_text=last_header_text,
                     sink=sink,
+                    parent={
+                        "table_index": table_index,
+                        "row": cell_row,
+                        "col": cell_col,
+                        "cell_paragraph_index": cell_paragraph_index,
+                    },
                 )
     return last_header_text
 
@@ -109,6 +137,7 @@ def _collect_tables_from_paragraph(
     anchor_paragraph_index: int,
     inherited_header_text: str,
     sink: list[_AnchoredTable],
+    parent: TableMapParent | None = None,
 ) -> str:
     paragraph_text_parts: list[str] = []
     last_header_text = inherited_header_text
@@ -125,10 +154,12 @@ def _collect_tables_from_paragraph(
             paragraph_prefix_text = _collapse_whitespace("".join(paragraph_text_parts))
             header_text = paragraph_prefix_text or last_header_text
             table = HwpxOxmlTable(child, paragraph)
+            table_index = len(sink)  # map order: a table comes before the tables in its cells
             sink.append(
                 _AnchoredTable(
                     table=table,
                     paragraph_index=anchor_paragraph_index,
+                    parent=parent,
                     caption_text=paragraph_prefix_text,
                     preceding_paragraph_text=last_header_text,
                     header_text=header_text,
@@ -136,6 +167,7 @@ def _collect_tables_from_paragraph(
             )
             last_header_text = _collect_tables_from_table(
                 table,
+                table_index=table_index,
                 anchor_paragraph_index=anchor_paragraph_index,
                 inherited_header_text=header_text,
                 sink=sink,
@@ -165,6 +197,7 @@ def _collect_document_tables(document: HwpxDocument) -> list[_IndexedTable]:
             table_index=table_index,
             table=item.table,
             paragraph_index=item.paragraph_index,
+            parent=item.parent,
             caption_text=item.caption_text,
             preceding_paragraph_text=item.preceding_paragraph_text,
             header_text=item.header_text,
@@ -296,6 +329,11 @@ def _merge_keys(
     }
 
 
+def _caption_of(table: HwpxOxmlTable) -> str | None:
+    caption = table.caption
+    return caption.text if caption is not None else None
+
+
 def get_table_map(document: HwpxDocument) -> TableMapResult:
     """Return compact metadata for every table in document order."""
 
@@ -306,8 +344,10 @@ def get_table_map(document: HwpxDocument) -> TableMapResult:
                 "table_index": table_ref.table_index,
                 "paragraph_index": table_ref.paragraph_index,
                 "location": _body_paragraph_location(table_ref.paragraph_index),
+                "parent": dict(table_ref.parent) if table_ref.parent is not None else None,  # type: ignore[typeddict-item]
                 "rows": table_ref.table.row_count,
                 "cols": table_ref.table.column_count,
+                "caption": _caption_of(table_ref.table),
                 "caption_text": table_ref.caption_text,
                 "preceding_paragraph_text": table_ref.preceding_paragraph_text,
                 "header_text": table_ref.header_text,

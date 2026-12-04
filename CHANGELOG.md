@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 더함
+
+- `doc.tables.map()`의 각 표에 `parent`와 `caption`을 더한다. `parent`는 칸 안의 표가 든 칸
+  (`{"table_index", "row", "col", "cell_paragraph_index"}`)이고 본문의 표는 `None`이다. 전에는 칸 안의 표도 바깥 본문
+  문단만 가리켜서 지도만으로는 어느 칸인지 알 수 없었다. `caption`은 표 캡션(`hp:caption`)의 글이다. 이름이 비슷한
+  `caption_text`는 같은 문단에서 표 앞에 있는 글이고, 뜻은 그대로 둔다(#893).
+
 ### 바꿈
 
 - `validate_package`는 `mimetype`이 첫 항목이 아니거나 압축된 파일을 오류가 아니라 경고로 본다. 한/글은 이런 파일을 열고

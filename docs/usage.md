@@ -1034,6 +1034,9 @@ doc.save("신청서-작성.hwpx")
   호출하는 쪽이 정합니다. 표 번호(`table_index`)는 칸 안의 표까지 센 `doc.tables.with_nested`의 번호입니다.
   `doc.tables`는 칸 안의 표를 세지 않으므로, 칸 안에 표가 있는 양식에서는 `doc.tables.with_nested[table_index]`로
   고르세요. 합친 칸은 덮는 자리(행·열)마다 같은 글로 한 번씩 나옵니다.
+- 칸 안의 표는 `parent`에 그 표가 든 칸(`{"table_index", "row", "col", "cell_paragraph_index"}`)이 있고, 본문의 표는
+  `None`입니다. `location`·`paragraph_index`는 표가 걸린 본문 문단이라 칸 안의 표는 가장 바깥 표의 문단을 가리킵니다.
+  표 캡션은 `caption`(없으면 `None`)이고, `caption_text`는 캡션이 아니라 같은 문단에서 표 앞에 있는 글입니다.
 - 이름표 옆 칸을 찾아 채우기(`find_cell_by_label`·`form_slots`·`fill_by_path`, 공백을 무시한 이름표 비교)와 글자로
   적힌 선택 칸(`□ 예 □ 아니오`) 고르기는 양식의 뜻을 짐작하는 일이라 7.0에서
   [`python-hwpx-automation`](https://github.com/airmang/python-hwpx-automation)의 `hwpx_automation.forms`로
