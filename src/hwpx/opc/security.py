@@ -433,11 +433,23 @@ class _SharedReadZipFile(ZipFile):
         payload = self._shared_members.get(filename)
         if payload is None:
             chunks: list[bytes] = []
+            total = 0
+            cached_total = sum(len(data) for data in self._shared_members.values())
             with super().open(name, "r") as handle:
                 while True:
                     block = handle.read(_SHARED_READ_CHUNK)
                     if not block:
                         break
+                    total += len(block)
+                    if total > MAX_ZIP_MEMBER_BYTES:
+                        raise HwpxSecurityError(
+                            f"ZIP member exceeds uncompressed size limit: {filename} > {MAX_ZIP_MEMBER_BYTES}"
+                        )
+                    if cached_total + total > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f"{cached_total + total} > {MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                        )
                     chunks.append(block)
             payload = b"".join(chunks)
             self._shared_members[filename] = payload
