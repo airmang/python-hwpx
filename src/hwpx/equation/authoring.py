@@ -447,9 +447,11 @@ class _LatexParser:
             inner = self._sequence(depth=depth + 1, stop=frozenset({"}"}))
             self._expect("}")
             return " ".join(inner)
-        return self._atom(depth)
+        return self._atom(depth + 1)
 
     def _atom(self, depth: int) -> str:
+        if depth > MAX_GROUP_DEPTH:
+            raise EquationConversionError("equation nesting depth exceeded")
         token = self._next()
         if token is None:
             return ""
@@ -672,6 +674,8 @@ class _LatexParser:
         return f'{{rm "{literal}" it}}'
 
     def _environment(self, depth: int) -> str:
+        if depth + 1 > MAX_GROUP_DEPTH:
+            raise EquationConversionError("equation nesting depth exceeded")
         self._expect("{")
         name = self._next()
         if name == "}":
@@ -713,9 +717,9 @@ class _LatexParser:
                 continue
             if token in ("^", "_"):
                 self._next()
-                current.append(f"{token}{{{self._group_or_atom(depth)}}}")
+                current.append(f"{token}{{{self._group_or_atom(depth + 1)}}}")
                 continue
-            current.append(self._atom(depth))
+            current.append(self._atom(depth + 1))
         flush_cell()
         body = " # ".join(
             " & ".join(cell for cell in row) for row in rows if any(row)

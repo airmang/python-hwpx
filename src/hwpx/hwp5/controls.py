@@ -1104,19 +1104,28 @@ class FormObject:
         c.u32()
         text = c.wstr()
         position = 0
-        while position < len(text):
+        text_len = len(text)
+        while position < text_len:
             if text[position] == " ":
                 position += 1
                 continue
-            parts = text[position:].split(":", 3)
-            if len(parts) < 4:
+            c1 = text.find(":", position)
+            if c1 == -1:
                 raise damaged("A form's property text is malformed.")
-            name, kind, length, _ = parts
+            c2 = text.find(":", c1 + 1)
+            if c2 == -1:
+                raise damaged("A form's property text is malformed.")
+            c3 = text.find(":", c2 + 1)
+            if c3 == -1:
+                raise damaged("A form's property text is malformed.")
+            name = text[position:c1]
+            kind = text[c1 + 1 : c2]
+            length = text[c2 + 1 : c3]
             if kind != "set" or not _is_ascii_digits(length):
                 raise damaged("A form's property text is not a list of sets.", kind=kind)
             length_int = int(length)
-            start = position + len(name) + len(kind) + len(length) + 3
-            if start + length_int > len(text):
+            start = c3 + 1
+            if start + length_int > text_len:
                 raise damaged("A form's property set length exceeds text bounds.", length=length_int)
             value.sets.append((name, _form_items(text[start : start + length_int])))
             position = start + length_int
@@ -1143,26 +1152,43 @@ def _is_ascii_digits(text: str) -> bool:
 
 def _form_items(body: str) -> list[FormItem]:
     items: list[FormItem] = []
-    while body:
-        if body[0] == " ":
-            body = body[1:]
+    pos = 0
+    end = len(body)
+    while pos < end:
+        if body[pos] == " ":
+            while pos < end and body[pos] == " ":
+                pos += 1
             continue
-        parts = body.split(":", 2)
-        if len(parts) < 3:
+        c1 = body.find(":", pos)
+        if c1 == -1:
             raise damaged("A form's property item is malformed.")
-        key, kind, rest = parts
+        c2 = body.find(":", c1 + 1)
+        if c2 == -1:
+            raise damaged("A form's property item is malformed.")
+        key = body[pos:c1]
+        kind = body[c1 + 1 : c2]
+        val_start = c2 + 1
         if kind == "wstring":
-            length, sep, rest = rest.partition(":")
-            if not sep or not _is_ascii_digits(length):
+            c3 = body.find(":", val_start)
+            if c3 == -1:
+                raise damaged("A form's wstring item has an invalid length.")
+            length = body[val_start:c3]
+            if not _is_ascii_digits(length):
                 raise damaged("A form's wstring item has an invalid length.")
             length_int = int(length)
-            if length_int > len(rest):
+            str_start = c3 + 1
+            if str_start + length_int > end:
                 raise damaged("A form's wstring item length exceeds text bounds.", length=length_int)
-            items.append((key, kind, rest[:length_int]))
-            body = rest[length_int + 1 :]
+            items.append((key, kind, body[str_start : str_start + length_int]))
+            pos = str_start + length_int + 1
         else:
-            item, _, body = rest.partition(" ")
-            items.append((key, kind, item))
+            sp = body.find(" ", val_start)
+            if sp == -1:
+                items.append((key, kind, body[val_start:end]))
+                pos = end
+            else:
+                items.append((key, kind, body[val_start:sp]))
+                pos = sp + 1
     return items
 
 

@@ -1346,6 +1346,33 @@ def _delete_rows(table: str, del_rows: Iterable[int]) -> str:
     return _rebuild(_drop_zone_lines(prefix, "Row", del_rows), rows, suffix, rowcnt=len(rows))
 
 
+def _reorder_zone_rows(prefix: str, order: Sequence[int]) -> str:
+    """Remap ``hp:cellzone`` row addresses under row permutation *order*.
+
+    Raises :class:`TableStructureError` (a :class:`ValueError`) if *order*
+    splits any contiguous ``hp:cellzone`` across non-adjacent rows.
+    """
+    new_row = {src: dest for dest, src in enumerate(order)}
+
+    def remap(match: re.Match[str]) -> str:
+        zone = match.group(0)
+        start = _si(zone, "cellzone", "startRowAddr")
+        end = _si(zone, "cellzone", "endRowAddr")
+        if start is None or end is None:
+            return zone
+        if not (0 <= start <= end < len(order)):
+            return zone
+        dests = sorted(new_row[r] for r in range(start, end + 1))
+        if dests[-1] - dests[0] + 1 != len(dests):
+            raise TableStructureError(
+                f"reorder_rows: order {list(order)} splits cellzone rows {start}..{end}"
+            )
+        zone = _ss(zone, "cellzone", "startRowAddr", dests[0])
+        return _ss(zone, "cellzone", "endRowAddr", dests[-1])
+
+    return re.sub(r"<hp:cellzone\b[^>]*>", remap, prefix)
+
+
 def _reorder_rows(table: str, order: Sequence[int]) -> str:
     """물리 행 재배열 — 편집기 [표>정렬…] 대응의 엔진 프리미티브.
 
@@ -1367,6 +1394,7 @@ def _reorder_rows(table: str, order: Sequence[int]) -> str:
                 raise TableStructureError(
                     "reorder_rows: vertical merge (rowSpan>1) present — refuse"
                 )
+    prefix = _reorder_zone_rows(prefix, order)
     new_rows = [
         _map_cells(rows[src], lambda tc, dest=dest: _ss(tc, "cellAddr", "rowAddr", dest))
         for dest, src in enumerate(order)

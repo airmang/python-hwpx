@@ -43,7 +43,8 @@ from hwpx.tools.package_validator import (
 )
 
 from .report import LayoutFinding, LayoutLintReport
-from ..opc.security import guard_zip_file, parse_xml_stdlib, read_member
+from ..opc import security as _security
+from ..opc.security import HwpxSecurityError, guard_zip_file, parse_xml_stdlib, read_member
 from ..oxml.header import parse_char_property, parse_paragraph_property
 from ..oxml.section_format import _drawn_page_size, _page_margin
 from ..oxml.table_sizes import cell_margins_of
@@ -188,12 +189,40 @@ def _section_roots(data: bytes) -> list[tuple[str, ET.Element]]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             guard_zip_file(archive)
+            last_infos: dict[str, zipfile.ZipInfo] = {}
             for info in archive.infolist():
                 if info.is_dir() or not is_section_part_name(info.filename):
                     continue
+                last_infos[info.filename] = info
+            total_uncompressed = 0
+            for name, info in last_infos.items():
+                remaining = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
+                if remaining < 0:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                    )
+                member_limit = min(_security.MAX_ZIP_MEMBER_BYTES, remaining)
                 try:
-                    roots.append((info.filename, parse_xml_stdlib(read_member(archive, info), part_name=info.filename)))
-                except ValueError:  # malformed, or a DTD
+                    payload = read_member(archive, info, limit=member_limit)
+                except HwpxSecurityError:
+                    if remaining < _security.MAX_ZIP_MEMBER_BYTES:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f">{_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                        ) from None
+                    raise
+                total_uncompressed += len(payload)
+                if total_uncompressed > _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                    )
+                try:
+                    roots.append((name, parse_xml_stdlib(payload, part_name=name)))
+                except HwpxSecurityError:
+                    raise
+                except ValueError:  # malformed XML
                     # Malformed XML is the pipeline's well-formedness floor, not ours.
                     continue
     except (zipfile.BadZipFile, OSError):
@@ -207,12 +236,40 @@ def _header_root(data: bytes) -> ET.Element | None:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             guard_zip_file(archive)
+            last_infos: dict[str, zipfile.ZipInfo] = {}
             for info in archive.infolist():
                 if info.is_dir() or not is_header_part_name(info.filename):
                     continue
+                last_infos[info.filename] = info
+            total_uncompressed = 0
+            for name, info in last_infos.items():
+                remaining = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
+                if remaining < 0:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                    )
+                member_limit = min(_security.MAX_ZIP_MEMBER_BYTES, remaining)
                 try:
-                    return parse_xml_stdlib(read_member(archive, info), part_name=info.filename)
-                except ValueError:  # malformed, or a DTD
+                    payload = read_member(archive, info, limit=member_limit)
+                except HwpxSecurityError:
+                    if remaining < _security.MAX_ZIP_MEMBER_BYTES:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f">{_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                        ) from None
+                    raise
+                total_uncompressed += len(payload)
+                if total_uncompressed > _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                    )
+                try:
+                    return parse_xml_stdlib(payload, part_name=name)
+                except HwpxSecurityError:
+                    raise
+                except ValueError:  # malformed XML
                     return None
     except (zipfile.BadZipFile, OSError):
         return None
