@@ -258,9 +258,10 @@ class MutationReport:
     path: str | None = None
     quality: "VisualCompleteReport | None" = None
     editor_open_safety: "EditorOpenSafetyReport | None" = field(default=None, compare=False)
-    #: What the save did to the document on its own besides the caller's edits, one line each with a
-    #: leading code (``section-properties-not-first: ...`` when it moved a section's settings to the
-    #: first paragraph). Empty for most saves; ``to_dict()`` has ``notices`` only when there are some.
+    #: What the save did or found on its own besides the caller's edits, one line each with a leading
+    #: code (``section-properties-not-first: ...`` for a section whose settings sit in a later paragraph,
+    #: which Hancom reads as a new section; the save leaves it as it is). Empty for most saves;
+    #: ``to_dict()`` has ``notices`` only when there are some.
     notices: tuple[str, ...] = ()
     schema_version: str = field(default=MUTATION_REPORT_SCHEMA, init=False)
 

@@ -7,7 +7,7 @@ import functools
 import hashlib
 from dataclasses import replace as dataclass_replace
 from os import PathLike
-from typing import TYPE_CHECKING, Any, BinaryIO, Callable, List, Literal, Optional, Sequence, Tuple, TypeVar, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Literal, Sequence, TypeVar, cast
 
 from ..errors import HwpxTypeError, HwpxValueError, SaveError, SaveTargetError
 from ..mutation_report import (
@@ -254,97 +254,35 @@ def _refuse_unanchored_memos(doc: "HwpxDocument") -> None:
     )
 
 
-#: What :func:`_move_section_properties_to_first` remembers of a section before it moves its settings:
-#: the section, each element with the children it had, whether it was marked edited, and the part
-#: payload the package held (``None`` when it holds none).
-_SectionBeforeMove = Tuple[Any, List[Tuple[Any, List[Any]]], bool, Optional[bytes]]
+def _later_section_settings_notices(doc: "HwpxDocument") -> tuple[str, ...]:
+    """Receipt notices for sections whose ``hp:secPr`` sits in a later paragraph than their first.
 
-
-def _remember_section(doc: "HwpxDocument", section: Any) -> _SectionBeforeMove:
-    children = [(node, list(node)) for node in section.element.iter() if isinstance(node.tag, str)]
-    files = getattr(doc._package, "_files", None)
-    payload = files.get(section.part_name) if files is not None else None
-    return section, children, bool(section.dirty), payload
-
-
-def _put_moved_sections_back(doc: "HwpxDocument", moved: List[_SectionBeforeMove]) -> None:
-    """Undo :func:`_move_section_properties_to_first` for a save that was refused after it.
-
-    Each element of a moved section gets back the children it had, the same objects in the same
-    order: the settings return to the paragraph they were in, the line caches to their paragraphs,
-    and a run or control the move made is dropped. The section is marked edited or not as it was,
-    and the package holds the part payload it held (a refused save may have serialized the moved
-    tree into it). Wrappers that hold these elements stay valid.
+    Hancom reads such a paragraph as the start of a new section: the paragraphs before it get default
+    paper and margins, and that paragraph opens a new page with the settings it holds. Hangul 2024 and
+    the Mac Hangul both render it that way and, saving the file, split the part into two sections
+    (#912). 7.0.2 through 7.1.x moved the settings to the first paragraph on every save, which changed
+    the pages Hancom shows for a file the caller had not edited (2 pages became 1 in the 2026-12
+    corpus measurement). The save now leaves the section as it is and only says so here; the engine
+    still reads the section as one, with those settings.
     """
 
-    files = getattr(doc._package, "_files", None)
-    for section, children, was_dirty, payload in reversed(moved):
-        for node, kids in children:
-            if list(node) != kids:
-                for child in list(node):
-                    node.remove(child)
-                node.extend(kids)
-        if was_dirty:
-            section.mark_dirty()
-        else:
-            section.reset_dirty()
-        if files is not None and payload is not None:
-            files[section.part_name] = payload
-
-
-def _move_section_properties_to_first(doc: "HwpxDocument") -> List[_SectionBeforeMove]:
-    """Before writing, move a section's ``hp:secPr`` from a later paragraph into its first one.
-
-    Hancom reads a section's settings only from its first paragraph: Hangul 2024 opened such a
-    section with default paper and margins and saved a default ``hp:secPr`` in the first paragraph
-    (out/move8/sync/check ``secpr_second_paragraph``). The engine's own edits keep the settings in
-    the first paragraph; this shape comes from XML edits (``.element``) and from files made that
-    way, among them 6.x's ``section.insert_paragraphs(0, ...)``. 7.0.0 refused to save those, so a
-    file 6.x made could not be saved again even unchanged. The settings now move as ``hwpx-repair``
-    moves them (with the page-level controls of their paragraph, to the front of the first
-    paragraph), every line layout cache of the section is dropped because its paper and margins
-    change, and a :class:`UserWarning` naming ``section-properties-not-first`` says which section.
-    The open-safety check still reports the shape as an error in a file read as it is.
-
-    Returns what each moved section was like before, for :func:`_put_moved_sections_back`: the
-    checks that can still refuse the save (validation, open safety, the preservation grade, the
-    quality gate, the target, the stream) need the bytes of the moved tree, so they run after
-    the move, and a save they refuse puts the document back (it used to stay moved, its line
-    caches gone).
-    """
-
-    import warnings
-
-    from ..oxml._paragraph_text_edit import move_section_settings
     from ..oxml.namespaces import HP as _HP_NS
 
-    moved: List[_SectionBeforeMove] = []
-    try:
-        for index, section in enumerate(doc.oxml.sections):
-            paragraphs = section.element.findall(f"{_HP_NS}p")
-            if not paragraphs or paragraphs[0].find(f"{_HP_NS}run/{_HP_NS}secPr") is not None:
-                continue
-            holder = next((number for number, paragraph in enumerate(paragraphs[1:], start=1)
-                           if paragraph.find(f"{_HP_NS}run/{_HP_NS}secPr") is not None), None)
-            if holder is None:
-                continue
-            moved.append(_remember_section(doc, section))
-            move_section_settings(paragraphs[holder], paragraphs[0])
-            for paragraph in section.element.iter(f"{_HP_NS}p"):
-                for cache in paragraph.findall(f"{_HP_NS}linesegarray"):
-                    paragraph.remove(cache)
-            section.mark_dirty()
-            warnings.warn(
-                f"section {index}'s settings (hp:secPr) were in its paragraph {holder}, where Hancom does not "
-                "read them (it gives the section default paper and margins); the save moved them to the "
-                "first paragraph and dropped the section's line layout caches (section-properties-not-first)",
-                UserWarning,
-                stacklevel=5,  # this, save/to_bytes, the archive-read wrapper, HwpxDocument.save
-            )
-    except BaseException:  # a warning turned into an error: no section stays half moved
-        _put_moved_sections_back(doc, moved)
-        raise
-    return moved
+    notices: list[str] = []
+    for section in doc.oxml.sections:
+        paragraphs = section.element.findall(f"{_HP_NS}p")
+        if not paragraphs or paragraphs[0].find(f"{_HP_NS}run/{_HP_NS}secPr") is not None:
+            continue
+        holder = next((number for number, paragraph in enumerate(paragraphs[1:], start=1)
+                       if paragraph.find(f"{_HP_NS}run/{_HP_NS}secPr") is not None), None)
+        if holder is None:
+            continue
+        notices.append(
+            f"section-properties-not-first: {section.part_name} holds its settings (hp:secPr) in paragraph "
+            f"{holder}; Hancom starts a new section there (the paragraphs before it get default paper and "
+            "margins). The save left it as it is"
+        )
+    return tuple(notices)
 
 
 def unsaved_part_names(doc: "HwpxDocument") -> list[str]:
@@ -381,17 +319,6 @@ def watch_package_saves(doc: "HwpxDocument") -> None:
         doc._package._unsaved_document_parts = unsaved
     except AttributeError:  # a package type that takes no attributes: nothing to ask
         pass
-
-
-def _moved_section_notices(moved: List[_SectionBeforeMove]) -> tuple[str, ...]:
-    """What the receipt says about the sections whose settings the save moved
-    (:func:`_move_section_properties_to_first`); through 7.0.3 only the Python warning said so."""
-
-    return tuple(
-        f"section-properties-not-first: {entry[0].part_name} held its settings (hp:secPr) in a later "
-        "paragraph; the save moved them to the first paragraph and dropped the section's line layout caches"
-        for entry in moved
-    )
 
 
 def _run_pre_save_validation(doc: "HwpxDocument") -> None:
@@ -753,7 +680,6 @@ def save(
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
-    moved = _move_section_properties_to_first(doc)
     try:
         _run_pre_save_validation(doc)
         _warn_about_tables_cut_at_page_end(doc)
@@ -796,10 +722,8 @@ def save(
                 raise
             raise _save_target_error(path, error) from error
     except BaseException:
-        # Refused after the settings moved (the gate, the grade, the target, the stream...):
-        # nothing was written, so the document goes back to what it was before the call, its package
-        # holding the parts it held (#902).
-        _put_moved_sections_back(doc, moved)
+        # Refused (the gate, the grade, the target, the stream...): nothing was written, so the package
+        # holds the parts it held before the call (#902).
         _restore_package_state(doc, state)
         raise
     _mark_save_clean(doc)
@@ -833,7 +757,7 @@ def save(
         quality=report if quality is not None else None,
         editor_open_safety=open_safety,
         hwp5=hwp5 is not None,
-        notices=_moved_section_notices(moved),
+        notices=_later_section_settings_notices(doc),
     )
 
 
@@ -933,7 +857,6 @@ def to_bytes(
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
-    moved = _move_section_properties_to_first(doc)
     try:
         _run_pre_save_validation(doc)
         _check_what_hancom_reads_differently(doc)
@@ -941,8 +864,7 @@ def to_bytes(
         _resolve_grade(mode, fallback, measurement)
         data = _hwp5_bytes(archive_bytes) if format == "hwp" else archive_bytes
     except BaseException:
-        _put_moved_sections_back(doc, moved)  # refused: the document is as it was before the call
-        _restore_package_state(doc, state)
+        _restore_package_state(doc, state)  # refused: the package holds what it held before the call
         raise
     # Bytes handed back are not a save: the preservation baseline stays the file last opened or saved,
     # so the next save's receipt still names what changed since then (through 7.0.3 it moved here).
