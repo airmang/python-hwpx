@@ -25,8 +25,7 @@ Linux, in CI and on servers, and in the Python sandbox of an AI chat. HWP 5.0 (`
 and save as HWPX.
 
 - **Change the values, keep everything else.** A save with `mode="patch"` keeps every part you did not touch the same
-  as the original, compressed bytes included. A save with no change gives the same file. The one exception is section
-  settings sitting where Hangul does not read them: the save moves them to the first paragraph and warns.
+  as the original, compressed bytes included. A save with no change gives the same file.
 - **No file Hangul would not accept.** An XML combination with no ground in a file Hangul saved is refused before the
   save, with an error that carries a `code`. Every save returns a report (`MutationReport`) of what changed.
 - **Opened in real Hangul, and written down.** With 7.0.3, 1,352 real documents each edited by one word and saved
@@ -159,10 +158,11 @@ the date.
   7.1.0 candidate, all opened ([receipt](docs/measurements/2026-12-03-windows-hangul-open.json), made by
   `scripts/hangul_open_set.py`).
 - **7.0.3** (2026-12-04, Hangul 2024 13.0.0.653 on Windows): of 1,381 documents (79 public, 780 one-feature documents
-  saved by Hangul, 522 text-free clones of private real documents), the 1,352 that had a word to change were each saved
+  made with the engine, 522 text-free clones of private real documents), the 1,352 that had a word to change were each saved
   with `mode="patch"` after replacing their first word with a made-up word of the same length. All 1,352 opened, and
-  1,349 kept the original's page count; the other 3 are documents whose section settings the engine moved to the first
-  paragraph. Saved with no change, 856 of the 859 public and one-feature documents were byte-identical to the original
+  1,349 kept the original's page count; the other 3 held their section settings in a middle paragraph, where Hangul
+  started a new page, and 7.0.3 moved them to the first paragraph so the document ran on one page (later versions keep
+  them, #912). Saved with no change, 856 of the 859 public and one-feature documents were byte-identical to the original
   ([details](https://airmang.github.io/python-hwpx/corpus-metrics.html),
   [receipt](docs/measurements/2026-12-04-windows-hangul-corpus.json)).
 - Whole-corpus measurements of earlier versions are in [corpus metrics](https://airmang.github.io/python-hwpx/corpus-metrics.html).
