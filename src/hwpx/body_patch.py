@@ -68,7 +68,7 @@ __all__ = [
 ]
 
 _P_EDGE_RE = re.compile(r"<hp:p[ >]|</hp:p>")
-_T_CONTENT_RE = re.compile(r"<hp:t(?:\s[^>]*)?>(.*?)</hp:t>", re.S)
+_T_CONTENT_RE = re.compile(r"<hp:t(?:\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*)?(?<!/)>(.*?)</hp:t>", re.S)
 _PARA_ID_RE = re.compile(r'(<hp:p\b[^>]*\bid=")(\d+)(")')
 _TBL_RE = re.compile(r"<hp:tbl\b")
 _SEC_PR_RE = re.compile(r"<hp:secPr\b")
@@ -453,12 +453,17 @@ def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str,
             code="body-op-nested-paragraph",
         )
     stripped = _strip_paragraph_layout_cache(block.encode("utf-8"), _root_namespace_scope(xml)).decode("utf-8")
+    used_ids: set[int] = {int(m.group(2)) for m in _PARA_ID_RE.finditer(xml)}
     clones: list[str] = []
     for i in range(count):
-        clone = _PARA_ID_RE.sub(
-            lambda m: m.group(1) + str((int(m.group(2)) + (i + 1) * 100003) & 0x7FFFFFFF) + m.group(3),
-            stripped,
-        )
+        def _next_id(m: re.Match[str], step: int = i + 1) -> str:
+            candidate = (int(m.group(2)) + step * 100003) & 0x7FFFFFFF
+            while candidate == 0 or candidate in used_ids:
+                candidate = (candidate + 100003) & 0x7FFFFFFF
+            used_ids.add(candidate)
+            return m.group(1) + str(candidate) + m.group(3)
+
+        clone = _PARA_ID_RE.sub(_next_id, stripped)
         if texts:
             updated = _apply_paragraph_text_edit(clone.encode("utf-8"), str(texts[i]))
             if updated is None:

@@ -1933,6 +1933,8 @@ class HwpxPackage:
         return (
             dict(self._files),
             list(self._zip_order),
+            dict(self._zip_infos),
+            self._manifest_tree,
             self._mimetype,
             self._rootfiles,
             self._version,
@@ -1949,6 +1951,8 @@ class HwpxPackage:
         (
             files,
             zip_order,
+            zip_infos,
+            manifest_tree,
             self._mimetype,
             self._rootfiles,
             self._version,
@@ -1957,12 +1961,19 @@ class HwpxPackage:
             self._last_built_archive,
             self._zip_records_outcome,
         ) = state
-        changed = self._files != files or self._zip_order != zip_order
+        changed = (
+            self._files != files
+            or self._zip_order != zip_order
+            or self._zip_infos != zip_infos
+        )
         self._files.clear()
         self._files.update(files)
         self._zip_order[:] = zip_order
+        self._zip_infos.clear()
+        self._zip_infos.update(zip_infos)
         if changed:
             self._invalidate_caches(self.CONTAINER_PATH)
+        self._manifest_tree = manifest_tree
 
     def _invalidate_caches(self, changed_path: str) -> None:
         if changed_path in {self.CONTAINER_PATH, self.main_content.full_path}:
