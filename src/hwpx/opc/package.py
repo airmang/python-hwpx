@@ -680,7 +680,7 @@ def _splice_metadata(data: bytes, metadata_el: etree._Element) -> bytes | None:
         rb"<" + prefix + rb":(\w+)((?:\s+[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))*)\s*(?:/>|>([^<]*)</"
         + prefix + rb":\1>)"
     )
-    found: dict[str, tuple[int, int, bytes, bytes]] = {}
+    found: dict[str, tuple[int, int, bytes, bytes, bytes]] = {}
     position = block.start(1)
     end = block.end(1)
     while position < end:
@@ -690,7 +690,8 @@ def _splice_metadata(data: bytes, metadata_el: etree._Element) -> bytes | None:
                 position += 1
                 continue
             return None
-        local, attributes, text = match.group(1).decode(), match.group(2), match.group(3)
+        local_bytes = match.group(1)
+        local, attributes, text = local_bytes.decode(), match.group(2), match.group(3)
         key = local
         if local == "meta":
             name = re.search(rb'\bname\s*=\s*["\']([^"\']*)["\']', attributes)
@@ -699,7 +700,7 @@ def _splice_metadata(data: bytes, metadata_el: etree._Element) -> bytes | None:
             key = name.group(1).decode("utf-8")
         if key in found:
             return None
-        found[key] = (match.start(), match.end(), attributes, text if text is not None else b"")
+        found[key] = (match.start(), match.end(), local_bytes, attributes, text if text is not None else b"")
         position = match.end()
 
     wanted: dict[str, str] = {}
@@ -730,15 +731,16 @@ def _splice_metadata(data: bytes, metadata_el: etree._Element) -> bytes | None:
 
     for key, text in sorted(wanted.items(), key=lambda item: hangul_place(item[0])):
         if key in found:
-            start, stop, attributes, raw = found[key]
+            start, stop, orig_local, attributes, raw = found[key]
             old = etree.fromstring(b"<x>" + raw + b"</x>").text or "" if raw else ""
             if old != text:
-                local = b"meta" if key not in ("title", "language") else key.encode()
-                edits.append((start, stop, render(local, attributes, text)))
+                edits.append((start, stop, render(orig_local, attributes, text)))
             continue
         if not text:
             continue
         local = key.encode() if key in ("title", "language") else b"meta"
+        if local == b"meta" and any(ch in key for ch in ('&', '<', '>', '"', "'")):
+            return None
         attributes = b"" if local != b"meta" else b' name="' + key.encode("utf-8") + b'" content="text"'
         order = _METADATA_ORDER.index(key) if key in _METADATA_ORDER else len(_METADATA_ORDER)
         later = [found[k][0] for k in found if k in _METADATA_ORDER and _METADATA_ORDER.index(k) > order]

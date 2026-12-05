@@ -59,7 +59,7 @@ from ..opc.security import guard_zip_file, is_known_well_formed, open_archive, p
 
 PublishMode = Literal["on_pass", "always", "never"]
 
-_XML_SUFFIXES = (".xml", ".rels")
+_XML_SUFFIXES = (".xml", ".rels", ".hpf")
 _XML_NAMES = ("[Content_Types].xml",)
 
 #: The warning a save adds to its report when the stream it wrote to could not be read back, so the
@@ -515,7 +515,7 @@ class SavePipeline:
                             continue  # the save's package check parsed these same bytes
                         try:
                             parse_xml_stdlib(read_member(archive, name), part_name=name)
-                        except ET.ParseError as exc:
+                        except (ET.ParseError, ValueError) as exc:
                             errors.append(
                                 QualityError(
                                     REFERENCE_INTEGRITY_FAILED,

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import re
 import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from collections.abc import Iterator
@@ -17,7 +18,14 @@ from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
 from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
 from ..oxml.utils import hancom_text_length, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
-from ..opc.security import HwpxSecurityError, MAX_ZIP_MEMBER_BYTES, MAX_ZIP_MIMETYPE_BYTES, MAX_ZIP_SMALL_PART_BYTES, read_member
+from ..opc.security import (
+    HwpxSecurityError,
+    MAX_ZIP_MEMBER_BYTES,
+    MAX_ZIP_MIMETYPE_BYTES,
+    MAX_ZIP_SMALL_PART_BYTES,
+    MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES,
+    read_member,
+)
 from ..opc.relationships import (
     MAIN_ROOTFILE_MEDIA_TYPE,
     ManifestRelationships,
@@ -31,7 +39,6 @@ from ..opc.relationships import (
 )
 from ..opc.security import (
     guard_xml_bytes,
-    guard_xml_depth,
     guard_zip_file,
     parse_xml_stdlib,
 )
@@ -278,12 +285,32 @@ def _parse_xml(payload: bytes) -> ET.Element:
     return parse_xml_stdlib(payload)
 
 
+_ROOT_TAG_READ_STEP = 64 * 1024
+
+
 def _root_declared_namespaces(payload: bytes) -> dict[str, str]:
+    """The namespace declarations on the root element of *payload*.
+
+    Only the bytes up to the root's start tag are read (audit EFF-08): the declarations sit on
+    that tag, and the caller has already parsed the whole part, so it is well-formed. Reading the
+    rest again only repeated that parse.
+    """
     try:
         guard_xml_bytes(payload)
-        parser = LET.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
-        root = LET.fromstring(payload, parser=parser)
-        guard_xml_depth(root)
+        parser = LET.XMLPullParser(
+            events=("start",), resolve_entities=False, no_network=True, huge_tree=False
+        )
+        root = None
+        for offset in range(0, len(payload), _ROOT_TAG_READ_STEP):
+            parser.feed(payload[offset : offset + _ROOT_TAG_READ_STEP])
+            for _event, element in parser.read_events():
+                root = element
+                break
+            if root is not None:
+                break
+        if root is None:
+            parser.close()  # an empty or broken payload raises here
+            return {}
     except (LET.XMLSyntaxError, ValueError):
         return {}
     return {
@@ -1532,6 +1559,39 @@ def _check_version_part(
         )
 
 
+def _verify_zip_crc_bounded(zf: ZipFile) -> str | None:
+    """Verify ZIP member CRCs with hard per-entry and cumulative uncompressed caps."""
+
+    total = 0
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        member_total = 0
+        try:
+            with zf.open(info, "r") as handle:
+                while True:
+                    block = handle.read(65536)
+                    if not block:
+                        break
+                    member_total += len(block)
+                    total += len(block)
+                    if member_total > MAX_ZIP_MEMBER_BYTES:
+                        raise HwpxSecurityError(
+                            "ZIP member exceeds uncompressed size limit: "
+                            f"{info.filename} > {MAX_ZIP_MEMBER_BYTES}"
+                        )
+                    if total > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f"{total} > {MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                        )
+        except HwpxSecurityError:
+            raise
+        except (BadZipFile, zlib.error, RuntimeError, EOFError):
+            return info.filename
+    return None
+
+
 def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidationReport:
     checked_parts: list[str] = []
     issues: list[PackageValidationIssue] = []
@@ -1562,7 +1622,11 @@ def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidation
             _error(issues, "archive", "empty archive")
             return PackageValidationReport(tuple(checked_parts), tuple(issues))
 
-        bad_entry = zf.testzip()
+        try:
+            bad_entry = _verify_zip_crc_bounded(zf)
+        except HwpxSecurityError as exc:
+            _error(issues, "archive", str(exc))
+            return PackageValidationReport(tuple(checked_parts), tuple(issues))
         if bad_entry is not None:
             _error(issues, bad_entry, "ZIP CRC/integrity check failed")
 

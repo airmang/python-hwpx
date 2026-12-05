@@ -799,15 +799,41 @@ def _follow_clones(copies: list[Any], clones: list[Any]) -> None:
     """Re-point the connectors in *clones* (the section's own copies of *copies*, made by
     ``insert_paragraphs`` with fresh instance ids) at the shapes' new ids there."""
 
+    from ..oxml._paragraph_text_edit import is_section_setting
+    from ..oxml.namespaces import tag_local_name
+
+    def _is_pure_setting_run(element: Any) -> bool:
+        if not isinstance(element.tag, str) or tag_local_name(element.tag) != "run":
+            return False
+        children = [child for child in element if isinstance(child.tag, str)]
+        return bool(children) and all(is_section_setting(child) for child in children)
+
+    def _comparable_children(paragraph: Any) -> list[Any]:
+        return [
+            child for child in paragraph
+            if not (isinstance(child.tag, str) and tag_local_name(child.tag).lower() == "linesegarray")
+        ]
+
     renewed: dict[str, str] = {}
     paragraph_ids: list[tuple[Any, Any]] = []
     for copy, clone in zip(copies, clones):
-        for before, after in zip(copy.iter(), clone.iter()):
-            old = before.get("instid")
-            if old not in (None, "", "0"):
-                renewed[str(old)] = str(after.get("instid"))
-            if after.tag == f"{_HP}p":
-                paragraph_ids.append((after, before.get("id")))
+        paragraph_ids.append((clone, copy.get("id")))
+        copy_kids = _comparable_children(copy)
+        clone_kids = _comparable_children(clone)
+        # insert_paragraphs(0, copies) may move target's section-setting runs onto clones[0]
+        # and strip direct linesegarray children; skip those prepended runs so subtrees align.
+        while len(clone_kids) > len(copy_kids) and _is_pure_setting_run(clone_kids[0]):
+            clone_kids.pop(0)
+        for child_before, child_after in zip(copy_kids, clone_kids):
+            for before, after in zip(child_before.iter(), child_after.iter()):
+                if before.tag != after.tag:
+                    continue
+                old = before.get("instid")
+                new_inst = after.get("instid")
+                if old not in (None, "", "0") and new_inst not in (None, ""):
+                    renewed[str(old)] = str(new_inst)
+                if after.tag == f"{_HP}p":
+                    paragraph_ids.append((after, before.get("id")))
     _reattach_connectors(clones, renewed)
     _follow_paragraph_links(clones, paragraph_ids)  # the section's copies took fresh paragraph ids again
 
@@ -1459,11 +1485,14 @@ def _follow_paragraph_links(copies: list[Any], old_ids: list[tuple[Any, Any]]) -
     renamed: dict[str, str] = {}
     shared: set[str] = set()
     for node, old in old_ids:
-        if not old:
+        if old in (None, "", "0"):
+            continue
+        new_id = node.get("id")
+        if not new_id:
             continue
         if old in renamed:
             shared.add(old)
-        renamed[old] = str(node.get("id"))
+        renamed[old] = str(new_id)
     for old in shared:
         renamed.pop(old, None)
     if not renamed:
@@ -1941,7 +1970,7 @@ def insert_document(
         )
         moved_by_insert = False
         if copies:
-            had_settings = after_paragraph_index == -1 and (
+            had_settings = after_paragraph_index == -1 and total > 0 and (
                 target_section.paragraphs[0].element.find(f"{_HP}run/{_HP}secPr") is not None)
             inserted = target_section.insert_paragraphs(after_paragraph_index + 1, copies)
             _follow_clones(copies, [paragraph.element for paragraph in inserted])

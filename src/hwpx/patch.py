@@ -226,12 +226,19 @@ def _nothing_applied_counts(result: Any) -> dict[str, Any]:
         changes["discarded"] = (*getattr(result, "discarded", ()), *applied)
     transcript = getattr(result, "transcript", ())
     if any(isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply") for entry in transcript):
+        discarded_entries = tuple(
+            {**entry, "status": "discarded"}
+            for entry in transcript
+            if isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply")
+        )
         changes["transcript"] = tuple(
             {**entry, "status": "discarded"}
             if isinstance(entry, Mapping) and entry.get("status") in ("applied", "would_apply")
             else entry
             for entry in transcript
         )
+        if not hasattr(result, "applied") and hasattr(result, "discarded"):
+            changes["discarded"] = (*getattr(result, "discarded", ()), *discarded_entries)
     return changes
 
 
@@ -667,6 +674,19 @@ def _patch_section_xml(
             )
             continue
         paragraph_edits, original_text = own
+        if nested and not original_text:
+            # The index's chunk (paragraph_chunks) stops at the first nested paragraph's end, so it shows
+            # a cell's text; the paragraph itself only holds the table or text box. Writing here would put
+            # new text above the table, not into the cell the caller read (#903).
+            skipped.append(
+                PatchSkipped(
+                    section_path,
+                    patch.paragraph_index,
+                    "paragraph holds a table or text box and has no text of its own; "
+                    "patch its cells with hwpx.table_patch",
+                )
+            )
+            continue
         if original_text == patch.text:
             continue
         # Only the paragraph's own text and its own <hp:linesegarray> change, so Hangul recomputes the
@@ -806,7 +826,14 @@ def _rewrite_zip_entries(source: bytes, replacements: Mapping[str, bytes]) -> by
 
 
 def paragraph_chunks(section: bytes) -> list[bytes]:
-    """Return paragraph XML chunks in document order, including nested cells."""
+    """Return paragraph XML chunks in document order, including nested cells.
+
+    The list index is the ``paragraph_index`` :func:`paragraph_patch` takes. It is not the body
+    paragraph count: a paragraph holding a table or text box has one chunk that runs from its start to
+    the end of the first paragraph nested in it (so it shows that paragraph's text too), and each further
+    nested paragraph has its own. To address body paragraphs use :mod:`hwpx.body_patch`
+    (``direct_paragraph_spans``); to address table cells use :mod:`hwpx.table_patch`.
+    """
 
     return [match.group(0) for match in _PARAGRAPH_RE.finditer(section)]
 
@@ -1026,7 +1053,7 @@ def _refuse_line_break_outside_paragraph(element: str) -> None:
 
 def _refuse_invalid_xml_characters(values: Mapping[str, str] | Sequence[str], *, argument: str) -> None:
     """Refuse text holding a character XML 1.0 does not allow (U+0000-U+0008, U+000B, U+000C, U+000E-U+001F,
-    U+FFFE, U+FFFF) before anything is built: written into a part it makes the XML unreadable."""
+    U+D800-U+DFFF, U+FFFE, U+FFFF) before anything is built: written into a part it makes the XML unreadable."""
 
     from .errors import HwpxValueError
 
@@ -1043,7 +1070,7 @@ def _refuse_invalid_xml_characters(values: Mapping[str, str] | Sequence[str], *,
 
 
 #: Characters XML 1.0 does not allow in text (a tab, a line feed and a carriage return are allowed).
-_INVALID_XML_CHARACTER_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_INVALID_XML_CHARACTER_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _namespace_declarations(tag: str, start: int) -> dict[str, str]:

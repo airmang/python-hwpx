@@ -22,6 +22,7 @@ from typing import Callable, Mapping
 
 from lxml import etree  # type: ignore[reportAttributeAccessIssue]
 
+from ..opc.xml_utils import parse_untrusted_xml
 from . import controls as ct
 from . import docinfo as di
 from . import records as rec
@@ -48,7 +49,7 @@ _CONFIG = NS["config"]
 def _manifest(files: Mapping[str, bytes]) -> tuple[str, list[str], list[tuple[str, str]]]:
     """Header path, section paths in spine order, and ``(item id, href)`` of binary items."""
 
-    root = etree.fromstring(files["Contents/content.hpf"])
+    root = parse_untrusted_xml(files["Contents/content.hpf"], part_name="Contents/content.hpf")
     items = {item.get("id"): item for item in root.iter(f"{{{_OPF}}}item")}
     base = "Contents/"
     header = "Contents/header.xml"
@@ -76,7 +77,7 @@ def _master_pages(files: Mapping[str, bytes]) -> Callable[[str], etree._Element 
     """The root of the part a manifest item id names (a section's master
     page), parsed when first asked for; None when there is no such part."""
 
-    root = etree.fromstring(files["Contents/content.hpf"])
+    root = parse_untrusted_xml(files["Contents/content.hpf"], part_name="Contents/content.hpf")
     paths: dict[str, str] = {}
     for item in root.iter(f"{{{_OPF}}}item"):
         href = item.get("href", "")
@@ -86,7 +87,9 @@ def _master_pages(files: Mapping[str, bytes]) -> Callable[[str], etree._Element 
     def find(item_id: str) -> etree._Element | None:
         if item_id not in parsed:
             path = paths.get(item_id)
-            parsed[item_id] = etree.fromstring(files[path]) if path is not None and path in files else None
+            parsed[item_id] = (
+                parse_untrusted_xml(files[path], part_name=path) if path is not None and path in files else None
+            )
         return parsed[item_id]
 
     return find
@@ -128,7 +131,7 @@ def _caret(files: Mapping[str, bytes]) -> tuple[int, int, int]:
     data = files.get("settings.xml")
     if not data:
         return 0, 0, 0
-    caret = etree.fromstring(data).find(f"{{{_HA}}}CaretPosition")
+    caret = parse_untrusted_xml(data, part_name="settings.xml").find(f"{{{_HA}}}CaretPosition")
     if caret is None:
         return 0, 0, 0
     return (int(caret.get("listIDRef", 0)), int(caret.get("paraIDRef", 0)), int(caret.get("pos", 0)))
@@ -142,7 +145,7 @@ def _print_info(files: Mapping[str, bytes], unsupported: Counter[str]) -> bytes 
     if not data:
         return None
     values: dict[str, int] = {}
-    for group in etree.fromstring(data):
+    for group in parse_untrusted_xml(data, part_name="settings.xml"):
         if not isinstance(group.tag, str) or not group.tag.startswith(f"{{{_CONFIG}}}"):
             continue
         name = group.get("name", "")
@@ -190,7 +193,6 @@ def _unwritten_parts(files: Mapping[str, bytes], unsupported: Counter[str]) -> N
     history's copy of the last document, a part that does not parse) counts
     as one, under its file name."""
 
-    parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
     for path, data in files.items():
         name = path.rsplit("/", 1)[-1]
         known = _HISTORY if path.startswith(_HISTORY_FOLDER) else _UNWRITTEN_LISTS.get(name.lower())
@@ -198,7 +200,7 @@ def _unwritten_parts(files: Mapping[str, bytes], unsupported: Counter[str]) -> N
             continue
         kind, list_name, entry_name = known
         try:
-            root = etree.fromstring(data, parser)
+            root = parse_untrusted_xml(data, part_name=path)
         except etree.XMLSyntaxError:
             root = None
         if root is None or etree.QName(root).localname != list_name:
@@ -214,7 +216,9 @@ def _summary(files: Mapping[str, bytes]) -> bytes:
     subject, author, date text, keywords, description, last author and the
     creation and modification times."""
 
-    metadata = etree.fromstring(files["Contents/content.hpf"]).find(f"{{{_OPF}}}metadata")
+    metadata = parse_untrusted_xml(files["Contents/content.hpf"], part_name="Contents/content.hpf").find(
+        f"{{{_OPF}}}metadata"
+    )
     if metadata is None:
         return sm.write_summary({})
     title = metadata.find(f"{{{_OPF}}}title")
@@ -238,7 +242,9 @@ def _scripts(files: Mapping[str, bytes]) -> bytes:
     an untouched source (a new document's) is kept as none, as Hancom keeps it."""
 
     texts: dict[str, str] = {}
-    for item in etree.fromstring(files["Contents/content.hpf"]).iter(f"{{{_OPF}}}item"):
+    for item in parse_untrusted_xml(files["Contents/content.hpf"], part_name="Contents/content.hpf").iter(
+        f"{{{_OPF}}}item"
+    ):
         data = files.get(item.get("href", ""))
         if item.get("id") in ("headersc", "sourcesc") and data is not None:
             text = data.decode("utf-16-le", errors="surrogatepass")
@@ -280,7 +286,7 @@ def write_hwp5(files: Mapping[str, bytes]) -> bytes:
     """Build the bytes of a ``.hwp`` file from the parts of an HWPX package."""
 
     header_path, section_paths, binaries = _manifest(files)
-    head = etree.fromstring(files[header_path])
+    head = parse_untrusted_xml(files[header_path], part_name=header_path)
     unsupported: Counter[str] = Counter()
     tracked = track_changes(head)
     if tracked is None:
@@ -289,7 +295,7 @@ def write_hwp5(files: Mapping[str, bytes]) -> bytes:
         unsupported["header/forbiddenWordList"] += 1
     print_info = _print_info(files, unsupported)
     _unwritten_parts(files, unsupported)
-    roots = [etree.fromstring(files[path]) for path in section_paths]
+    roots = [parse_untrusted_xml(files[path], part_name=path) for path in section_paths]
     # A chart with no OLE object gets a storage of its own, after the others.
     storages: dict[str, bytes] = {}
     chart_items: dict[str, str] = {}
