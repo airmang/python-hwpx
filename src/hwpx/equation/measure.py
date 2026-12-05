@@ -47,7 +47,14 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from ..errors import HwpxValueError
-from .eqedit import _ATOM_END, _FONT_SWITCHES, MAX_GROUP_DEPTH, MAX_SOURCE_LENGTH, _tokenize
+from .eqedit import (
+    _ATOM_END,
+    _FONT_SWITCHES,
+    MAX_GROUP_DEPTH,
+    MAX_SOURCE_LENGTH,
+    EquationConversionError,
+    _tokenize,
+)
 from .tokens import (
     ACCENTS,
     BIG_OPERATORS,
@@ -460,6 +467,9 @@ class _Measurer:
         return token
 
     def sequence(self, depth: int, stop: str | None = None) -> _Box:
+        if depth > MAX_GROUP_DEPTH:
+            self.too_deep = True
+            raise EquationConversionError("equation nesting depth exceeded")
         lines: list[_Box] = []
         items: list[_Box] = []
         operand = False  # whether a sign here has something before it to operate on
@@ -491,16 +501,16 @@ class _Measurer:
     def _infix(self, token: str, items: list[_Box], depth: int) -> bool:
         """Apply a script or a two-part stack to the item before it; False if *token* is neither."""
         if token in ("^", "_"):
-            items.append(self._scripts(items.pop() if items else _Box(0.0, 0.0, 0.0), token, depth))
+            items.append(self._scripts(items.pop() if items else _Box(0.0, 0.0, 0.0), token, depth + 1))
         elif token in LEFT_SCRIPTS:
             # ``C LSUB {3}``: a script set before the atom takes the same room as one after it.
-            items.append(self._scripts(items.pop() if items else _Box(0.0, 0.0, 0.0), LEFT_SCRIPTS[token], depth))
+            items.append(self._scripts(items.pop() if items else _Box(0.0, 0.0, 0.0), LEFT_SCRIPTS[token], depth + 1))
         elif token == "over" or token.lower() == "atop":
             numerator = items.pop() if items else _row([])
-            items.append(_fraction(numerator, self._operand(depth), _FRACTION_GAP if token == "over" else _ATOP_GAP))
+            items.append(_fraction(numerator, self._operand(depth + 1), _FRACTION_GAP if token == "over" else _ATOP_GAP))
         elif token.lower() == "choose":
             top = items.pop() if items else _row([])
-            items.append(_binomial(top, self._operand(depth)))
+            items.append(_binomial(top, self._operand(depth + 1)))
         else:
             return False
         return True
@@ -509,10 +519,13 @@ class _Measurer:
         """The denominator of ``over`` with the scripts after it (``a over b^2`` is a/b²)."""
         box = self._atom(depth)
         while self._peek() in ("^", "_"):
-            box = self._scripts(box, self._next() or "^", depth)
+            box = self._scripts(box, self._next() or "^", depth + 1)
         return box
 
     def _atom(self, depth: int) -> _Box:
+        if depth > MAX_GROUP_DEPTH:
+            self.too_deep = True
+            raise EquationConversionError("equation nesting depth exceeded")
         # A font switch is not the atom: ``x^rmA`` scripts the ``A`` as the converter
         # reads it, so the switch applies and the next token is measured instead.
         token = self._next()
@@ -526,7 +539,7 @@ class _Measurer:
     def _group(self, depth: int) -> _Box:
         if depth + 1 > MAX_GROUP_DEPTH:
             self.too_deep = True
-            return _Box(0.0, 0.0, 0.0)
+            raise EquationConversionError("equation nesting depth exceeded")
         upright = self._upright
         inner = self.sequence(depth + 1, stop="}")
         self._upright = upright
@@ -569,30 +582,33 @@ class _Measurer:
         return _Box(width, ascent, descent)
 
     def _dispatch(self, token: str, depth: int, sign: bool = False) -> _Box:
+        if depth > MAX_GROUP_DEPTH:
+            self.too_deep = True
+            raise EquationConversionError("equation nesting depth exceeded")
         if token == "{":
             return self._group(depth)
         if token in ("sqrt", "root"):
-            return self._root(token, depth)
+            return self._root(token, depth + 1)
         if token in ACCENTS:
-            inner = self._atom(depth)
+            inner = self._atom(depth + 1)
             return _Box(inner.width + _ACCENT_PAD, inner.ascent + _ACCENT_TOP, inner.descent)
         if token.lower() == "binom":
-            top = self._atom(depth)
-            return _binomial(top, self._atom(depth))
+            top = self._atom(depth + 1)
+            return _binomial(top, self._atom(depth + 1))
         if token in _MATRICES:
-            box = self._matrix(depth)
+            box = self._matrix(depth + 1)
             delimiter, count = _MATRIX_DELIMITERS.get(token, ("", 0))
             return _Box(box.width + count * _STRETCHED.get(delimiter, _BRACKET), box.ascent, box.descent)
         if token in ("LEFT", "left"):
-            return self._delimited(depth)
+            return self._delimited(depth + 1)
         if token in ("RIGHT", "right"):
             return _Box(_stretched(self._next()), _ASCENT, _DESCENT)
         if token in _INTEGRALS:
-            return self._integral(token, depth)
+            return self._integral(token, depth + 1)
         if token.lower() in _LIMIT_WORDS and self._peek() in ("_", "from"):
-            return self._limit(token, depth)
+            return self._limit(token, depth + 1)
         if token in BIG_OPERATORS and token.lower() not in _LIMIT_WORDS and token not in ("iint", "iiint"):
-            return self._big_operator(depth)
+            return self._big_operator(depth + 1)
         return self._symbol(token, sign)
 
     def _symbol(self, token: str, sign: bool = False) -> _Box:
@@ -722,6 +738,8 @@ def measure_equation(script: str, *, base_unit: int = 1100) -> EquationSize:
         kind = EquationSize
         try:
             box = measurer.sequence(0)
+        except EquationConversionError:
+            box, kind = None, _TooDeepEquationSize
         except RecursionError:
             box, kind = None, _FallbackEquationSize
         if measurer.too_deep:

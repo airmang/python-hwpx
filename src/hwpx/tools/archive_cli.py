@@ -213,12 +213,12 @@ def _normalize_hwpml_compat_root(rel_path: str, payload: bytes) -> bytes:
 
 
 def _iter_file_entries(archive: ZipFile) -> tuple[ArchiveEntryInfo, ...]:
-    entries: list[ArchiveEntryInfo] = []
+    by_path: dict[str, ArchiveEntryInfo] = {}
     for info in archive.infolist():
         if info.is_dir():
             continue
-        entries.append(ArchiveEntryInfo(path=info.filename, compress_type=info.compress_type))
-    return tuple(entries)
+        by_path[info.filename] = ArchiveEntryInfo(path=info.filename, compress_type=info.compress_type)
+    return tuple(by_path.values())
 
 
 def _metadata_path(root: Path) -> Path:
@@ -256,10 +256,18 @@ def _read_pack_metadata(root: Path) -> tuple[ArchiveEntryInfo, ...]:
 
 
 def _discover_files(root: Path) -> set[str]:
+    resolved_root = root.resolve()
     paths: set[str] = set()
     for path in root.rglob("*"):
+        if path.is_symlink():
+            raise HwpxSecurityError(f"refusing symlink in HWPX input directory: {path}")
         if not path.is_file():
             continue
+        resolved = path.resolve()
+        try:
+            resolved.relative_to(resolved_root)
+        except ValueError as exc:
+            raise HwpxSecurityError(f"refusing path outside HWPX input directory: {path}") from exc
         rel_path = path.relative_to(root).as_posix()
         if rel_path == _PACK_METADATA_NAME:
             continue
@@ -425,18 +433,34 @@ def pack_hwpx(
     # The archive is built and checked in memory; only then is it written, with the engine's one
     # atomic writer, which makes the output's folder and takes it back when the write fails: a call
     # that writes no file leaves no folder (and no temporary file) either.
+    resolved_root = root.resolve()
+    mimetype_path = root / "mimetype"
+    if mimetype_path.is_symlink():
+        raise HwpxSecurityError(f"refusing symlink for mimetype: {mimetype_path}")
+    try:
+        mimetype_path.resolve().relative_to(resolved_root)
+    except ValueError as exc:
+        raise HwpxSecurityError(f"refusing mimetype outside HWPX input directory: {mimetype_path}") from exc
+
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
-        archive.write(root / "mimetype", "mimetype", compress_type=ZIP_STORED)
+        archive.write(mimetype_path, "mimetype", compress_type=ZIP_STORED)
         for rel_path in ordered_paths:
             if rel_path == "mimetype":
                 continue
+            part_path = root / rel_path
+            if part_path.is_symlink():
+                raise HwpxSecurityError(f"refusing symlink in HWPX input directory: {part_path}")
+            try:
+                part_path.resolve().relative_to(resolved_root)
+            except ValueError as exc:
+                raise HwpxSecurityError(f"refusing path outside HWPX input directory: {part_path}") from exc
             compress_type = compress_types.get(rel_path, ZIP_DEFLATED)
             if compress_type != ZIP_STORED:
                 compress_type = ZIP_DEFLATED
             payload = _normalize_hwpml_compat_root(
                 rel_path,
-                (root / rel_path).read_bytes(),
+                part_path.read_bytes(),
             )
             archive.writestr(rel_path, payload, compress_type=compress_type)
     data = buffer.getvalue()

@@ -75,6 +75,8 @@ _ROMAN = ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "X
 
 
 def _roman(value: int) -> str:
+    if value <= 0 or value > 3999:
+        return str(value)
     out = ""
     for amount, symbol in _ROMAN:
         count, value = divmod(value, amount)
@@ -180,6 +182,10 @@ class _ListLabels:
         return heading[0] if heading is not None else None
 
     def _number_label(self, numbering: str, level: int) -> str:
+        if level < 1:
+            level = 1
+        elif level > 10:
+            level = 10
         heads = self._numberings.get(numbering)
         if heads is None and numbering:
             heads = {k: ("^N", "DIGIT", 1) for k in range(1, max(level, 10) + 1)}
@@ -241,7 +247,8 @@ def _note_label(value: int, number_format: ET.Element | None) -> str:
         return f"{value})"
     kind = number_format.get("type", "DIGIT")
     if kind == "USER_CHAR":
-        text = (number_format.get("userChar") or "") * max(value, 0)
+        user_char = (number_format.get("userChar") or "")[:16]
+        text = user_char * min(max(value, 0), 64)
     else:
         text = _number_text(value, kind) if kind in _NUMBER_FORMATS else str(value)
     return f"{number_format.get('prefixChar', '')}{text}{number_format.get('suffixChar', '')}"
@@ -601,6 +608,8 @@ def _table_grid_text(
     the previous cell of its row), and the grid is as wide as the widest row,
     so no cell is dropped. The positions a merged cell covers stay empty.
     """
+    from ..oxml.table_sizes import MAX_CELL_SPAN, _grid_too_large, check_grid
+
     placed: dict[tuple[int, int], str] = {}
     width = 0
     for row_index, tr in enumerate(tbl.findall(f"{_HP}tr")):
@@ -611,17 +620,30 @@ def _table_grid_text(
             col_addr = _int_attribute(address, "colAddr")
             if row_addr is None or col_addr is None or row_addr < 0 or col_addr < 0:
                 row_addr, col_addr = row_index, column
+            if row_addr >= MAX_CELL_SPAN or col_addr >= MAX_CELL_SPAN:
+                raise _grid_too_large(row_addr + 1, col_addr + 1)
             while (row_addr, col_addr) in placed:
                 col_addr += 1
+                if col_addr >= MAX_CELL_SPAN:
+                    raise _grid_too_large(row_addr + 1, col_addr + 1)
             placed[(row_addr, col_addr)] = _cell_text(
                 tc, tab_token=tab_token, masking_policy=masking_policy, labels=labels, notes=notes
             )
-            span = _int_attribute(tc.find(f"{_HP}cellSpan"), "colSpan")
-            column = col_addr + max(span or 1, 1)
+            cell_span = tc.find(f"{_HP}cellSpan")
+            row_span = _int_attribute(cell_span, "rowSpan")
+            col_span = _int_attribute(cell_span, "colSpan")
+            if (row_span is not None and row_span > MAX_CELL_SPAN) or (
+                col_span is not None and col_span > MAX_CELL_SPAN
+            ):
+                raise _grid_too_large(row_span or 1, col_span or 1)
+            column = col_addr + max(col_span or 1, 1)
+            if column > MAX_CELL_SPAN:
+                raise _grid_too_large(row_addr + 1, column)
             width = max(width, column)
     if not placed:
         return []
     height = max(row for row, _ in placed) + 1
+    check_grid(height, width)
     return [[placed.get((row, col), "") for col in range(width)] for row in range(height)]
 
 
