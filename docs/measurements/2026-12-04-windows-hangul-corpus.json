@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "hwpx.corpus-measurement-receipt.v1",
+  "date": "2026-12-04",
+  "pythonHwpx": {"version": "7.0.3", "source": "PyPI wheel"},
+  "hangul": {
+    "product": "한/글 2024 (Windows)",
+    "version": "13.0.0.653",
+    "channel": "desktop COM, 새 인스턴스, 파일마다 %TEMP%로 복사, Open(path, \"HWPX\", \"forceopen:false;versionwarning:false\"), 파일마다 60초 감시"
+  },
+  "corpus": {
+    "documents": 1381,
+    "sets": {
+      "public": {"documents": 79, "about": "공개된 HWPX 문서"},
+      "authored": {"documents": 780, "about": "기능을 하나씩 담아 만든 문서를 한/글 2024가 저장한 것"},
+      "privateClones": {"documents": 522, "about": "비공개 실제 문서에서 글자를 같은 폭의 다른 글자로 바꾼 복제본(원문 없음)"}
+    },
+    "distributed": false
+  },
+  "negativeControls": {
+    "about": "판정 장치 확인: 망가뜨린 파일은 열림으로 잡히면 안 된다",
+    "cases": [
+      {"case": "section0.xml을 반만 남김", "opened": false},
+      {"case": "section0.xml을 뺌", "opened": false},
+      {"case": "ZIP이 아닌 파일", "opened": false},
+      {"case": "손대지 않은 복사본(양성 대조)", "opened": true}
+    ]
+  },
+  "noEditSave": {
+    "about": "HwpxDocument.open() 뒤 to_bytes()(기본값)가 원본과 바이트까지 같은가",
+    "public": {"same": 79, "n": 79},
+    "authored": {"same": 777, "n": 780, "notSame": {"section-properties-not-first": 3}},
+    "privateClones": {"same": 517, "n": 522, "notSame": {"staleLineCacheFromCloning": 4}, "refused": {"invalidAttributeFromCloning": 1}}
+  },
+  "oneWordEdit": {
+    "about": "글자 2자 이상인 첫 낱말을 같은 길이의 지어낸 낱말로 바꾸고(replace limit=1, everywhere=True) mode=\"patch\", fallback=\"error\"로 저장. 한/글로 고친 파일과 원본을 같은 방식으로 열어 비교",
+    "notEdited": {"noWord": 28, "refused": 1},
+    "saved": 1352,
+    "openedInHangul": {"opened": 1352, "n": 1352},
+    "pagesSameAsOriginal": {"same": 1349, "n": 1352, "differ": {"section-properties-not-first": 3}},
+    "hangulTextDiffersOnlyAtTheWord": {
+      "yes": 1346,
+      "n": 1352,
+      "other": {
+        "wordInHeaderCopyHangulDoesNotRead": 2,
+        "section-properties-not-first": 3,
+        "hangulCouldNotResaveOriginalEither": 1
+      }
+    },
+    "bySet": {
+      "public": {"saved": 57, "opened": 57, "pagesSame": 57, "textOneWord": 57},
+      "authored": {"saved": 780, "opened": 780, "pagesSame": 777, "textOneWord": 774},
+      "privateClones": {"saved": 515, "opened": 515, "pagesSame": 515, "textOneWord": 515}
+    }
+  },
+  "method": "scripts/corpus_edit_set.py (오프라인 단계). 한/글 단계는 COM으로 열기·쪽 수(PageCount)·한/글이 다시 저장한 HWPX의 hp:t 글을 lxml로 읽기. 문서 글은 기록하지 않고 수만 남긴다."
+}
