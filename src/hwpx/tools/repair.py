@@ -89,12 +89,13 @@ def _read_entries(
             try:
                 payload = read_member(archive, info, limit=member_limit)
             except HwpxSecurityError:
-                if remaining < max_entry_size:
-                    raise ValueError(f"archive exceeds max_total_size={max_total_size}") from None
-                raise
-            total_size += len(payload)
-            if total_size > max_total_size:
+                if remaining >= max_entry_size:
+                    raise
+                # What ran out is the archive's budget, not this entry's.
+                payload = None
+            if payload is None or total_size + len(payload) > max_total_size:
                 raise ValueError(f"archive exceeds max_total_size={max_total_size}")
+            total_size += len(payload)
             entries.append(
                 _BufferedEntry(
                     info=info,

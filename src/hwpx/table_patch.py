@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .errors import HwpxError, HwpxTypeError
 from .oxml.table_sizes import COLUMN_FLOOR_EXTRA, GridPositions, effective_cell_margin_source
-from .opc.security import guard_zip_file, read_member, read_zip_members
+from .opc.security import guard_zip_file, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _RUN_OPEN_RE,

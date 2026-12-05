@@ -5,14 +5,13 @@ from __future__ import annotations
 
 import io
 import struct
-import zipfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from hwpx import HwpxDocument, body_patch, mutation_report, table_patch
 from hwpx.errors import Hwp5Error
-from hwpx.hwp5 import cfb, controls, docinfo as di, records as rec, section_xml, summary
+from hwpx.hwp5 import cfb, docinfo as di, records as rec, section_xml, summary
 from hwpx.hwp5.binary import Builder, Cursor
 from hwpx.hwp5.cfb import (
     ENDOFCHAIN,
