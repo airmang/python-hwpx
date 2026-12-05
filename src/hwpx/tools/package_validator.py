@@ -1221,18 +1221,39 @@ def _parse_all_xml(
     narrowed: dict[str, float] = {}
     header_payload: bytes | None = None
     header_root: ET.Element | None = None
-    if HEADER_PATH in names:
-        header_payload = _safe_read(zf, HEADER_PATH)
+    unique_names = list(dict.fromkeys(names))
+    total_read = 0
+    if HEADER_PATH in unique_names:
+        header_payload = _safe_read(
+            zf,
+            HEADER_PATH,
+            limit=min(MAX_ZIP_MEMBER_BYTES, MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES),
+        )
+        if header_payload is not None:
+            total_read += len(header_payload)
         try:
             header_root = _parse_xml(header_payload) if header_payload else None
             squeezed = squeezed_paragraph_shapes(header_root)
             narrowed = narrowed_char_shapes(header_root)
         except ValueError:
             header_root = None  # reported when the header is parsed below
-    for name in names:
+    for name in unique_names:
         if not (name.endswith(".xml") or name.endswith(".hpf")):
             continue
-        payload = _safe_read(zf, name)
+        if name == HEADER_PATH and header_payload is not None:
+            payload: bytes | None = header_payload
+        else:
+            remaining = MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_read
+            if remaining <= 0:
+                _error(
+                    issues,
+                    name,
+                    f"ZIP archive exceeds total uncompressed size limit: >{MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}",
+                )
+                break
+            payload = _safe_read(zf, name, limit=min(MAX_ZIP_MEMBER_BYTES, remaining))
+            if payload is not None:
+                total_read += len(payload)
         if payload is None:
             _error(issues, name, "unable to read entry for XML parsing")
             continue

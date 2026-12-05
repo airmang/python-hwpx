@@ -6,6 +6,7 @@ import zlib
 from pathlib import Path
 
 from ..errors import HwpxError
+from ..opc.security import HwpxSecurityError, _guard_zip_name
 
 __all__ = [
     "RecoverError",
@@ -124,6 +125,12 @@ def recover_entries(
             offset += 4
             continue
 
+        if name:
+            try:
+                _guard_zip_name(name)
+            except HwpxSecurityError as exc:
+                raise RecoverError(str(exc)) from exc
+
         if name and not name.endswith("/"):
             if name in seen_names:
                 raise RecoverError(f"duplicate ZIP entry is ambiguous: {name}")
@@ -138,13 +145,20 @@ def recover_entries(
         if name and not name.endswith("/"):
             if len(entries) >= max_entries:
                 raise RecoverError(f"recovered entry count exceeds max_entries={max_entries}")
-            recovered = _recover_payload(
-                data[payload_start:payload_end],
-                compress_type=compress_type,
-                crc=crc,
-                uncompressed_size=uncompressed_size,
-                max_entry_size=max_entry_size,
-            )
+            remaining = max_total_size - total_size
+            entry_limit = min(max_entry_size, remaining)
+            try:
+                recovered = _recover_payload(
+                    data[payload_start:payload_end],
+                    compress_type=compress_type,
+                    crc=crc,
+                    uncompressed_size=uncompressed_size,
+                    max_entry_size=entry_limit,
+                )
+            except RecoverError as exc:
+                if remaining < max_entry_size and "exceeds max_entry_size=" in str(exc):
+                    raise RecoverError(f"recovered data exceeds max_total_size={max_total_size}") from None
+                raise
             total_size += len(recovered)
             if total_size > max_total_size:
                 raise RecoverError(f"recovered data exceeds max_total_size={max_total_size}")

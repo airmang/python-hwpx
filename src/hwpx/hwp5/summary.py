@@ -44,7 +44,10 @@ def filetime_text(value: int) -> str:
 
     if not value:
         return ""
-    moment = _EPOCH + _dt.timedelta(microseconds=value // 10)
+    try:
+        moment = _EPOCH + _dt.timedelta(microseconds=value // 10)
+    except (OverflowError, ValueError):
+        return ""
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 

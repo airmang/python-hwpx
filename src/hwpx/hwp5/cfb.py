@@ -35,6 +35,7 @@ COLOR_RED = 0
 COLOR_BLACK = 1
 
 MAX_DIRECTORY_ENTRIES = 65536
+MAX_STORAGE_DEPTH = 64
 MAX_STREAM_BYTES = 256 * 1024 * 1024
 #: What all the streams read from one file may come to, and what they may inflate to in all: each the
 #: size the file itself may have, and the total an HWPX archive may inflate to. A directory can name one
@@ -265,6 +266,8 @@ class CompoundFile:
                 if name_len < 2 or name_len > 64 or name_len % 2:
                     raise damaged("directory entry has an invalid name length", sid=sid)
                 name = raw_name[: name_len - 2].decode("utf-16-le", errors="replace")
+                if "/" in name or "\x00" in name:
+                    raise damaged("directory entry name contains a forbidden character", sid=sid)
             else:
                 name = ""
             entries.append(
@@ -317,9 +320,9 @@ class CompoundFile:
     def _walk_tree(self) -> dict[str, DirectoryEntry]:
         paths: dict[str, DirectoryEntry] = {}
         seen: set[int] = {0}
-        stack: list[tuple[int, str]] = [(self.entries[0].child, "")]
+        stack: list[tuple[int, str, int]] = [(self.entries[0].child, "", 0)]
         while stack:
-            current, prefix = stack.pop()
+            current, prefix, depth = stack.pop()
             if current == NOSTREAM:
                 continue
             if current >= len(self.entries) or current in seen:
@@ -330,10 +333,16 @@ class CompoundFile:
                 raise damaged("directory tree reaches an unused entry", sid=current)
             path = f"{prefix}{entry.name}"
             paths[path] = entry
-            stack.append((entry.left, prefix))
-            stack.append((entry.right, prefix))
-            if entry.kind == TYPE_STORAGE:
-                stack.append((entry.child, path + "/"))
+            stack.append((entry.left, prefix, depth))
+            stack.append((entry.right, prefix, depth))
+            if entry.kind == TYPE_STORAGE and entry.child != NOSTREAM:
+                next_depth = depth + 1
+                if next_depth > MAX_STORAGE_DEPTH:
+                    raise limit_exceeded(
+                        "compound file storage nesting exceeds depth limit",
+                        depth=next_depth,
+                    )
+                stack.append((entry.child, path + "/", next_depth))
         return paths
 
     # -- public reading API --------------------------------------------------

@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .errors import HwpxValueError
-from .opc.security import guard_zip_file, read_member
+from .opc.security import guard_zip_file, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _apply_edits,
@@ -637,10 +637,13 @@ def recolor_runs_by_color(
 
     with zipfile.ZipFile(io.BytesIO(source_bytes)) as z:
         guard_zip_file(z)
-        names = z.namelist()
+        names = list(dict.fromkeys(z.namelist()))
         header_name = next((n for n in names if n.endswith("header.xml")), None)
-        header_xml = read_member(z, header_name).decode("utf-8") if header_name else ""
-        sections = {n: read_member(z, n).decode("utf-8") for n in names if re.search(r"section\d+\.xml$", n)}
+        section_names = [n for n in names if re.search(r"section\d+\.xml$", n)]
+        wanted = section_names + ([header_name] if header_name else [])
+        raw_parts = read_zip_members(z, names=wanted)
+        header_xml = raw_parts[header_name].decode("utf-8") if header_name and header_name in raw_parts else ""
+        sections = {n: raw_parts[n].decode("utf-8") for n in section_names if n in raw_parts}
 
     ids = set()
     for cm in re.finditer(r"<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?>", header_xml):
@@ -715,10 +718,13 @@ def strip_runs_by_color(
     targets = {h.upper() for h in hex_colors}
     with zipfile.ZipFile(io.BytesIO(source_bytes)) as z:
         guard_zip_file(z)
-        names = z.namelist()
+        names = list(dict.fromkeys(z.namelist()))
         header_name = next((n for n in names if n.endswith("header.xml")), None)
-        header_xml = read_member(z, header_name).decode("utf-8") if header_name else ""
-        sections = {n: read_member(z, n).decode("utf-8") for n in names if re.search(r"section\d+\.xml$", n)}
+        section_names = [n for n in names if re.search(r"section\d+\.xml$", n)]
+        wanted = section_names + ([header_name] if header_name else [])
+        raw_parts = read_zip_members(z, names=wanted)
+        header_xml = raw_parts[header_name].decode("utf-8") if header_name and header_name in raw_parts else ""
+        sections = {n: raw_parts[n].decode("utf-8") for n in section_names if n in raw_parts}
 
     # 계열 매칭(잔존 게이트와 정렬): 대상 색의 _color_family에 드는 모든 charPr.
     from .oxml.color import color_family
@@ -810,13 +816,13 @@ def apply_body_ops(
     header_part: str | None = None
     with zipfile.ZipFile(io.BytesIO(source_bytes)) as z:
         guard_zip_file(z)
-        sections = {
-            n: read_member(z, n).decode("utf-8")
-            for n in z.namelist()
-            if re.search(r"section\d+\.xml$", n)
-        }
-        header_part = next((n for n in z.namelist() if n.endswith("header.xml")), None)
-        header_xml = read_member(z, header_part).decode("utf-8") if header_part else ""
+        names = list(dict.fromkeys(z.namelist()))
+        section_names = [n for n in names if re.search(r"section\d+\.xml$", n)]
+        header_part = next((n for n in names if n.endswith("header.xml")), None)
+        wanted = section_names + ([header_part] if header_part else [])
+        raw_parts = read_zip_members(z, names=wanted)
+        sections = {n: raw_parts[n].decode("utf-8") for n in section_names if n in raw_parts}
+        header_xml = raw_parts[header_part].decode("utf-8") if header_part and header_part in raw_parts else ""
 
     ctx: dict[str, Any] = {"header": header_xml, "header_changed": False, "charpr_cache": {}}
     skipped: list[dict[str, Any]] = []

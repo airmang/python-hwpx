@@ -27,6 +27,8 @@ class Cursor:
         self.what = what
 
     def _take(self, size: int) -> int:
+        if size < 0:
+            raise damaged(f"{self.what} has a negative field size", record=self.what, size=size)
         start = self.pos
         if start + size > len(self.data):
             raise damaged(f"{self.what} is shorter than its fields", record=self.what, size=len(self.data))
