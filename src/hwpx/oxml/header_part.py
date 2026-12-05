@@ -353,7 +353,7 @@ class HwpxOxmlHeader:
                 base_element = existing
 
         if base_element is None:
-            new_char_pr = ET.Element(f"{_HH}charPr")
+            new_char_pr = char_props.makeelement(f"{_HH}charPr", {})
         else:
             new_char_pr = deepcopy(base_element)
             if "id" in new_char_pr.attrib:
