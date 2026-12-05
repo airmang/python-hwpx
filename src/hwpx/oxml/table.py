@@ -245,13 +245,13 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
     def _span_element(self) -> ET.Element:
         span = self.element.find(f"{_HP}cellSpan")
         if span is None:
-            span = ET.SubElement(self.element, f"{_HP}cellSpan", {"colSpan": "1", "rowSpan": "1"})
+            span = _append_child(self.element, f"{_HP}cellSpan", {"colSpan": "1", "rowSpan": "1"})
         return span
 
     def _size_element(self) -> ET.Element:
         size = self.element.find(f"{_HP}cellSz")
         if size is None:
-            size = ET.SubElement(self.element, f"{_HP}cellSz", {"width": "0", "height": "0"})
+            size = _append_child(self.element, f"{_HP}cellSz", {"width": "0", "height": "0"})
         return size
 
     def _ensure_text_element(self) -> ET.Element:
@@ -1370,6 +1370,7 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         size_element = cell._size_element()
         size_element.set("width", str(col_width))
         size_element.set("height", str(row_height))
+        cell._clear_own_layout_caches()
 
     def _find_split_cell_overlap(
         self,
@@ -1404,7 +1405,7 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         for key, value in source_attrs.items():
             if key == "id":
                 continue
-            target.setdefault(key, value)
+            target[key] = value
 
     @staticmethod
     def _build_split_cell_element(

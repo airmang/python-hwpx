@@ -239,6 +239,39 @@ def _used_ids(paragraphs: list[Any], attr: str) -> set[str]:
     return used
 
 
+_UNSET_CHAR_PR_ID = "4294967295"
+
+
+def _expand_style_closure(source_header: Any, style_ids: set[str]) -> set[str]:
+    """Transitive closure of *style_ids* over ``hh:style/@nextStyleIDRef`` and ``@charStyleIDRef``.
+
+    Guards against cycles (self-referential or multi-hop) via a visited set.
+    """
+    if not style_ids:
+        return set()
+    source_container = source_header._styles_element()
+    if source_container is None:
+        return set(style_ids)
+    by_id = {
+        c.get("id"): c
+        for c in source_container.findall(f"{_HH}style")
+        if c.get("id")
+    }
+    closed: set[str] = set(style_ids)
+    queue: list[str] = list(style_ids)
+    while queue:
+        sid = queue.pop()
+        item = by_id.get(sid)
+        if item is None:
+            continue
+        for attr in ("nextStyleIDRef", "charStyleIDRef"):
+            target = item.get(attr)
+            if target and target not in closed:
+                closed.add(target)
+                queue.append(target)
+    return closed
+
+
 def _extra_ids_from_style_bases(
     source_header: Any, style_ids_used: set[str]
 ) -> tuple[set[str], set[str]]:
@@ -367,21 +400,26 @@ def _remap_para_properties(
 
 def _remap_border_fills(
     source_header: Any, target_header: Any, paragraphs: list[Any], *, extra_ids: set[str] | None = None
-) -> dict[str, str]:
-    """*extra_ids* folds in refs living inside just-copied header items --
+) -> tuple[dict[str, str], list[Any]]:
+    """Returns (old_id -> new_id, the newly-created borderFill clones).
+
+    *extra_ids* folds in refs living inside just-copied header items --
     ``hh:paraPr``'s own ``border/@borderFillIDRef`` and ``hh:charPr``'s
     글자-테두리 ``@borderFillIDRef`` -- that body content alone would miss
     (same shape as heading/fontRef; live-observed as borderless source
-    paragraphs acquiring the target's SOLID table borders)."""
+    paragraphs acquiring the target's SOLID table borders). The clones are
+    returned so image fills (``hc:img/@binaryItemIDRef``) are carried over
+    and remapped too."""
 
     used = _used_ids(paragraphs, "borderFillIDRef") | (extra_ids or set())
     if not used:
-        return {}
+        return {}, []
     source_container = source_header._border_fills_element()
     target_container = target_header._border_fills_element(create=True)
     if source_container is None:
-        return {}
+        return {}, []
     remap: dict[str, str] = {}
+    clones: list[Any] = []
     for old_id in sorted(used):
         item = next(
             (c for c in source_container.findall(f"{_HH}borderFill") if c.get("id") == old_id), None
@@ -394,7 +432,8 @@ def _remap_border_fills(
         target_container.append(clone)
         target_header._update_item_count(target_container, f"{_HH}borderFill")
         remap[old_id] = new_id
-    return remap
+        clones.append(clone)
+    return remap, clones
 
 
 def _remap_tab_properties(
@@ -466,8 +505,8 @@ _HEADING_TYPE_TO_CONTAINER_TAG = {"NUMBER": "numbering", "OUTLINE": "numbering",
 def _remap_headings(
     source_header: Any, target_header: Any, para_pr_clones: list[Any],
     known: dict[str, dict[str, str]] | None = None,
-) -> dict[str, dict[str, str]]:
-    """Returns {"numbering": {old: new}, "bullet": {old: new}}.
+) -> tuple[dict[str, dict[str, str]], list[Any]]:
+    """Returns ({"numbering": {old: new}, "bullet": {old: new}}, newly-created clones).
 
     Scans *para_pr_clones* (the already-copied paraPr items, from
     :func:`_remap_para_properties` -- not the body paragraphs) for nested
@@ -475,6 +514,8 @@ def _remap_headings(
     lives. A source definition *known* already maps to (an earlier copy from the same
     document brought it) is mapped there again instead of copied anew: Hancom counts a
     numbering per definition, so paragraphs copied one by one keep counting on as one list.
+    The clones are returned so image bullets (``hc:img/@binaryItemIDRef``) and non-sentinel
+    ``hh:paraHead/@charPrIDRef`` references inside them are carried over and remapped too.
     """
 
     by_space: dict[str, set[str]] = {"numbering": set(), "bullet": set()}
@@ -488,6 +529,7 @@ def _remap_headings(
                 by_space[space].add(id_ref)
 
     result: dict[str, dict[str, str]] = {"numbering": {}, "bullet": {}}
+    clones: list[Any] = []
     for space, used in by_space.items():
         if not used:
             continue
@@ -512,7 +554,8 @@ def _remap_headings(
             target_container.append(clone)
             target_header._update_item_count(target_container, f"{_HH}{space}")
             result[space][old_id] = new_id
-    return result
+            clones.append(clone)
+    return result, clones
 
 
 def _remap_fonts(
@@ -1594,21 +1637,35 @@ def _merge_paragraphs(
     # node's). No separate remap pass needed for memo content.
     remap_scope = copies + memo_clones
 
-    # A style's own base paraPr/charPr may not be independently referenced
-    # by any body paragraph (a paragraph can point only at the style and
-    # inherit its formatting implicitly) -- computed *before* the char/para
-    # remap calls so their `used` sets can fold these ids in. See
-    # _extra_ids_from_style_bases's docstring for the live-tested evidence.
-    style_ids_used = _used_ids(remap_scope, "styleIDRef")
+    # A style's own base paraPr/charPr and chained nextStyleIDRef/charStyleIDRef
+    # targets may not be independently referenced by any body paragraph --
+    # compute the transitive style closure first so chained styles and their
+    # base charPr/paraPr definitions are copied and remapped together.
+    style_ids_used = _expand_style_closure(source_header, _used_ids(remap_scope, "styleIDRef"))
     extra_char_ids, extra_para_ids = _extra_ids_from_style_bases(source_header, style_ids_used)
 
-    char_pr, char_pr_clones = _remap_char_properties(
-        source_header, target_header, remap_scope, extra_ids=extra_char_ids
-    )
     para_pr, para_pr_clones = _remap_para_properties(
         source_header, target_header, remap_scope, extra_ids=extra_para_ids
     )
-    style, style_clones = _remap_styles(source_header, target_header, remap_scope)
+    # hh:heading (numbering/bullet's own polymorphic idRef) lives inside the
+    # just-copied paraPr items, not the body paragraphs -- scan those before
+    # charPr remapping so any non-sentinel paraHead/@charPrIDRef inside copied
+    # numbering/bullet definitions is folded into char_pr too.
+    headings, heading_clones = _remap_headings(
+        source_header, target_header, para_pr_clones, known_headings
+    )
+    if known_headings is not None:
+        for space, mapping in headings.items():
+            known_headings.setdefault(space, {}).update(mapping)
+    extra_char_ids = extra_char_ids | {
+        cid for cid in _used_ids(heading_clones, "charPrIDRef") if cid != _UNSET_CHAR_PR_ID
+    }
+    char_pr, char_pr_clones = _remap_char_properties(
+        source_header, target_header, remap_scope, extra_ids=extra_char_ids
+    )
+    style, style_clones = _remap_styles(
+        source_header, target_header, remap_scope, extra_ids=style_ids_used
+    )
     # hh:paraPr's own border/@borderFillIDRef + @tabPrIDRef and hh:charPr's
     # 글자-테두리 @borderFillIDRef live inside the just-copied property items,
     # not the body paragraphs -- fold them into the import sets exactly like
@@ -1620,24 +1677,21 @@ def _merge_paragraphs(
         char_pr_clones, "borderFillIDRef"
     )
     extra_tab_ids = _used_ids(para_pr_clones, "tabPrIDRef")
-    border_fill = _remap_border_fills(
+    border_fill, border_fill_clones = _remap_border_fills(
         source_header, target_header, remap_scope, extra_ids=extra_border_ids
     )
     tab_pr = _remap_tab_properties(
         source_header, target_header, remap_scope, extra_ids=extra_tab_ids
     )
     memo_shape = _remap_memo_properties(source_header, target_header, remap_scope)
-    binary_item = _remap_binary_items(source, target, source_header, target_header, remap_scope)
+    binary_item = _remap_binary_items(
+        source, target, source_header, target_header,
+        remap_scope + border_fill_clones + heading_clones,
+    )
     _carry_tracked_changes(source, target, copies)
     _carry_connectors_and_charts(source, target, remap_scope)
     instance_ids = [(node, node.get("instid")) for copy in copies for node in copy.iter()
                     if node.get("instid") not in (None, "", "0")]
-    # hh:heading (numbering/bullet's own polymorphic idRef) lives inside the
-    # just-copied paraPr items, not the body paragraphs -- scan those.
-    headings = _remap_headings(source_header, target_header, para_pr_clones, known_headings)
-    if known_headings is not None:
-        for space, mapping in headings.items():
-            known_headings.setdefault(space, {}).update(mapping)
     # hh:fontRef (7 lang-scoped font ids) lives inside the just-copied
     # charPr items, not the body paragraphs -- scan those.
     fonts = _remap_fonts(source_header, target_header, char_pr_clones)
@@ -1650,10 +1704,10 @@ def _merge_paragraphs(
     # clones (their own paraList content and hp:memo/@memoShapeIDRef, see
     # this function's memo_clones comment above), AND the header item
     # clones themselves -- a copied hh:paraPr can carry its own
-    # tabPrIDRef/heading-idRef, and a copied hh:style can carry its own
-    # paraPrIDRef/charPrIDRef/nextStyleIDRef/charStyleIDRef. Idempotent
-    # dict-membership checks, so running it four times over disjoint
-    # element sets is safe.
+    # tabPrIDRef/heading-idRef, a copied hh:style can carry its own
+    # paraPrIDRef/charPrIDRef/nextStyleIDRef/charStyleIDRef, a copied
+    # hh:borderFill or hh:bullet can carry hc:img/@binaryItemIDRef, and a
+    # copied hh:numbering/hh:bullet can carry hh:paraHead/@charPrIDRef.
     _apply_remaps(copies, **remap_kwargs)
     _apply_remaps(memo_clones, **remap_kwargs)
     _apply_remaps(para_pr_clones, **remap_kwargs)
@@ -1662,6 +1716,8 @@ def _merge_paragraphs(
     # points at the target's raw id.
     _apply_remaps(char_pr_clones, **remap_kwargs)
     _apply_remaps(style_clones, **remap_kwargs)
+    _apply_remaps(border_fill_clones, **remap_kwargs)
+    _apply_remaps(heading_clones, **remap_kwargs)
     # Font remap is shaped differently (per-lang dicts, not one flat dict)
     # and only ever touches a charPr's own fontRef child -- applied
     # separately, only to the charPr clones.
@@ -1669,8 +1725,17 @@ def _merge_paragraphs(
     # A definition copied over that the target already has, the same in every respect but its id, is not
     # kept twice: the copy uses the target's (what hwpx-school's run transplant did; a later copy of
     # another paragraph does the same).
-    _reuse_equal_definitions(target_header, before_merge,
-                             copies + memo_clones + para_pr_clones + char_pr_clones + style_clones)
+    _reuse_equal_definitions(
+        target_header,
+        before_merge,
+        copies
+        + memo_clones
+        + para_pr_clones
+        + char_pr_clones
+        + style_clones
+        + border_fill_clones
+        + heading_clones,
+    )
 
     # HwpxOxmlDocument.char_properties is a lazily-built, explicitly-cached
     # dict (unlike every other header table this module touches, which is
@@ -1726,7 +1791,7 @@ def _merge_paragraphs(
 
 
 def _remap_styles(
-    source_header: Any, target_header: Any, paragraphs: list[Any]
+    source_header: Any, target_header: Any, paragraphs: list[Any], *, extra_ids: set[str] | None = None
 ) -> tuple[dict[str, str], list[Any]]:
     """Returns (old_id -> new_id, the newly-created style clones).
 
@@ -1734,10 +1799,11 @@ def _remap_styles(
     internal references (``nextStyleIDRef``/``charStyleIDRef``, both target
     the same ``styles`` space; ``paraPrIDRef``/``charPrIDRef``, which a
     style also carries directly) -- these live on the style item itself,
-    not on any body paragraph.
+    not on any body paragraph. *extra_ids* folds in transitively referenced
+    style ids from ``nextStyleIDRef``/``charStyleIDRef``.
     """
 
-    used = _used_ids(paragraphs, "styleIDRef")
+    used = _used_ids(paragraphs, "styleIDRef") | (extra_ids or set())
     if not used:
         return {}, []
     source_container = source_header._styles_element()
