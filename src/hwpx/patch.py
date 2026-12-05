@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence, TypeVar
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, is_zipfile
 
+from .opc import security as _security
 from .opc.package import duplicate_entry_names, judge_document_target, refuse_duplicate_entry_names
-from .opc.security import guard_zip_file, read_member, read_zip_members
+from .opc.security import HwpxSecurityError, guard_zip_file, read_member, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice, visual_value_from_status
 from .oxml.namespaces import NAMESPACE_URIS
 from .quality import QualityPolicy, SavePipeline
@@ -821,8 +822,33 @@ def _rewrite_zip_entries(source: bytes, replacements: Mapping[str, bytes]) -> by
         # Read before writing: writestr() changes the ZipInfo it is given.
         physical = [info.filename for info in sorted(infos, key=lambda info: info.header_offset)]
         with ZipFile(buffer, "w") as dst:
+            total_uncompressed = 0
             for info in infos:
-                payload = replacements.get(info.filename, read_member(src, info))
+                if info.filename in replacements:
+                    payload = replacements[info.filename]
+                else:
+                    remaining = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
+                    if remaining < 0:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                        )
+                    member_limit = min(_security.MAX_ZIP_MEMBER_BYTES, remaining)
+                    try:
+                        payload = read_member(src, info, limit=member_limit)
+                    except HwpxSecurityError:
+                        if remaining < _security.MAX_ZIP_MEMBER_BYTES:
+                            raise HwpxSecurityError(
+                                "ZIP archive exceeds total uncompressed size limit: "
+                                f">{_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                            ) from None
+                        raise
+                    total_uncompressed += len(payload)
+                    if total_uncompressed > _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
+                        )
                 dst.writestr(info, payload)
             dst.comment = src.comment
     written = buffer.getvalue()

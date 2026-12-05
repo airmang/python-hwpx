@@ -104,8 +104,11 @@ def _iter_file_infos(zf: ZipFile) -> list[ZipInfo]:
 
 
 def _guard_zip_name(name: str) -> None:
+    if "\x00" in name:
+        raise HwpxSecurityError(f"unsafe ZIP member path: {name!r}")
     normalized = name.replace("\\", "/")
-    if PurePosixPath(normalized).is_absolute() or ".." in PurePosixPath(normalized).parts:
+    posix = PurePosixPath(normalized)
+    if not posix.parts or normalized in ("", ".") or posix.is_absolute() or ".." in posix.parts:
         raise HwpxSecurityError(f"unsafe ZIP member path: {name!r}")
     # ``PurePosixPath`` reads ``C:/x`` as a relative path, but joining it onto an
     # output directory on Windows discards that directory entirely.
@@ -122,24 +125,26 @@ def guard_zip_file(
     """Validate ZIP metadata before reading member payloads."""
 
     active_limits = limits or ZipGuardLimits()
-    infos = _iter_file_infos(zf)
-    if len(infos) > active_limits.max_entries:
+    all_infos = zf.infolist()
+    if len(all_infos) > active_limits.max_entries:
         raise HwpxSecurityError(
             "ZIP archive has too many entries: "
-            f"{len(infos)} > {active_limits.max_entries}"
+            f"{len(all_infos)} > {active_limits.max_entries}"
         )
 
     # ``is_dir()`` only tests for a trailing slash in the name, so a member can
     # opt out of the size accounting below just by calling itself a directory
     # while still holding a payload that ``ZipFile.open()`` will read. Check the
     # name of every entry, and require the ones excluded here to be empty.
-    for info in zf.infolist():
+    for info in all_infos:
         _guard_zip_name(info.filename)
         if info.is_dir() and (info.file_size or info.compress_size):
             raise HwpxSecurityError(
                 "ZIP directory entry carries data: "
                 f"{info.filename}={info.file_size}/{info.compress_size}"
             )
+
+    infos = [info for info in all_infos if not info.is_dir()]
 
     total = 0
     for info in infos:

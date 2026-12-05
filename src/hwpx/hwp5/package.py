@@ -24,10 +24,12 @@ from dataclasses import dataclass
 from lxml import etree  # type: ignore[reportAttributeAccessIssue]
 
 from . import bodytext as bt
+from . import cfb
 from . import controls as ct
 from . import docinfo as di
 from . import records as rec
 from . import shapes as sh
+from ..opc.security import _guard_zip_name
 from .errors import Hwp5Error, damaged, limit_exceeded
 from .header_xml import blank_border_fill_id, build_header, track_changes
 from .owpml import NS, XML_DECLARATION, root, serialize, sub, xml_text
@@ -106,43 +108,58 @@ def _container_rdf(sections: int) -> bytes:
 _SAFE_BIN_EXT = re.compile(r"^[A-Za-z0-9]{1,16}$")
 
 
-def _bin_items(doc: Hwp5File, info: di.DocInfo) -> list[tuple[str, str, bytes, str, bool]]:
-    """``(item id, href, payload, media type, embedded)`` for every BinData record.
+def _bin_items(doc: Hwp5File, info: di.DocInfo) -> list[tuple[str, str, bytes, str, bool, bool]]:
+    """``(item id, href, payload, media type, embedded, is_part)`` for every BinData record.
 
     A picture, fill, bullet or video refers to its item by the place of the
     BinData record (1 first), not by the id the record keeps (which names its
     stream), so the items are named by place: ``video`` for a file a video
     plays, else ``image`` (or ``ole`` for a storage). A linked file keeps its
-    path as its href and has no part.
+    path as its href and has no part (``is_part=False``).
     """
 
     videos = {place for section in doc.sections for place in sh.video_files(section.records)}
-    items = []
+    items: list[tuple[str, str, bytes, str, bool, bool]] = []
+    cached_payloads: dict[tuple[str, bool], bytes] = {}
+    total_materialized = 0
     for place, item in enumerate(info.bin_data, 1):
         kind = "video" if place in videos else "image"
         if item.kind == di.BIN_LINK:
             href = item.abs_path or item.rel_path
             ext = href.rsplit(".", 1)[-1].lower() if "." in href.replace("/", chr(92)).rsplit(chr(92), 1)[-1] else ""
-            items.append((f"{kind}{place}", href, b"", f"{kind}/{ext}", False))
+            items.append((f"{kind}{place}", href, b"", f"{kind}/{ext}", False, False))
             continue
         path = f"BinData/{item.stream_name}"
         if not doc.compound.has_stream(path):
             continue
         compressed = doc.header.compressed if item.compression == 0 else item.compression == 1
-        payload = rec.inflate_stream(doc.compound, path) if compressed else doc.compound.read(path)
+        cache_key = (path, compressed)
+        payload = cached_payloads.get(cache_key)
+        if payload is None:
+            payload = rec.inflate_stream(doc.compound, path) if compressed else doc.compound.read(path)
+            cached_payloads[cache_key] = payload
+        total_materialized += len(payload)
+        if total_materialized > cfb.MAX_TOTAL_INFLATED_BYTES:
+            raise limit_exceeded(
+                "BinData materialized payload exceeds total size limit",
+                total=total_materialized,
+                limit=cfb.MAX_TOTAL_INFLATED_BYTES,
+            )
         if item.kind == di.BIN_STORAGE:
-            items.append((f"ole{place}", f"BinData/ole{place}.ole", payload, "application/ole", False))
+            items.append((f"ole{place}", f"BinData/ole{place}.ole", payload, "application/ole", False, True))
         else:
             ext = item.extension
             safe_ext = ext if (ext == "" or _SAFE_BIN_EXT.fullmatch(ext)) else "bin"
-            items.append((f"{kind}{place}", f"BinData/{kind}{place}.{safe_ext}", payload, f"{kind}/{safe_ext.lower()}", True))
+            items.append(
+                (f"{kind}{place}", f"BinData/{kind}{place}.{safe_ext}", payload, f"{kind}/{safe_ext.lower()}", True, True)
+            )
     return items
 
 
 def _content_hpf(
     summary: dict[int, object],
     master_pages: list[int],
-    bins: list[tuple[str, str, bytes, str, bool]],
+    bins: list[tuple[str, str, bytes, str, bool, bool]],
     scripts: bool = False,
     memo_replies: bool = False,
     bibliography: bool = False,
@@ -179,7 +196,7 @@ def _content_hpf(
     meta("date", summary.get(DATE_TEXT, ""))
     meta("keyword", summary.get(KEYWORDS, ""))
     manifest = sub(package, "opf:manifest")
-    for item_id, href, _payload, media, embedded in bins:
+    for item_id, href, _payload, media, embedded, _is_part in bins:
         attrs: list[tuple[str, object]] = [("id", item_id), ("href", href), ("media-type", media)]
         attrs.append(("isEmbeded", 1 if embedded else 0))
         sub(manifest, "opf:item", attrs)
@@ -420,9 +437,26 @@ def _convert(data: bytes) -> Converted:
     # A Hancom chart keeps its chart part in its OLE storage; the part goes
     # just before the storage, numbered in BinData order, in no manifest.
     charts: dict[str, str] = {}
-    for item_id, href, payload, _media, _embedded in bins:
-        chart = sh.chart_xml(payload) if item_id.startswith("ole") else None
+    chart_cache: dict[int, bytes | None] = {}
+    total_chart_bytes = 0
+    for item_id, href, payload, _media, _embedded, is_part in bins:
+        if not is_part:
+            continue
+        if item_id.startswith("ole"):
+            payload_key = id(payload)
+            if payload_key not in chart_cache:
+                chart_cache[payload_key] = sh.chart_xml(payload)
+            chart = chart_cache[payload_key]
+        else:
+            chart = None
         if chart is not None:
+            total_chart_bytes += len(chart)
+            if total_chart_bytes > cfb.MAX_TOTAL_INFLATED_BYTES:
+                raise limit_exceeded(
+                    "Chart XML materialized payload exceeds total size limit",
+                    total=total_chart_bytes,
+                    limit=cfb.MAX_TOTAL_INFLATED_BYTES,
+                )
             charts[item_id] = f"Chart/chart{len(charts) + 1}.xml"
             files[charts[item_id]] = chart
         if href.startswith("BinData/"):
@@ -513,6 +547,8 @@ def _note_damage(doc: Hwp5File, report: ConversionReport) -> None:
 def to_hwpx_bytes(files: dict[str, bytes]) -> bytes:
     """Zip package parts the way HWPX expects: ``mimetype`` first and stored."""
 
+    for name in files:
+        _guard_zip_name(name)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as zf:
         zf.writestr(zipfile.ZipInfo("mimetype"), files["mimetype"], compress_type=zipfile.ZIP_STORED)
