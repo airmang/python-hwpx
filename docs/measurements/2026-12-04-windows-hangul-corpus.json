@@ -11,7 +11,7 @@
     "documents": 1381,
     "sets": {
       "public": {"documents": 79, "about": "공개된 HWPX 문서"},
-      "authored": {"documents": 780, "about": "기능을 하나씩 담아 만든 문서를 한/글 2024가 저장한 것"},
+      "authored": {"documents": 780, "about": "기능을 하나씩 담아 엔진(python-hwpx, 6.x 포함)으로 만든 문서. 한/글로 다시 저장하지 않았다"},
       "privateClones": {"documents": 522, "about": "비공개 실제 문서에서 글자를 같은 폭의 다른 글자로 바꾼 복제본(원문 없음)"}
     },
     "distributed": false
