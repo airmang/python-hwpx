@@ -1471,11 +1471,13 @@ class HwpxPackage:
 
     def section_paths(self) -> list[str]:
         if self._section_paths_cache is None:
-            paths = [
-                path
-                for path in self._resolve_spine_paths()
-                if path and is_section_part_name(path)
-            ]
+            paths = list(
+                dict.fromkeys(
+                    path
+                    for path in self._resolve_spine_paths()
+                    if path and is_section_part_name(path)
+                )
+            )
             if not paths:
                 logger.warning("manifest spine에서 section 경로를 찾지 못해 파일명 기반 fallback을 사용합니다.")
                 paths = [
@@ -1488,11 +1490,13 @@ class HwpxPackage:
 
     def header_paths(self) -> list[str]:
         if self._header_paths_cache is None:
-            paths = [
-                path
-                for path in self._resolve_spine_paths()
-                if path and is_header_part_name(path)
-            ]
+            paths = list(
+                dict.fromkeys(
+                    path
+                    for path in self._resolve_spine_paths()
+                    if path and is_header_part_name(path)
+                )
+            )
             if not paths and self.has_part(self.HEADER_PATH):
                 logger.warning(
                     "manifest spine에서 header 경로를 찾지 못해 기본 header 경로 fallback을 사용합니다: %s",

@@ -28,7 +28,8 @@ import zipfile
 from dataclasses import dataclass
 
 from hwpx.document import HwpxDocument
-from ..opc.security import guard_zip_file, read_member
+from ..opc import security as _security
+from ..opc.security import HwpxSecurityError, guard_zip_file, read_member
 
 __all__ = [
     "IdempotenceReport",
@@ -78,13 +79,32 @@ def _part_contents(data: bytes) -> tuple[dict[str, bytes], list[str]]:
 
     contents: dict[str, bytes] = {}
     duplicates: list[str] = []
+    total_read = 0
+    max_total = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
+    max_member = _security.MAX_ZIP_MEMBER_BYTES
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         guard_zip_file(archive)
         for info in archive.infolist():
             name = info.filename
             if name in contents:
                 duplicates.append(name)
-            contents[name] = read_member(archive, info)
+            remaining = max_total - total_read
+            try:
+                payload = read_member(archive, info, limit=min(max_member, remaining))
+            except HwpxSecurityError:
+                if remaining < max_member:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f">{max_total}"
+                    ) from None
+                raise
+            total_read += len(payload)
+            if total_read > max_total:
+                raise HwpxSecurityError(
+                    "ZIP archive exceeds total uncompressed size limit: "
+                    f"{total_read} > {max_total}"
+                )
+            contents[name] = payload
     return contents, duplicates
 
 

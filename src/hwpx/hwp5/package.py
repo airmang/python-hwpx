@@ -103,6 +103,9 @@ def _container_rdf(sections: int) -> bytes:
     return XML_DECLARATION + etree.tostring(rdf, encoding="UTF-8")
 
 
+_SAFE_BIN_EXT = re.compile(r"^[A-Za-z0-9]{1,16}$")
+
+
 def _bin_items(doc: Hwp5File, info: di.DocInfo) -> list[tuple[str, str, bytes, str, bool]]:
     """``(item id, href, payload, media type, embedded)`` for every BinData record.
 
@@ -131,7 +134,8 @@ def _bin_items(doc: Hwp5File, info: di.DocInfo) -> list[tuple[str, str, bytes, s
             items.append((f"ole{place}", f"BinData/ole{place}.ole", payload, "application/ole", False))
         else:
             ext = item.extension
-            items.append((f"{kind}{place}", f"BinData/{kind}{place}.{ext}", payload, f"{kind}/{ext.lower()}", True))
+            safe_ext = ext if (ext == "" or _SAFE_BIN_EXT.fullmatch(ext)) else "bin"
+            items.append((f"{kind}{place}", f"BinData/{kind}{place}.{safe_ext}", payload, f"{kind}/{safe_ext.lower()}", True))
     return items
 
 

@@ -17,7 +17,14 @@ from ..opc.relationships import (
     parse_manifest_relationships,
     select_main_rootfile,
 )
-from ..opc.security import MAX_ZIP_SMALL_PART_BYTES, guard_zip_file, parse_xml_stdlib, read_member
+from ..opc import security as _security
+from ..opc.security import (
+    MAX_ZIP_SMALL_PART_BYTES,
+    HwpxSecurityError,
+    guard_zip_file,
+    parse_xml_stdlib,
+    read_member,
+)
 from ..oxml.hyperlink_form import hyperlink_target
 from ..oxml.namespaces import DEFAULT_NAMESPACES as OWPML_DEFAULT_NAMESPACES
 
@@ -262,12 +269,29 @@ class TextExtractor:
 
         archive = self.open()
         section_files = list(self._iter_section_files(archive))
+        total_read = 0
+        max_total = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
+        max_member = _security.MAX_ZIP_MEMBER_BYTES
         for index, name in enumerate(section_files):
+            remaining = max_total - total_read
             try:
-                data = read_member(archive, name)
+                data = read_member(archive, name, limit=min(max_member, remaining))
+            except HwpxSecurityError:
+                if remaining < max_member:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f">{max_total}"
+                    ) from None
+                raise
             except (BadZipFile, zlib.error, EOFError) as error:  # a damaged member: the same error, with a code
                 give_archive_code(error)
                 raise
+            total_read += len(data)
+            if total_read > max_total:
+                raise HwpxSecurityError(
+                    "ZIP archive exceeds total uncompressed size limit: "
+                    f"{total_read} > {max_total}"
+                )
             element = parse_xml_stdlib(data, part_name=name)
             yield SectionInfo(index=index, name=name, element=element)
 
@@ -737,11 +761,17 @@ class TextExtractor:
                     manifest_path,
                     known_parts=archive.namelist(),
                 )
-                items = [path for path in relationships.spine_paths if is_section_part_name(path)]
+                items = list(
+                    dict.fromkeys(
+                        path for path in relationships.spine_paths if is_section_part_name(path)
+                    )
+                )
                 if items:
                     return iter(items)
 
-        section_files = [name for name in archive.namelist() if is_section_part_name(name)]
+        section_files = list(
+            dict.fromkeys(name for name in archive.namelist() if is_section_part_name(name))
+        )
         section_files.sort(key=_section_sort_key)
         return iter(section_files)
 

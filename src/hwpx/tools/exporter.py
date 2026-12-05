@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-from ..opc.security import guard_zip_file, parse_xml_stdlib, read_member
+from ..opc import security as _security
+from ..opc.security import HwpxSecurityError, guard_zip_file, parse_xml_stdlib, read_member
 from ..oxml._document_primitives import _text_element_content
 from ..oxml.note_authoring import note_numbers
 from ..oxml.paragraph_heading import paragraph_heading
@@ -331,14 +332,31 @@ def _section_xmls(source: HwpxDocument | bytes) -> list[ET.Element]:
             raise
         with archive as zf:
             guard_zip_file(zf)
-            names = sorted(n for n in zf.namelist() if _SECTION_RE.match(n))
+            names = sorted(dict.fromkeys(n for n in zf.namelist() if _SECTION_RE.match(n)))
             sections = []
+            total_read = 0
+            max_total = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
+            max_member = _security.MAX_ZIP_MEMBER_BYTES
             for name in names:
+                remaining = max_total - total_read
                 try:
-                    data = read_member(zf, name)
+                    data = read_member(zf, name, limit=min(max_member, remaining))
+                except HwpxSecurityError:
+                    if remaining < max_member:
+                        raise HwpxSecurityError(
+                            "ZIP archive exceeds total uncompressed size limit: "
+                            f">{max_total}"
+                        ) from None
+                    raise
                 except (BadZipFile, zlib.error, EOFError) as error:
                     give_archive_code(error)
                     raise
+                total_read += len(data)
+                if total_read > max_total:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f"{total_read} > {max_total}"
+                    )
                 sections.append(parse_xml_stdlib(data, part_name=name))
             return sections
     return [sec.element for sec in source._root.sections]

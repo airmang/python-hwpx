@@ -227,14 +227,29 @@ def read_zip_members(
     applies across everything read.
     """
 
-    active_limits = limits or ZipGuardLimits()
+    active_limits = limits or ZipGuardLimits(
+        max_entries=MAX_ZIP_ENTRIES,
+        max_member_bytes=MAX_ZIP_MEMBER_BYTES,
+        max_total_uncompressed_bytes=MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES,
+        max_compression_ratio=MAX_ZIP_COMPRESSION_RATIO,
+    )
     wanted = None if names is None else set(names)
     payloads: dict[str, bytes] = {}
     total = 0
     for info in _iter_file_infos(zf):
         if wanted is not None and info.filename not in wanted:
             continue
-        data = read_member(zf, info, limit=active_limits.max_member_bytes)
+        remaining = active_limits.max_total_uncompressed_bytes - total
+        member_limit = min(active_limits.max_member_bytes, remaining)
+        try:
+            data = read_member(zf, info, limit=member_limit)
+        except HwpxSecurityError:
+            if remaining < active_limits.max_member_bytes:
+                raise HwpxSecurityError(
+                    "ZIP archive exceeds total uncompressed size limit: "
+                    f">{active_limits.max_total_uncompressed_bytes}"
+                ) from None
+            raise
         total += len(data)
         if total > active_limits.max_total_uncompressed_bytes:
             raise HwpxSecurityError(

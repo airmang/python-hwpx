@@ -319,8 +319,8 @@ def _command_values(command: str) -> dict[str, str]:
             break
         key, kind, tail = fields
         if kind == "wstring":
-            length_text, _, tail = tail.partition(":")
-            if not length_text.isdigit():
+            length_text, sep, tail = tail.partition(":")
+            if not sep or not (length_text.isascii() and length_text.isdigit()):
                 break
             length = int(length_text)
             values[key.strip()] = tail[:length]
