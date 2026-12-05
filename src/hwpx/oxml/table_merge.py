@@ -96,7 +96,7 @@ def _shift_cell_zones(table: ET.Element, axis: str, removed: int) -> None:
     """Move the ``hp:cellzone`` rows or columns (*axis* "Row" or "Col") past *removed* back by one."""
     for zone in table.findall(f"{_HP}cellzoneList/{_HP}cellzone"):
         start, end = int(zone.get(f"start{axis}Addr") or 0), int(zone.get(f"end{axis}Addr") or 0)
-        start = start - 1 if start > removed else start
+        start = start - 1 if start >= removed and start > 0 else start
         end = max(end - 1 if end >= removed and end > 0 else end, start)
         zone.set(f"start{axis}Addr", str(start))
         zone.set(f"end{axis}Addr", str(end))
