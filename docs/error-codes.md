@@ -394,7 +394,7 @@ except HwpxError as exc:
 | `section-invalid-type` | section 인자가 정수도 섹션 객체도 아니다. |
 | `section-missing` | 문서에 섹션이 하나도 없다. |
 | `section-not-found` | 섹션 인덱스가 범위를 벗어났다. |
-| `section-properties-not-first` | 구역 설정(hp:secPr)이 구역 첫 문단이 아닌 뒤 문단에 있다(한/글은 첫 문단에서만 읽고 구역을 기본 용지·여백으로 바꾼다). |
+| `section-properties-not-first` | 구역 설정(hp:secPr)이 구역 첫 문단이 아닌 뒤 문단에 있다(한/글은 그 문단에서 새 구역을 시작하고, 그 앞 문단들은 기본 용지·여백으로 놓는다). 검증은 경고로 알리고, 저장은 그대로 둔 채 영수증 `notices`에 적는다. |
 | `section-remove-last` | 문서의 마지막 섹션은 지울 수 없다. |
 
 ### `shape-*`

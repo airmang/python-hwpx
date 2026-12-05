@@ -632,12 +632,6 @@ class _FailedValidation:
     issues = ("synthetic schema issue",)
 
 
-def _refused_by_a_warning_made_an_error(doc: HwpxDocument, tmp_path: Path) -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        doc.to_bytes()
-
-
 _REFUSALS = {
     "quality gate": (_refused_by_the_quality_gate, "quality-gate-failed"),
     "write-only stream": (_refused_by_a_write_only_stream, "save-target-stream-not-seekable"),  # coded since #831
@@ -645,12 +639,11 @@ _REFUSALS = {
     "preservation grade": (_refused_by_the_grade, "preservation-downgrade"),
     "preservation grade, to_bytes": (_refused_by_the_grade_as_bytes, "preservation-downgrade"),
     "validate_on_save": (_refused_by_validate_on_save, "document-validation-failed"),
-    "warning as error": (_refused_by_a_warning_made_an_error, None),
 }
 
 
 @pytest.mark.parametrize("refusal", list(_REFUSALS))
-def test_a_save_refused_after_the_settings_moved_leaves_the_document_as_it_was(
+def test_a_refused_save_of_settings_in_a_later_paragraph_leaves_the_document_as_it_was(
     refusal: str, tmp_path: Path
 ) -> None:
     source = _settings_in_the_second_paragraph()
@@ -664,8 +657,7 @@ def test_a_save_refused_after_the_settings_moved_leaves_the_document_as_it_was(
         before = _state(doc)
 
     with warnings.catch_warnings():
-        if refusal != "warning as error":
-            warnings.simplefilter("ignore")
+        warnings.simplefilter("ignore")
         with pytest.raises(Exception) as refused:
             refuse(doc, tmp_path)
 
@@ -676,19 +668,16 @@ def test_a_save_refused_after_the_settings_moved_leaves_the_document_as_it_was(
     assert after["payloads"] == before["payloads"]
     assert _names(tmp_path) == []
 
-    # and the document still saves, with the settings moved and the warning that says so
+    # and the document still saves, the settings left where Hancom reads them (#912)
     if "grade" in refusal:
         doc.package.delete("extra.bin")
     doc.validate_on_save = False
-    with pytest.warns(UserWarning, match="section-properties-not-first"):
-        saved = doc.to_bytes()
+    saved = doc.to_bytes()
     untouched = HwpxDocument.open(source)
     untouched.validate_on_save = False
-    with pytest.warns(UserWarning, match="section-properties-not-first"):
-        expected = untouched.to_bytes()
-    assert saved == expected
+    assert saved == untouched.to_bytes()
     first = HwpxDocument.open(saved).sections[0].element.find("{*}p")
-    assert first.find("{*}run/{*}secPr") is not None
+    assert first.find("{*}run/{*}secPr") is None
 
 
 # --------------------------------------------------------------------------- #

@@ -144,7 +144,7 @@ def _settings_in_the_second_paragraph() -> bytes:
     return out.getvalue()
 
 
-def test_a_save_that_moved_section_settings_says_so_in_the_receipt(tmp_path: Path) -> None:
+def test_a_save_of_settings_in_a_later_paragraph_says_so_in_the_receipt(tmp_path: Path) -> None:
     doc = HwpxDocument.open(_settings_in_the_second_paragraph())
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

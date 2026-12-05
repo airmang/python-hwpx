@@ -75,10 +75,10 @@ __all__ = [
     "main",
 ]
 
-#: The error for a section whose ``hp:secPr`` sits in a later paragraph than its first one.
+#: The warning for a section whose ``hp:secPr`` sits in a later paragraph than its first one.
 SECTION_PROPERTIES_NOT_FIRST_MESSAGE = (
-    "hp:secPr is not in the section's first paragraph (section-properties-not-first): Hancom reads "
-    "a section's settings only from its first paragraph and gives the section default paper and margins"
+    "hp:secPr is not in the section's first paragraph (section-properties-not-first): Hancom starts a "
+    "new section at the paragraph that holds it, and the paragraphs before it get default paper and margins"
 )
 
 #: The error for a section whose first paragraph holds its ``hp:secPr`` but no column definition.
@@ -738,11 +738,13 @@ def _check_section_properties_location(
         for run in _children_by_local(paragraph, "run")
     )
     if in_later_paragraph:
-        # Hancom reads a section's settings only from its first paragraph: Hangul 2024 opens such a
-        # part with default paper and margins and saves a default hp:secPr in the first paragraph
-        # (out/move8/sync/check/secpr_second_paragraph*.hwpx). None of 1,717 sections with a hp:secPr
-        # in tests/fixtures, the rhwp/kordoc samples and 250 Hangul 2024 conversions has it there.
-        _error(issues, part_name, SECTION_PROPERTIES_NOT_FIRST_MESSAGE)
+        # Hancom opens such a part and reads the paragraph that holds hp:secPr as the start of a new
+        # section: the paragraphs before it get default paper and margins, and that paragraph opens a
+        # new page with its settings. Saving it, Hancom splits the part into two sections, a default
+        # hp:secPr in the first (#912). A shape Hancom reads this plainly is not refused (7.0.0 refused
+        # to save it; 7.0.2 through 7.1.x moved the settings, which changed the pages Hancom shows).
+        # None of the 1,271 sections of tests/fixtures/hancom_saved has it.
+        _warning(issues, part_name, SECTION_PROPERTIES_NOT_FIRST_MESSAGE)
         return
     if (
         first_run is None
