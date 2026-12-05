@@ -752,6 +752,7 @@ def save(
     name_warnings = _judge_target(doc, path, resolved, stated=format is not None)
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
+    state = _package_state(doc)
     moved = _move_section_properties_to_first(doc)
     try:
         _run_pre_save_validation(doc)
@@ -796,8 +797,10 @@ def save(
             raise _save_target_error(path, error) from error
     except BaseException:
         # Refused after the settings moved (the gate, the grade, the target, the stream...):
-        # nothing was written, so the document goes back to what it was before the call.
+        # nothing was written, so the document goes back to what it was before the call, its package
+        # holding the parts it held (#902).
         _put_moved_sections_back(doc, moved)
+        _restore_package_state(doc, state)
         raise
     _mark_save_clean(doc)
     if hwp5 is not None:
@@ -929,6 +932,7 @@ def to_bytes(
     _judge_target(doc, None, format)
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
+    state = _package_state(doc)
     moved = _move_section_properties_to_first(doc)
     try:
         _run_pre_save_validation(doc)
@@ -938,6 +942,7 @@ def to_bytes(
         data = _hwp5_bytes(archive_bytes) if format == "hwp" else archive_bytes
     except BaseException:
         _put_moved_sections_back(doc, moved)  # refused: the document is as it was before the call
+        _restore_package_state(doc, state)
         raise
     # Bytes handed back are not a save: the preservation baseline stays the file last opened or saved,
     # so the next save's receipt still names what changed since then (through 7.0.3 it moved here).
@@ -1000,10 +1005,28 @@ def _to_bytes_for_validation(doc: "HwpxDocument") -> bytes:
     """Serialize current state for document validation without handing bytes to callers."""
 
     updates = doc._root.serialize()
-    return doc._package._save_bytes_unchecked(
-        updates,
-        _unchecked_token=_UNCHECKED_SAVE_TOKEN,
-    )
+    state = _package_state(doc)
+    try:
+        return doc._package._save_bytes_unchecked(
+            updates,
+            _unchecked_token=_UNCHECKED_SAVE_TOKEN,
+        )
+    finally:
+        # A validation reads the document: the package keeps the parts it held (#902).
+        _restore_package_state(doc, state)
+
+
+def _package_state(doc: "HwpxDocument") -> Any:
+    """What a save or a validation may change in the document's package (``None`` for a package
+    without :meth:`~hwpx.opc.package.HwpxPackage._snapshot_state`)."""
+
+    snapshot = getattr(doc._package, "_snapshot_state", None)
+    return None if snapshot is None else snapshot()
+
+
+def _restore_package_state(doc: "HwpxDocument", state: Any) -> None:
+    if state is not None:
+        doc._package._restore_state(state)
 
 
 def _set_serialized_part(package: Any, part_name: str, payload: bytes) -> None:
