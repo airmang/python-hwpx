@@ -29,6 +29,13 @@
 
 ### 고침
 
+- `apply_body_ops`의 `replace_text`·`restyle_text`는 `<hp:t>` 안의 `<hp:tab/>` 같은 인라인 요소를 건너뛰고 글만 찾는다.
+  전에는 요소 속 글자와 맞아 태그가 깨질 수 있었다. 자기닫힘 `<hh:charPr/>`를 고칠 때 뒤의 `charPr`까지 삼키지 않고,
+  실패한 `restyle_text`는 `header.xml`을 바꾸지 않으며, 바뀐 `header.xml`은 `changed_parts`에 든다. 앞에 문서를 넣을 때
+  도형·칸 안 문단의 `linesegarray`도 건너뛰어 개체 번호가 어긋나지 않는다. 병합으로 줄을 지울 때 그 줄에서 시작하는
+  `cellzone`도 범위 안으로 옮기고, 검증에 실패한 `HwpxPackage.write`·`delete`는 패키지를 되돌린다.
+  `append_document`는 없는 구역 번호를 문서를 바꾸기 전에 거부하고, `paragraph_patch`는 같은 문단 번호가 두 번 오면 둘째를
+  건너뛴다.
 - `hwpx.patch.paragraph_patch`는 표나 글상자만 품고 자기 글이 없는 문단의 번호를 받으면 건너뛴다(`skipped`).
   `paragraph_chunks`에서 그 번호의 조각은 첫 칸 문단의 글을 보여 주는데, 전에는 그 번호에 쓴 글이 칸이 아니라
   표 위에 새 글로 들어갔다. 칸은 `hwpx.table_patch`로 고친다. 번호 매기는 방식은 그대로다(#903).
