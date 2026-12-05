@@ -50,11 +50,12 @@ import re
 import copy as _copy
 import itertools
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .._document.media import _find_binary_item, add_image
 from ..document import HwpxDocument
 from ..errors import HwpxTypeError, HwpxValueError
+from ..opc.package import HwpxPackageError
 from ..oxml.field_marks import field_type_id
 from ..oxml._document_primitives import (
     IdSource,
@@ -648,7 +649,7 @@ def _binary_item_data(source_doc: HwpxDocument, item_id: str) -> tuple[bytes, st
     path = found.bin_data_path if found is not None else None
     try:
         raw = source_doc.package.read(path) if path else None
-    except KeyError:
+    except (KeyError, HwpxPackageError):
         raw = None
     if not raw or path is None:
         raise HwpxValueError(
@@ -808,11 +809,18 @@ def _follow_clones(copies: list[Any], clones: list[Any]) -> None:
         children = [child for child in element if isinstance(child.tag, str)]
         return bool(children) and all(is_section_setting(child) for child in children)
 
+    def _is_layout_cache(element: Any) -> bool:
+        return isinstance(element.tag, str) and tag_local_name(element.tag).lower() == "linesegarray"
+
     def _comparable_children(paragraph: Any) -> list[Any]:
-        return [
-            child for child in paragraph
-            if not (isinstance(child.tag, str) and tag_local_name(child.tag).lower() == "linesegarray")
-        ]
+        return [child for child in paragraph if not _is_layout_cache(child)]
+
+    def _iter_without_layout_cache(node: Any) -> Iterator[Any]:
+        if _is_layout_cache(node):
+            return
+        yield node
+        for child in node:
+            yield from _iter_without_layout_cache(child)
 
     renewed: dict[str, str] = {}
     paragraph_ids: list[tuple[Any, Any]] = []
@@ -825,7 +833,10 @@ def _follow_clones(copies: list[Any], clones: list[Any]) -> None:
         while len(clone_kids) > len(copy_kids) and _is_pure_setting_run(clone_kids[0]):
             clone_kids.pop(0)
         for child_before, child_after in zip(copy_kids, clone_kids):
-            for before, after in zip(child_before.iter(), child_after.iter()):
+            for before, after in zip(
+                _iter_without_layout_cache(child_before),
+                _iter_without_layout_cache(child_after),
+            ):
                 if before.tag != after.tag:
                     continue
                 old = before.get("instid")
@@ -1797,10 +1808,10 @@ def append_document(
         opened_here = True
         source_doc = HwpxDocument.open(source)
     try:
+        target_section = target.sections[target_section_index]
         copies, memo_clones, report = _merge_paragraphs(
             target, source_doc, source_section_index=source_section_index,
         )
-        target_section = target.sections[target_section_index]
         if copies:
             index = len(target_section.paragraphs)
             inserted = target_section.insert_paragraphs(index, copies)

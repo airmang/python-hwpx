@@ -315,7 +315,7 @@ def test_restyle_text_points_the_run_at_a_new_shape_and_leaves_the_old_one() -> 
     result = apply_body_ops(source, [{"op": "restyle_text", "find": "채운", "text_color": "#000000"}])
 
     assert result.ok
-    assert result.changed_parts == (SECTION,)
+    assert result.changed_parts == (HEADER, SECTION)
     xml = _section(result.data)
     new_id = re.search(r'<hp:run charPrIDRef="(\d+)"><hp:t>채운 글', xml).group(1)
     assert new_id != blue

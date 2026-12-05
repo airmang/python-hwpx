@@ -1316,6 +1316,64 @@ class HwpxPackage:
             logger.debug("파트 누락: path=%s", norm_path)
             raise HwpxPackageError(f"File '{norm_path}' is not present in the package.") from exc
 
+    def _snapshot_mutation_state(self, norm_path: str) -> tuple[Any, ...]:
+        return (
+            norm_path in self._files,
+            self._files.get(norm_path),
+            norm_path in self._zip_infos,
+            self._zip_infos.get(norm_path),
+            list(self._zip_order),
+            self._mimetype,
+            list(self._rootfiles),
+            self._version,
+            self._manifest_tree,
+            self._spine_cache,
+            self._section_paths_cache,
+            self._header_paths_cache,
+            self._master_page_paths_cache,
+            self._history_paths_cache,
+            self._version_path_cache,
+            self._version_path_cache_resolved,
+            self._settings_path_cache,
+            self._settings_path_cache_resolved,
+        )
+
+    def _restore_mutation_state(self, norm_path: str, snapshot: tuple[Any, ...]) -> None:
+        (
+            had_file,
+            prev_file,
+            had_zip_info,
+            prev_zip_info,
+            prev_zip_order,
+            prev_mimetype,
+            prev_rootfiles,
+            prev_version,
+            self._manifest_tree,
+            self._spine_cache,
+            self._section_paths_cache,
+            self._header_paths_cache,
+            self._master_page_paths_cache,
+            self._history_paths_cache,
+            self._version_path_cache,
+            self._version_path_cache_resolved,
+            self._settings_path_cache,
+            self._settings_path_cache_resolved,
+        ) = snapshot
+        if had_file:
+            assert prev_file is not None
+            self._files[norm_path] = prev_file
+        else:
+            self._files.pop(norm_path, None)
+        if had_zip_info:
+            assert prev_zip_info is not None
+            self._zip_infos[norm_path] = prev_zip_info
+        else:
+            self._zip_infos.pop(norm_path, None)
+        self._zip_order = prev_zip_order
+        self._mimetype = prev_mimetype
+        self._rootfiles = prev_rootfiles
+        self._version = prev_version
+
     def write(self, path: str, data: bytes | str) -> None:
         norm_path = self._normalize_path(path)
         if isinstance(data, str):
@@ -1334,19 +1392,24 @@ class HwpxPackage:
             pending_rootfiles = self._parse_container(data)
         elif norm_path == self.VERSION_PATH:
             pending_version = self._parse_version(data)
-        self._files[norm_path] = data
-        if norm_path not in self._zip_order:
-            self._zip_order.append(norm_path)
-        if norm_path == self.MIMETYPE_PATH:
-            self._mimetype = mimetype
-        elif norm_path == self.CONTAINER_PATH:
-            assert pending_rootfiles is not None
-            self._rootfiles = pending_rootfiles
-        elif norm_path == self.VERSION_PATH:
-            assert pending_version is not None
-            self._version = pending_version
-        self._invalidate_caches(norm_path)
-        self._validate_structure()
+        snapshot = self._snapshot_mutation_state(norm_path)
+        try:
+            self._files[norm_path] = data
+            if norm_path not in self._zip_order:
+                self._zip_order.append(norm_path)
+            if norm_path == self.MIMETYPE_PATH:
+                self._mimetype = mimetype
+            elif norm_path == self.CONTAINER_PATH:
+                assert pending_rootfiles is not None
+                self._rootfiles = pending_rootfiles
+            elif norm_path == self.VERSION_PATH:
+                assert pending_version is not None
+                self._version = pending_version
+            self._invalidate_caches(norm_path)
+            self._validate_structure()
+        except Exception:
+            self._restore_mutation_state(norm_path, snapshot)
+            raise
 
     def delete(self, path: str) -> None:
         norm_path = self._normalize_path(path)
@@ -1356,11 +1419,16 @@ class HwpxPackage:
             raise HwpxStructureError(
                 "Cannot remove mandatory files ('mimetype', 'container.xml', 'version.xml')."
             )
-        del self._files[norm_path]
-        self._zip_infos.pop(norm_path, None)
-        self._zip_order = [name for name in self._zip_order if name != norm_path]
-        self._invalidate_caches(norm_path)
-        self._validate_structure()
+        snapshot = self._snapshot_mutation_state(norm_path)
+        try:
+            del self._files[norm_path]
+            self._zip_infos.pop(norm_path, None)
+            self._zip_order = [name for name in self._zip_order if name != norm_path]
+            self._invalidate_caches(norm_path)
+            self._validate_structure()
+        except Exception:
+            self._restore_mutation_state(norm_path, snapshot)
+            raise
 
     @staticmethod
     def _normalize_path(path: str) -> str:

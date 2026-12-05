@@ -653,8 +653,15 @@ def _patch_section_xml(
     edits: list[tuple[int, int, bytes]] = []
     applied: list[PatchApplied] = []
     skipped: list[PatchSkipped] = []
+    seen_indices: set[int] = set()
 
     for patch in patches:
+        if patch.paragraph_index in seen_indices:
+            skipped.append(
+                PatchSkipped(section_path, patch.paragraph_index, "duplicate paragraph_index in section")
+            )
+            continue
+        seen_indices.add(patch.paragraph_index)
         span = spans.get(patch.paragraph_index)
         if span is None:
             skipped.append(PatchSkipped(section_path, patch.paragraph_index, "paragraph index not found"))

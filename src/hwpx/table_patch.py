@@ -1264,7 +1264,7 @@ def _collapse_zone_line(prefix: str, axis: str, removed: int) -> str:
         start, end = _si(zone, "cellzone", f"start{axis}Addr"), _si(zone, "cellzone", f"end{axis}Addr")
         if start is None or end is None:
             return zone
-        start = start - 1 if start > removed else start
+        start = start - 1 if start >= removed and start > 0 else start
         end = max(end - 1 if end >= removed and end > 0 else end, start)
         return _ss(_ss(zone, "cellzone", f"start{axis}Addr", start), "cellzone", f"end{axis}Addr", end)
 

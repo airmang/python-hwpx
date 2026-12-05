@@ -38,12 +38,13 @@ import html
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 
 from .errors import HwpxValueError
 from .opc.security import guard_zip_file, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
+    _MARKUP_RE,
     _apply_edits,
     _escaped_text,
     _finalize,
@@ -294,6 +295,19 @@ class BodyOpsResult:
         )
 
 
+def _iter_t_text_segments(xml: str) -> Iterator[tuple[int, int]]:
+    """Yield (start, end) character-data spans inside ``<hp:t>...</hp:t>``, skipping inline markup."""
+    for t in _T_CONTENT_RE.finditer(xml):
+        a, b = t.start(1), t.end(1)
+        cursor = a
+        for markup in _MARKUP_RE.finditer(xml, a, b):
+            if markup.start() > cursor:
+                yield cursor, markup.start()
+            cursor = markup.end()
+        if cursor < b:
+            yield cursor, b
+
+
 def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     find = str(op["find"])
     if not find:
@@ -309,14 +323,11 @@ def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, An
     # raw tab character inside hp:t), a line break as an hp:lineBreak.
     esc_replace = _escaped_text(replace, b"hp:").decode("utf-8")
     hits: list[tuple[int, int]] = []
-    for t in _T_CONTENT_RE.finditer(xml):
-        a, b = t.start(1), t.end(1)
-        pos = xml.find(esc_find, a)
-        while pos != -1 and pos + len(esc_find) <= b:
+    for seg_a, seg_b in _iter_t_text_segments(xml):
+        pos = xml.find(esc_find, seg_a, seg_b)
+        while pos != -1:
             hits.append((pos, pos + len(esc_find)))
-            pos = xml.find(esc_find, pos + len(esc_find))
-            if pos >= b:
-                break
+            pos = xml.find(esc_find, pos + len(esc_find), seg_b)
     if len(hits) != expected:
         raise ValueError(
             f"replace_text: {find!r} matched {len(hits)} time(s) inside <hp:t> "
@@ -495,9 +506,11 @@ def _materialize_restyled_charpr(
     if key in cache:
         return header, cache[key]
     bid = re.escape(base_id)
-    m = re.search(r'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + bid + r'".*?</(?:[A-Za-z_][\w.-]*:)?charPr>', header, re.DOTALL)
-    if m is None:
-        m = re.search(r'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + bid + r'"[^>]*/>', header)
+    m = re.search(
+        r'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + bid + r'"[^>]*?(?:/>|>.*?</(?:[A-Za-z_][\w.-]*:)?charPr>)',
+        header,
+        re.DOTALL,
+    )
     if m is None:
         raise ValueError(f"restyle_text: base charPr {base_id} not found in header")
     ids = [int(x) for x in re.findall(r'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="(\d+)"', header)]
@@ -539,14 +552,11 @@ def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tu
     drop_italic = bool(op.get("drop_italic", op.get("dropItalic", True)))
     esc_find = html.escape(find, quote=False)
     hits: list[int] = []
-    for t in _T_CONTENT_RE.finditer(xml):
-        a, b = t.start(1), t.end(1)
-        pos = xml.find(esc_find, a)
-        while pos != -1 and pos + len(esc_find) <= b:
+    for seg_a, seg_b in _iter_t_text_segments(xml):
+        pos = xml.find(esc_find, seg_a, seg_b)
+        while pos != -1:
             hits.append(pos)
-            pos = xml.find(esc_find, pos + len(esc_find))
-            if pos >= b:
-                break
+            pos = xml.find(esc_find, pos + len(esc_find), seg_b)
     if len(hits) != expected:
         raise ValueError(
             f"restyle_text: {find!r} matched {len(hits)} time(s) inside <hp:t> (expected {expected})"
@@ -561,6 +571,8 @@ def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tu
         if owner is None:
             raise ValueError("restyle_text: enclosing <hp:run> not found")
         target_runs[owner.open_start] = owner
+    staged_header = ctx["header"]
+    staged_cache = dict(ctx["charpr_cache"])
     for open_start in sorted(target_runs, reverse=True):
         owner = target_runs[open_start]
         run_open, tag_end = owner.open_start, owner.open_end - 1
@@ -569,13 +581,16 @@ def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tu
         if m is None:
             raise ValueError("restyle_text: run has no charPrIDRef")
         base = m.group(1)
-        ctx["header"], new_id = _materialize_restyled_charpr(
-            ctx["header"], base, text_color, drop_italic, ctx["charpr_cache"]
+        staged_header, new_id = _materialize_restyled_charpr(
+            staged_header, base, text_color, drop_italic, staged_cache
         )
-        ctx["header_changed"] = True
         new_tag = open_tag.replace(f'charPrIDRef="{base}"', f'charPrIDRef="{new_id}"', 1)
         xml = xml[:run_open] + new_tag + xml[tag_end + 1:]
         remapped.append(f"{base}→{new_id}")
+    if staged_header != ctx["header"]:
+        ctx["header"] = staged_header
+        ctx["header_changed"] = True
+    ctx["charpr_cache"] = staged_cache
     return xml, {"find": _preview(find), "hits": expected, "charPr": remapped,
                  "textColor": text_color, "dropItalic": drop_italic}
 
@@ -683,6 +698,7 @@ def recolor_runs_by_color(
     if changed and header_name:
         payload = {sp: sections[sp].encode("utf-8") for sp in changed}
         payload[header_name] = header_xml.encode("utf-8")
+        changed.add(header_name)
         try:
             intermediate = _patch_zip_entries(source_bytes, payload)
         except ValueError:
@@ -878,6 +894,7 @@ def apply_body_ops(
         payload = {sp: sections[sp].encode("utf-8") for sp in changed}
         if ctx["header_changed"] and header_part:
             payload[header_part] = ctx["header"].encode("utf-8")
+            changed.add(header_part)
         try:
             intermediate = _patch_zip_entries(source_bytes, payload)
         except ValueError:
