@@ -83,6 +83,7 @@ TAG_NAMES: dict[int, str] = {
 }
 
 MAX_RECORDS = 4_000_000
+MAX_RECORD_DEPTH = 128
 MAX_INFLATED_BYTES = 256 * 1024 * 1024
 _HEADER = struct.Struct("<I")
 
@@ -201,6 +202,12 @@ def parse_records(data: bytes, what: str) -> RecordStream:
                 jumps += 1
             roots.append(record)
         stack.append(record)
+        if len(stack) > MAX_RECORD_DEPTH:
+            raise limit_exceeded(
+                f"{what} exceeds maximum record nesting depth",
+                stream=what,
+                depth=len(stack),
+            )
     return RecordStream(records, roots, jumps)
 
 

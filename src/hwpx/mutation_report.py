@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 from dataclasses import dataclass, field
 from io import BytesIO
-from .opc.security import guard_zip_file, open_archive, read_member
+from .opc.security import guard_zip_file, open_archive, read_zip_members
 from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 from zipfile import ZipInfo
 
@@ -69,11 +69,7 @@ def read_archive_members(data: bytes) -> dict[str, bytes]:
 
     with open_archive(data) as archive:
         guard_zip_file(archive)
-        return {
-            info.filename: read_member(archive, info)
-            for info in archive.infolist()
-            if not info.is_dir()
-        }
+        return read_zip_members(archive)
 
 
 def read_archive_infos(data: bytes) -> dict[str, ZipInfo]:

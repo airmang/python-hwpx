@@ -1539,11 +1539,13 @@ class HwpxPackage:
 
     def section_paths(self) -> list[str]:
         if self._section_paths_cache is None:
-            paths = [
-                path
-                for path in self._resolve_spine_paths()
-                if path and is_section_part_name(path)
-            ]
+            paths = list(
+                dict.fromkeys(
+                    path
+                    for path in self._resolve_spine_paths()
+                    if path and is_section_part_name(path)
+                )
+            )
             if not paths:
                 logger.warning("manifest spine에서 section 경로를 찾지 못해 파일명 기반 fallback을 사용합니다.")
                 paths = [
@@ -1556,11 +1558,13 @@ class HwpxPackage:
 
     def header_paths(self) -> list[str]:
         if self._header_paths_cache is None:
-            paths = [
-                path
-                for path in self._resolve_spine_paths()
-                if path and is_header_part_name(path)
-            ]
+            paths = list(
+                dict.fromkeys(
+                    path
+                    for path in self._resolve_spine_paths()
+                    if path and is_header_part_name(path)
+                )
+            )
             if not paths and self.has_part(self.HEADER_PATH):
                 logger.warning(
                     "manifest spine에서 header 경로를 찾지 못해 기본 header 경로 fallback을 사용합니다: %s",
@@ -1920,6 +1924,45 @@ class HwpxPackage:
         tree = self._manifest_tree
         if tree is not None:
             self.set_part(self.main_content.full_path, tree)
+
+    def _snapshot_state(self) -> tuple[Any, ...]:
+        """What a save or a validation may change in this package, for :meth:`_restore_state`.
+
+        The part payloads are bytes, so a copy of the mapping keeps them as they are now."""
+
+        return (
+            dict(self._files),
+            list(self._zip_order),
+            self._mimetype,
+            self._rootfiles,
+            self._version,
+            self._verified_archive_digest,
+            self._verified_archive_report,
+            self._last_built_archive,
+            getattr(self, "_zip_records_outcome", None),
+        )
+
+    def _restore_state(self, state: tuple[Any, ...]) -> None:
+        """Put back what :meth:`_snapshot_state` took: a validation, or a save that was refused, leaves
+        the package holding the parts it held before the call (#902)."""
+
+        (
+            files,
+            zip_order,
+            self._mimetype,
+            self._rootfiles,
+            self._version,
+            self._verified_archive_digest,
+            self._verified_archive_report,
+            self._last_built_archive,
+            self._zip_records_outcome,
+        ) = state
+        changed = self._files != files or self._zip_order != zip_order
+        self._files.clear()
+        self._files.update(files)
+        self._zip_order[:] = zip_order
+        if changed:
+            self._invalidate_caches(self.CONTAINER_PATH)
 
     def _invalidate_caches(self, changed_path: str) -> None:
         if changed_path in {self.CONTAINER_PATH, self.main_content.full_path}:

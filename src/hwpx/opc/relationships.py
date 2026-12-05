@@ -272,6 +272,7 @@ def parse_manifest_relationships(
 
     spine_paths: list[str] = []
     spine_ids: list[str] = []
+    seen_spine_paths: set[str] = set()
     dangling_idrefs: list[str] = []
     for itemref in manifest_root.findall(".//opf:itemref", OPF_NS):
         idref = (itemref.get("idref") or "").strip()
@@ -279,8 +280,10 @@ def parse_manifest_relationships(
             continue
         spine_path = id_to_path.get(idref)
         if spine_path:
-            spine_paths.append(spine_path)
-            spine_ids.append(idref)
+            if spine_path not in seen_spine_paths:
+                seen_spine_paths.add(spine_path)
+                spine_paths.append(spine_path)
+                spine_ids.append(idref)
         else:
             dangling_idrefs.append(idref)
 

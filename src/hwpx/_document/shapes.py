@@ -729,8 +729,10 @@ def add_chart(
             code="shape-chart-xml-empty",
             suggestion="Pass an ECMA-376 c:chartSpace document.",
         )
+    from ..opc.xml_utils import parse_untrusted_xml
+
     try:
-        root = _etree.fromstring(data)
+        root = parse_untrusted_xml(data, part_name="chart_xml")
     except _etree.XMLSyntaxError as exc:
         raise HwpxValueError(
             f"chart_xml is not well-formed XML: {exc}",

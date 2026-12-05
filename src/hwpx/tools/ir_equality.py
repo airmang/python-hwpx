@@ -20,7 +20,15 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
-from ..opc.security import _parse_xml_stdlib, guard_xml_bytes, guard_xml_depth, guard_zip_file, read_member
+from ..opc import security as _security
+from ..opc.security import (
+    HwpxSecurityError,
+    _parse_xml_stdlib,
+    guard_xml_bytes,
+    guard_xml_depth,
+    guard_zip_file,
+    read_member,
+)
 
 __all__ = [
     "IrEqualityReport",
@@ -101,11 +109,30 @@ def project_document(data: bytes) -> list:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         guard_zip_file(archive)
         names = sorted(
-            (n for n in archive.namelist() if _SECTION_RE.match(n)),
+            dict.fromkeys(n for n in archive.namelist() if _SECTION_RE.match(n)),
             key=lambda n: int(_SECTION_RE.match(n).group(1)),
         )
+        total_read = 0
+        max_total = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
+        max_member = _security.MAX_ZIP_MEMBER_BYTES
         for name in names:
-            projection.extend(project_section_xml(read_member(archive, name)))
+            remaining = max_total - total_read
+            try:
+                payload = read_member(archive, name, limit=min(max_member, remaining))
+            except HwpxSecurityError:
+                if remaining < max_member:
+                    raise HwpxSecurityError(
+                        "ZIP archive exceeds total uncompressed size limit: "
+                        f">{max_total}"
+                    ) from None
+                raise
+            total_read += len(payload)
+            if total_read > max_total:
+                raise HwpxSecurityError(
+                    "ZIP archive exceeds total uncompressed size limit: "
+                    f"{total_read} > {max_total}"
+                )
+            projection.extend(project_section_xml(payload))
     return projection
 
 

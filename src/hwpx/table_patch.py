@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .errors import HwpxError, HwpxTypeError
 from .oxml.table_sizes import COLUMN_FLOOR_EXTRA, GridPositions, effective_cell_margin_source
-from .opc.security import guard_zip_file, read_member, read_zip_members
+from .opc.security import guard_zip_file, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _RUN_OPEN_RE,
@@ -749,11 +749,7 @@ def resolve_cell_target(
 
     with zipfile.ZipFile(io.BytesIO(source_bytes), "r") as archive:
         guard_zip_file(archive)
-        parts = {
-            info.filename: read_member(archive, info)
-            for info in archive.infolist()
-            if not info.is_dir()
-        }
+        parts = read_zip_members(archive)
 
     # _resolve_anchor_cells also accepts concrete coordinates.  A placeholder
     # text value is supplied only because its historical fill-cell record shape
@@ -2638,7 +2634,8 @@ def _sections(data: bytes) -> dict[str, bytes]:
     import zipfile
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         guard_zip_file(z)
-        return {n: read_member(z, n) for n in z.namelist() if re.search(r"section\d+\.xml$", n)}
+        section_names = list(dict.fromkeys(n for n in z.namelist() if re.search(r"section\d+\.xml$", n)))
+        return read_zip_members(z, names=section_names)
 
 
 def _table_dims(table: str | bytes) -> str:
@@ -3063,11 +3060,14 @@ def _strip_trailing_table_text(
 
     with zipfile.ZipFile(io.BytesIO(source_bytes), "r") as archive:
         guard_zip_file(archive)
-        section_names = [
-            info.filename for info in archive.infolist()
-            if not info.is_dir() and re.search(r"section\d+\.xml$", info.filename)
-        ]
-        sections = {name: read_member(archive, name).decode("utf-8") for name in section_names}
+        section_names = list(
+            dict.fromkeys(
+                info.filename for info in archive.infolist()
+                if not info.is_dir() and re.search(r"section\d+\.xml$", info.filename)
+            )
+        )
+        raw_sections = read_zip_members(archive, names=section_names)
+        sections = {name: raw_sections[name].decode("utf-8") for name in section_names if name in raw_sections}
 
     applied: list[CellApplied] = []
     changed_parts: dict[str, bytes] = {}

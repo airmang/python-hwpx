@@ -98,7 +98,7 @@ def load_schema(path: SchemaPath) -> etree.XMLSchema:
         # Let the ordinary open report the missing or unreadable file.
         with open(_readable(schema_path), "rb") as handle:
             data = handle.read()
-    parser = etree.XMLParser()
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
     parser.resolvers.add(_LocalSchemaResolver(schema_path.parent))
     document = etree.fromstring(data, parser, base_url=schema_path.as_uri()).getroottree()
     return etree.XMLSchema(document)
