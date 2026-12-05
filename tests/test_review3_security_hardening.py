@@ -12,7 +12,6 @@ from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 import pytest
-from hwpx import HwpxDocument
 from hwpx.equation import (
     MAX_GROUP_DEPTH,
     EquationConversionError,
@@ -165,27 +164,27 @@ def test_h05_hwp5_bin_link_not_written_into_zip_and_to_hwpx_bytes_guards_names()
 def test_h06_exporter_table_grid_bounds_roman_user_char_and_outline_level() -> None:
     # 1. _table_grid_text rejects extreme rowAddr / colAddr / colSpan / rowSpan / total grid cells
     tbl_huge_addr = ET.fromstring(
-        f'<hp:tbl xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
-        f'<hp:tr><hp:tc><hp:cellAddr rowAddr="99999999" colAddr="0"/><hp:cellSpan rowSpan="1" colSpan="1"/></hp:tc></hp:tr>'
-        f"</hp:tbl>"
+        '<hp:tbl xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
+        '<hp:tr><hp:tc><hp:cellAddr rowAddr="99999999" colAddr="0"/><hp:cellSpan rowSpan="1" colSpan="1"/></hp:tc></hp:tr>'
+        "</hp:tbl>"
     )
     with pytest.raises(HwpxValueError) as exc_addr:
         exporter._table_grid_text(tbl_huge_addr)
     assert exc_addr.value.code == "table-grid-too-large"
 
     tbl_huge_span = ET.fromstring(
-        f'<hp:tbl xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
-        f'<hp:tr><hp:tc><hp:cellAddr rowAddr="0" colAddr="0"/><hp:cellSpan rowSpan="1" colSpan="99999999"/></hp:tc></hp:tr>'
-        f"</hp:tbl>"
+        '<hp:tbl xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
+        '<hp:tr><hp:tc><hp:cellAddr rowAddr="0" colAddr="0"/><hp:cellSpan rowSpan="1" colSpan="99999999"/></hp:tc></hp:tr>'
+        "</hp:tbl>"
     )
     with pytest.raises(HwpxValueError) as exc_span:
         exporter._table_grid_text(tbl_huge_span)
     assert exc_span.value.code == "table-grid-too-large"
 
     tbl_huge_product = ET.fromstring(
-        f'<hp:tbl xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
-        f'<hp:tr><hp:tc><hp:cellAddr rowAddr="2000" colAddr="2000"/><hp:cellSpan rowSpan="1" colSpan="1"/></hp:tc></hp:tr>'
-        f"</hp:tbl>"
+        '<hp:tbl xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
+        '<hp:tr><hp:tc><hp:cellAddr rowAddr="2000" colAddr="2000"/><hp:cellSpan rowSpan="1" colSpan="1"/></hp:tc></hp:tr>'
+        "</hp:tbl>"
     )
     with pytest.raises(HwpxValueError) as exc_prod:
         exporter._table_grid_text(tbl_huge_product)
