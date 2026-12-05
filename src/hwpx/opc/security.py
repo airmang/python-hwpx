@@ -198,6 +198,16 @@ def read_member(
     """
 
     name = member.filename if isinstance(member, ZipInfo) else member
+    if isinstance(zf, _SharedReadZipFile):
+        # Inside a save the member was inflated once, in bounded chunks, and is held for every check of
+        # that save: hand on that same object instead of copying it chunk by chunk into a new one.
+        payload = zf.shared_payload(member)
+        if len(payload) > limit:
+            raise HwpxSecurityError(
+                "ZIP member exceeds uncompressed size limit: "
+                f"{name} > {limit}"
+            )
+        return payload
     chunks: list[bytes] = []
     total = 0
     with zf.open(member) as handle:
@@ -444,6 +454,11 @@ class _SharedReadZipFile(ZipFile):
     ) -> IO[bytes]:
         if mode != "r" or pwd is not None:
             return super().open(name, mode, pwd, force_zip64=force_zip64)
+        return io.BytesIO(self.shared_payload(name))
+
+    def shared_payload(self, name: str | ZipInfo) -> bytes:
+        """The member's content: inflated (CRC checked) on its first read, the same bytes object after."""
+
         filename = name.filename if isinstance(name, ZipInfo) else name
         payload = self._shared_members.get(filename)
         if payload is None:
@@ -468,7 +483,7 @@ class _SharedReadZipFile(ZipFile):
                     chunks.append(block)
             payload = b"".join(chunks)
             self._shared_members[filename] = payload
-        return io.BytesIO(payload)
+        return payload
 
 
 @contextmanager

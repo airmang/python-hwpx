@@ -344,7 +344,7 @@ def _run_open_safety_validation(doc: "HwpxDocument", archive_bytes: bytes) -> "E
     report that says they are (``MutationReport.editor_open_safety``).
 
     The package's own save already ran the same validation when it built
-    these exact bytes (``HwpxPackage._save_to_zip`` records their digest), so
+    these exact bytes (``HwpxPackage._build_checked_archive`` records their digest), so
     the check is not repeated then and its report is returned. Bytes it did not
     verify are validated here.
     """
