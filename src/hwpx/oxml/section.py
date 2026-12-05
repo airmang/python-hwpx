@@ -743,9 +743,9 @@ class HwpxOxmlSection:
         The copies come without section settings (``hp:secPr`` and the columns, header, footer and
         page numbering that go with it), as :meth:`HwpxOxmlParagraph.insert_after` copies: the
         section keeps its own. At index 0 the copies start the section, so its settings move from the
-        paragraph that held them to the front of the first copy. Hancom reads a section's settings
-        only from its first paragraph: with them in a later one, it saves the section with default
-        paper and margins (``section-properties-not-first``).
+        paragraph that held them to the front of the first copy. Hancom reads settings in a later
+        paragraph as the start of a new section, the paragraphs before it on default paper and
+        margins (``section-properties-not-first``).
         """
 
         from ._paragraph_text_edit import move_section_settings, renumber_copied_fields, section_setting_runs

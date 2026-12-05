@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A section's settings (``hp:secPr``) stay in its first paragraph.
+"""A section's settings (``hp:secPr``) stay in its first paragraph, and a file that has them later is kept.
 
-Hancom reads them only from the first paragraph: Hangul 2024 opened a section whose ``hp:secPr`` was
-in its second paragraph with default paper and margins, and saved a default ``hp:secPr`` in the first
-one. So the open-safety check reports that shape (``section-properties-not-first``), the save refuses
-it, ``hwpx-repair`` moves the settings back, and every public path that puts something in front of a
-section or moves its first paragraph keeps them there.
+Hancom reads a ``hp:secPr`` in a later paragraph as the start of a new section: the paragraphs before
+it get default paper and margins, that paragraph opens a new page with its settings, and saving the file
+Hancom splits the part into two sections (#912). Every public path that puts something in front of a
+section or moves its first paragraph keeps the settings in the first paragraph. A file that already has
+them later is read as Hancom reads it: the check warns (``section-properties-not-first``), the save
+leaves it as it is and says so in the receipt, and ``hwpx-repair`` does not move them (7.0.2 through
+7.1.x moved them on every save, which changed the pages Hancom showed).
 """
 
 from __future__ import annotations
 
 import io
+import warnings
 import zipfile
 
 import pytest
@@ -132,21 +135,33 @@ def _second_paragraph_shape() -> bytes:
     return doc
 
 
-def test_the_save_moves_settings_from_a_later_paragraph_and_warns() -> None:
+def _holder(section_element) -> int:
+    paragraphs = section_element.findall(f"{_HP}p")
+    return next(number for number, paragraph in enumerate(paragraphs)
+                if paragraph.find(f"{_HP}run/{_HP}secPr") is not None)
+
+
+def _no_section_warning(record) -> None:
+    assert not [w for w in record if "section-properties-not-first" in str(w.message)]
+
+
+def test_the_save_leaves_settings_in_a_later_paragraph_and_notes_it(tmp_path) -> None:
     doc = _second_paragraph_shape()
-    with pytest.warns(UserWarning, match="section-properties-not-first"):
-        data = doc.to_bytes()
-    again = HwpxDocument.open(data)
-    _settings_in_first_run(again)
-    assert again.sections[0].properties.page_margins.left == LEFT
-    assert again.sections[0].properties.page_margins.top == TOP
-    assert again.sections[0].element.find(f".//{_HP}linesegarray") is None
+    out = tmp_path / "kept.hwpx"
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        report = doc.save(out)
+    _no_section_warning(record)
+    assert [n.split(":")[0] for n in report.notices] == ["section-properties-not-first"]
+    assert "Contents/section0.xml" in report.notices[0] and "paragraph 1" in report.notices[0]
+    assert report.to_dict()["notices"] == list(report.notices)
+    again = HwpxDocument.open(out)
+    assert _holder(again.sections[0].element) == 1
     assert [paragraph.text for paragraph in again.paragraphs[:3]] == ["하나", "둘", "셋"]
 
 
-def test_a_file_6x_made_with_insert_paragraphs_at_the_front_saves_again(tmp_path) -> None:
-    """6.x's ``insert_paragraphs(0, ...)`` left the settings in the old first paragraph; 7.0.0
-    refused to save such a file even unchanged."""
+def _six_x_file(tmp_path) -> "tuple[bytes, object]":
+    """6.x's ``insert_paragraphs(0, ...)`` left the settings in the old first paragraph."""
 
     from lxml import etree
 
@@ -168,18 +183,38 @@ def test_a_file_6x_made_with_insert_paragraphs_at_the_front_saves_again(tmp_path
     with zipfile.ZipFile(made, "w") as archive:
         for name, payload in parts.items():
             archive.writestr(infos[name], payload)
+    return made.read_bytes(), made
 
+
+def test_an_unedited_file_with_later_settings_saves_byte_for_byte(tmp_path) -> None:
+    """7.0.0 refused to save such a file; 7.0.2 through 7.1.x moved the settings, which turned the new
+    section Hancom shows at that paragraph into one section (2 pages became 1 in Hangul 2024)."""
+
+    source, made = _six_x_file(tmp_path)
     doc = HwpxDocument.open(made)
-    out = tmp_path / "saved.hwpx"
-    with pytest.warns(UserWarning, match="section-properties-not-first"):
-        doc.save(out)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        data = doc.to_bytes()
+        out = tmp_path / "saved.hwpx"
+        report = doc.save(out)
+    _no_section_warning(record)
+    assert data == source
+    assert out.read_bytes() == source
+    assert report.preservation.whole_package_identical
     assert validate_editor_open_safety(out).ok
-    again = HwpxDocument.open(out)
-    _settings_in_first_run(again)
-    assert again.sections[0].properties.page_margins.left == LEFT
 
 
-def test_the_open_safety_check_reports_the_shape(tmp_path) -> None:
+def test_a_patch_edit_keeps_the_settings_where_they_are(tmp_path) -> None:
+    _source, made = _six_x_file(tmp_path)
+    doc = HwpxDocument.open(made)
+    doc.text.replace("둘", "두", limit=1)
+    data = doc.to_bytes(mode="patch", fallback="error")
+    again = HwpxDocument.open(data)
+    assert _holder(again.sections[0].element) == 1
+    assert "두" in [paragraph.text for paragraph in again.paragraphs]
+
+
+def test_the_check_warns_and_repair_leaves_the_settings(tmp_path) -> None:
     from hwpx.oxml.namespaces import HP
 
     good = _doc().to_bytes()
@@ -194,24 +229,22 @@ def test_the_open_safety_check_reports_the_shape(tmp_path) -> None:
 
     move_section_settings(paragraphs[0], paragraphs[1])
     parts["Contents/section0.xml"] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
-    bad = tmp_path / "second.hwpx"
-    with zipfile.ZipFile(bad, "w") as archive:
+    later = tmp_path / "second.hwpx"
+    with zipfile.ZipFile(later, "w") as archive:
         for name, payload in parts.items():
             archive.writestr(infos[name], payload)
 
-    report = validate_package(bad)
-    assert not report.ok
-    assert any("section-properties-not-first" in issue.message for issue in report.errors)
-    assert not validate_editor_open_safety(bad).ok
+    report = validate_package(later)
+    assert report.ok
+    assert any("section-properties-not-first" in issue.message for issue in report.warnings)
+    assert not any("section-properties-not-first" in issue.message for issue in report.errors)
+    assert validate_editor_open_safety(later).ok
 
-    fixed = tmp_path / "fixed.hwpx"
-    result = repair_repack(bad, fixed)
+    fixed = tmp_path / "repaired.hwpx"
+    result = repair_repack(later, fixed)
     assert result.open_safety["ok"]
     again = HwpxDocument.open(fixed)
-    _settings_in_first_run(again)
-    assert again.sections[0].properties.page_margins.left == LEFT
-    first = again.sections[0].element.find(f"{_HP}p")
-    assert [c.get("colCount") for c in first.iter(f"{_HP}colPr")] == ["2"]
+    assert _holder(again.sections[0].element) == 1
     assert [p.text for p in again.paragraphs] == [p.text for p in HwpxDocument.open(good).paragraphs]
 
 
