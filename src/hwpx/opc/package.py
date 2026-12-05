@@ -1045,7 +1045,7 @@ class HwpxPackage:
         # (doc.package.save warns about them).
         self._unsaved_document_parts: Callable[[], list[str]] | None = None
         # SHA-256 of the last archive bytes this package's save verified as
-        # editor-open safe (see _save_to_zip); None until such a save.
+        # editor-open safe (see _build_checked_archive); None until such a save.
         self._verified_archive_digest: bytes | None = None
         # The report of that validation, for a caller that needs its evidence for the same bytes.
         self._verified_archive_report: "EditorOpenSafetyReport | None" = None
@@ -2124,16 +2124,20 @@ class HwpxPackage:
     ) -> bytes:
         if not verify_open_safety:
             _require_unchecked_save_token(_unchecked_token)
-        buffer: io.BytesIO = (
-            _UncheckedSaveBuffer() if not verify_open_safety else io.BytesIO()
-        )
-        self._save_to_zip(
-            buffer,
-            verify_open_safety=verify_open_safety,
-            mark_clean=mark_clean,
-            _unchecked_token=_unchecked_token,
-        )
-        return buffer.getvalue()
+            buffer = _UncheckedSaveBuffer()
+            self._save_to_zip(
+                buffer,
+                verify_open_safety=False,
+                mark_clean=mark_clean,
+                _unchecked_token=_unchecked_token,
+            )
+            return buffer.getvalue()
+        # The checked archive is handed back as it is: copying it through a BytesIO would hold a second
+        # copy of the whole package for the rest of the save (#898).
+        payload, version_was_dirty = self._build_checked_archive(verify_open_safety=True)
+        if mark_clean and version_was_dirty:
+            self._version.mark_clean()
+        return payload
 
     def _save_to_zip(
         self,
@@ -2146,6 +2150,25 @@ class HwpxPackage:
         if not verify_open_safety:
             _require_unchecked_save_token(_unchecked_token)
             _require_unchecked_save_buffer(pkg_file)
+        payload, version_was_dirty = self._build_checked_archive(verify_open_safety=verify_open_safety)
+
+        if isinstance(pkg_file, (str, os.PathLike)):
+            # The engine's one atomic writer (it asks judge_document_target again before writing).
+            from ..quality.save_pipeline import write_bytes_atomically
+
+            write_bytes_atomically(pkg_file, payload)
+        else:
+            _write_stream_or_rollback(pkg_file, payload)
+        if mark_clean and version_was_dirty:
+            self._version.mark_clean()
+
+    def _build_checked_archive(self, *, verify_open_safety: bool) -> tuple[bytes, bool]:
+        """Assemble the archive this save writes and run the save's checks on it.
+
+        Returns the archive and whether ``version.xml`` was dirty before it (the caller marks it clean once
+        the archive is written or handed back). Nothing is written here.
+        """
+
         self._refuse_duplicate_entry_names()
         self._files[self.MIMETYPE_PATH] = self._mimetype.encode("utf-8")
         version_was_dirty = self._version.dirty
@@ -2173,16 +2196,7 @@ class HwpxPackage:
                 verified = report is not None and report.ok
                 self._verified_archive_digest = hashlib.sha256(payload).digest() if verified else None
                 self._verified_archive_report = report if verified else None
-
-        if isinstance(pkg_file, (str, os.PathLike)):
-            # The engine's one atomic writer (it asks judge_document_target again before writing).
-            from ..quality.save_pipeline import write_bytes_atomically
-
-            write_bytes_atomically(pkg_file, payload)
-        else:
-            _write_stream_or_rollback(pkg_file, payload)
-        if mark_clean and version_was_dirty:
-            self._version.mark_clean()
+        return payload, version_was_dirty
 
     def _refuse_duplicate_entry_names(self) -> None:
         """A package opened from an archive holding one name twice is refused at save, before anything is
