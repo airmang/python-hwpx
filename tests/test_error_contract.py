@@ -175,7 +175,15 @@ def test_census_counts_the_typed_error_factories() -> None:
 def test_every_raised_code_is_registered() -> None:
     """코드를 새로 쓰면 레지스트리(=문서)에 반드시 등재된다."""
 
-    census = json.loads(CENSUS.read_text(encoding="utf-8"))
+    # The codes the source raises now, counted here: the lock is written by hand and a stale one hid two
+    # unregistered codes (088).
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_error_code_census", ROOT / "scripts" / "error_code_census.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    census = module.survey()
     unregistered = sorted(set(census["codes"]) - set(ERROR_CODES))
     assert unregistered == [], (
         f"레지스트리에 없는 코드: {unregistered}. "

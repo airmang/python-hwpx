@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 393 | 11 |
+| 개수 | 402 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -146,12 +146,12 @@ except HwpxError as exc:
 | `header-compat-empty-license-mark-type` | 라이선스 표시 mark_type 값이 비어 있다. |
 | `header-compat-empty-target-program` | target_program 값이 비어 있다. |
 | `header-compat-flag-name-invalid` | layout compatibility 플래그 이름이 XML 요소 이름이 될 수 없다(숫자로 시작, 빈칸·콜론). 아무것도 바꾸지 않았다. |
+| `header-definition-ids-not-places` | 머리 정의 목록의 id 가 자리 번호와 맞지 않아(빠지거나 겹침) 정렬해도 한/글과 엔진이 같게 읽지 않는다. |
 
 ### `heading-*`
 
 | 코드 | 뜻 |
 |---|---|
-| `header-definition-ids-not-places` | `put_definitions_in_id_order` 가 다시 놓을 목록의 id 가 자리에 필요한 수(0 또는 1부터 빈틈없이)와 같지 않다(빠지거나 겹친다). 한/글에서 열어 다시 저장하면 한/글이 번호를 새로 매긴다. |
 | `heading-level-invalid` | 개요 수준이 정수가 아니다. |
 | `heading-level-out-of-range` | 개요 수준이 1~10 밖이다. |
 | `heading-style-missing` | 이 문서에 해당 수준의 개요 스타일이 없다. |
@@ -216,8 +216,8 @@ except HwpxError as exc:
 | `note-memo-anchor-elsewhere` | 메모를 고리(MEMO 누름틀)가 없는 구역으로 옮기려 했다(고리가 다른 구역에 있거나 한/글이 누름틀에 담아 둔 메모). |
 | `note-memo-detached` | 메모가 섹션에 속해 있지 않다. |
 | `note-memo-index-value` | 메모를 넣을 자리(index)가 int 가 아니거나 0..메모 묶음의 메모 수 밖이다. |
-| `note-memo-removed` | 지운 메모를 다시 걸려 했다. 새 메모를 doc.notes.add_memo 로 만든다. |
 | `note-memo-other-document` | 다른 문서에 걸린 메모를 이 문서에 걸려 했다. doc.notes.add_memo(memo.text, paragraph=...)로 새로 만든다. |
+| `note-memo-removed` | 지운 메모를 다시 걸려 했다. 새 메모를 doc.notes.add_memo 로 만든다. |
 | `note-memo-shape-not-found` | 구역에 줄 메모 모양(hh:memoPr) id 가 머리에 없다. |
 | `note-memo-unanchored` | 이번에 만든 메모를 어느 문단에도 걸지 않고 저장하려 했다(한/글은 메모를 MEMO 누름틀 안에만 둔다). |
 | `note-move-into-itself` | 각주·미주를 자기 글 안(그 안의 표 칸·글상자)으로 옮기려 했다(복사는 된다). |
@@ -243,6 +243,8 @@ except HwpxError as exc:
 
 | 코드 | 뜻 |
 |---|---|
+| `package-archive-duplicates-invalid` | ArchiveReader 의 duplicates 가 "last"·"reject" 가 아니다. |
+| `package-archive-member-missing` | ZIP 안에 그 이름의 항목이 없다(ArchiveReader.info, KeyError 이기도 하다). |
 | `package-invalid` | 패키지(HwpxPackage)가 계약을 어겼다(까닭을 따로 가리지 않은 HwpxPackageError 기본값). |
 | `package-output-is-input` | 명령줄 도구가 글·JSON·XML을 쓰려는 출력 경로가 입력 문서와 같은 파일이다(다른 철자·대소문자·링크로 적어도 파일 시스템이 푸는 대로 본다). 쓰면 문서가 그 글로 바뀌므로 거부한다(아무것도 쓰지 않았다). 다른 출력 경로를 준다. |
 | `package-pack-output-inside-input` | pack_hwpx(hwpx-pack)에 준 출력 경로가 입력 폴더 안에 있거나 입력 폴더와 같다. 다음에 묶을 때 그 출력이 부품으로 들어가므로 거부한다(아무것도 쓰지 않았다). |
@@ -394,7 +396,7 @@ except HwpxError as exc:
 | `section-invalid-type` | section 인자가 정수도 섹션 객체도 아니다. |
 | `section-missing` | 문서에 섹션이 하나도 없다. |
 | `section-not-found` | 섹션 인덱스가 범위를 벗어났다. |
-| `section-properties-not-first` | 구역 설정(hp:secPr)이 구역 첫 문단이 아닌 뒤 문단에 있다(한/글은 그 문단에서 새 구역을 시작하고, 그 앞 문단들은 기본 용지·여백으로 놓는다). 검증은 경고로 알리고, 저장은 그대로 둔 채 영수증 `notices`에 적는다. |
+| `section-properties-not-first` | 구역 설정(hp:secPr)이 구역 첫 문단이 아닌 뒤 문단에 있다(한/글은 그 문단에서 새 구역을 시작하고, 그 앞 문단들은 기본 용지·여백으로 놓는다). |
 | `section-remove-last` | 문서의 마지막 섹션은 지울 수 없다. |
 
 ### `shape-*`
@@ -583,6 +585,7 @@ except HwpxError as exc:
 | `text-outline-budget` | outline 의 글자·항목 예산이 1보다 작다. |
 | `text-pattern-invalid` | doc.text.find/replace 에 regex=True 로 준 찾을 글이 정규식으로 컴파일되지 않는다. |
 | `text-place-invalid` | doc.text.iter_paragraphs()/iter_objects() 의 where·kinds 에 모르는 자리·개체 종류를 줬다. |
+| `text-plain-argument-unknown` | doc.text.plain() 이 받지 않는 키워드 인자다. |
 | `text-replacement-invalid` | 정규식 바꾸기의 바꿀 글이 패턴에 없는 묶음(\3, \g<이름>)을 부른다. |
 | `text-search-empty` | 바꿀 대상 문자열이 비어 있다. |
 | `text-tracked-deletions-invalid` | export_text·doc.text.plain 의 tracked_deletions 가 'keep'(지운 글도 쓴다, 기본)·'drop'(뺀다) 밖이다. |
