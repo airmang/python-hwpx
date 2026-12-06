@@ -2277,6 +2277,22 @@
    "tag_local_name": {"kind": "function", "params": [["tag", "P", false]], "returns": "str"}
   },
   "hwpx.opc.security": {
+   "ArchiveReader": {
+    "kind": "class",
+    "members": {
+     "__init__": {"kind": "method", "params": [["source", "P", false], ["limits", "K", true], ["duplicates", "K", true]], "returns": "None"},
+     "bytes_read": {"kind": "property", "settable": false, "returns": "int"},
+     "close": {"kind": "method", "params": [], "returns": "None"},
+     "info": {"kind": "method", "params": [["name", "P", false]], "returns": "ZipInfo"},
+     "infos": {"kind": "method", "params": [], "returns": "list[ZipInfo]"},
+     "limits": {"kind": "property", "settable": false, "returns": "ZipGuardLimits"},
+     "names": {"kind": "method", "params": [], "returns": "list[str]"},
+     "read": {"kind": "method", "params": [["member", "P", false], ["limit", "K", true]], "returns": "bytes"},
+     "read_all": {"kind": "method", "params": [["names", "P", true]], "returns": "dict[str, bytes]"},
+     "verify": {"kind": "method", "params": [["member", "P", false]], "returns": "None"},
+     "zipfile": {"kind": "property", "settable": false, "returns": "ZipFile"}
+    }
+   },
    "HwpxSecurityError": {
     "kind": "class",
     "bases": [

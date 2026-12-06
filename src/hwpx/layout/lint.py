@@ -28,7 +28,6 @@ would pass.
 """
 from __future__ import annotations
 
-import io
 import zipfile
 from collections.abc import Iterator
 from types import SimpleNamespace
@@ -43,8 +42,7 @@ from hwpx.tools.package_validator import (
 )
 
 from .report import LayoutFinding, LayoutLintReport
-from ..opc import security as _security
-from ..opc.security import HwpxSecurityError, guard_zip_file, parse_xml_stdlib, read_member
+from ..opc.security import ArchiveReader, HwpxSecurityError, parse_xml_stdlib
 from ..oxml.header import parse_char_property, parse_paragraph_property
 from ..oxml.section_format import _drawn_page_size, _page_margin
 from ..oxml.table_sizes import cell_margins_of
@@ -187,37 +185,11 @@ def _lint_required_fields(
 def _section_roots(data: bytes) -> list[tuple[str, ET.Element]]:
     roots: list[tuple[str, ET.Element]] = []
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            guard_zip_file(archive)
-            last_infos: dict[str, zipfile.ZipInfo] = {}
-            for info in archive.infolist():
-                if info.is_dir() or not is_section_part_name(info.filename):
+        with ArchiveReader(data) as archive:
+            for name in archive.names():
+                if not is_section_part_name(name):
                     continue
-                last_infos[info.filename] = info
-            total_uncompressed = 0
-            for name, info in last_infos.items():
-                remaining = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
-                if remaining < 0:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                    )
-                member_limit = min(_security.MAX_ZIP_MEMBER_BYTES, remaining)
-                try:
-                    payload = read_member(archive, info, limit=member_limit)
-                except HwpxSecurityError:
-                    if remaining < _security.MAX_ZIP_MEMBER_BYTES:
-                        raise HwpxSecurityError(
-                            "ZIP archive exceeds total uncompressed size limit: "
-                            f">{_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                        ) from None
-                    raise
-                total_uncompressed += len(payload)
-                if total_uncompressed > _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                    )
+                payload = archive.read(name)
                 try:
                     roots.append((name, parse_xml_stdlib(payload, part_name=name)))
                 except HwpxSecurityError:
@@ -234,37 +206,11 @@ def _header_root(data: bytes) -> ET.Element | None:
     """The header part: its character and paragraph shapes size a cell's lines."""
 
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            guard_zip_file(archive)
-            last_infos: dict[str, zipfile.ZipInfo] = {}
-            for info in archive.infolist():
-                if info.is_dir() or not is_header_part_name(info.filename):
+        with ArchiveReader(data) as archive:
+            for name in archive.names():
+                if not is_header_part_name(name):
                     continue
-                last_infos[info.filename] = info
-            total_uncompressed = 0
-            for name, info in last_infos.items():
-                remaining = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
-                if remaining < 0:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                    )
-                member_limit = min(_security.MAX_ZIP_MEMBER_BYTES, remaining)
-                try:
-                    payload = read_member(archive, info, limit=member_limit)
-                except HwpxSecurityError:
-                    if remaining < _security.MAX_ZIP_MEMBER_BYTES:
-                        raise HwpxSecurityError(
-                            "ZIP archive exceeds total uncompressed size limit: "
-                            f">{_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                        ) from None
-                    raise
-                total_uncompressed += len(payload)
-                if total_uncompressed > _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                    )
+                payload = archive.read(name)
                 try:
                     return parse_xml_stdlib(payload, part_name=name)
                 except HwpxSecurityError:

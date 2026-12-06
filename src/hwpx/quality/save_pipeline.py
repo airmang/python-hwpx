@@ -55,7 +55,7 @@ from .report import (
 )
 from ..errors import HwpxError, SaveTargetError
 from ..opc.package import judge_document_target
-from ..opc.security import guard_zip_file, is_known_well_formed, open_archive, parse_xml_stdlib, read_member
+from ..opc.security import ArchiveReader, is_known_well_formed, parse_xml_stdlib
 
 PublishMode = Literal["on_pass", "always", "never"]
 
@@ -505,16 +505,15 @@ class SavePipeline:
         """Integrity floor: the archive opens and every XML part parses."""
 
         try:
-            with open_archive(data) as archive:
-                guard_zip_file(archive)
-                names = [info.filename for info in archive.infolist() if not info.is_dir()]
-                for name in names:
+            with ArchiveReader(data) as reader:
+                archive = reader.zipfile
+                for name in reader.names():
                     base = os.path.basename(name)
                     if name.endswith(_XML_SUFFIXES) or base in _XML_NAMES:
                         if is_known_well_formed(archive, name):
                             continue  # the save's package check parsed these same bytes
                         try:
-                            parse_xml_stdlib(read_member(archive, name), part_name=name)
+                            parse_xml_stdlib(reader.read(name), part_name=name)
                         except (ET.ParseError, ValueError) as exc:
                             errors.append(
                                 QualityError(

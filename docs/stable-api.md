@@ -135,7 +135,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 424 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
 | `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 219 · enum 값 10 | 664 |
-| 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 70 |
+| 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 71 |
 <!-- public-surface-lock:end -->
 
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
@@ -343,7 +343,7 @@ major 경계에서만 깨지는 이름들입니다. 7.0에서 7개(`HwpxMarkdown
 | `LINE_WIDTH_UNITS_PER_MM`, `line_width_units(line_width_mm) -> int`, `line_width_mm_for_units(units) -> float` | `hwpx.oxml.shape_position` | 그림·도형 선 굵기의 mm ↔ `hp:lineShape/@width`(HWPUNIT): 283/mm로 세어 자른다. `line_width_mm_for_units(n)`는 `line_width_units`가 정확히 `n`으로 되돌리는 mm |
 | `InlineObject.section`·`Shape.section`·`Table.section -> Section \| None` | `hwpx.model` | 개체(표 칸·글상자·머리말·각주 안의 개체 포함)가 든 구역. 번호는 `doc.sections.index(obj.section)`. 바탕쪽의 개체는 `None` |
 | `HP`·`HH`·`HC`·`HS`·`qn`·`tag_local_name` 등 | `hwpx.oxml.namespaces` | OWPML 이름공간과 태그 도우미 |
-| `__all__`의 이름(`guard_zip_file`, `read_member`, `read_zip_members`, `parse_xml_stdlib`, `guard_xml_bytes`, `guard_xml_depth`, `ZipGuardLimits`, `HwpxSecurityError`, `MAX_*`) | `hwpx.opc.security` | HWPX 바이트를 엔진과 같은 상한으로 여는 입력 방어. 상한 값(`MAX_*`)은 보안을 위해 minor에서 좁아질 수 있다 |
+| `__all__`의 이름(`ArchiveReader`, `guard_zip_file`, `read_member`, `read_zip_members`, `parse_xml_stdlib`, `guard_xml_bytes`, `guard_xml_depth`, `ZipGuardLimits`, `HwpxSecurityError`, `MAX_*`) | `hwpx.opc.security` | HWPX 바이트를 엔진과 같은 상한으로 여는 입력 방어. 상한 값(`MAX_*`)은 보안을 위해 minor에서 좁아질 수 있다 |
 
 XML 요소를 받는 함수(`text_element_content`, `paragraph_heading`, `hyperlink_target`,
 `cell_margins_of` …)는 lxml과 표준 `ElementTree` 요소를 모두 받는다. `ListLabels`·
