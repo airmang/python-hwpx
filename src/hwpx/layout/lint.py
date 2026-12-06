@@ -42,7 +42,7 @@ from hwpx.tools.package_validator import (
 )
 
 from .report import LayoutFinding, LayoutLintReport
-from ..opc.security import ArchiveReader, HwpxSecurityError, parse_xml_stdlib
+from ..opc.security import ArchiveReader, parse_xml_stdlib
 from ..oxml.header import parse_char_property, parse_paragraph_property
 from ..oxml.section_format import _drawn_page_size, _page_margin
 from ..oxml.table_sizes import cell_margins_of
@@ -192,9 +192,9 @@ def _section_roots(data: bytes) -> list[tuple[str, ET.Element]]:
                 payload = archive.read(name)
                 try:
                     roots.append((name, parse_xml_stdlib(payload, part_name=name)))
-                except HwpxSecurityError:
-                    raise
-                except ValueError:  # malformed XML
+                except ValueError as exc:
+                    if getattr(exc, "code", None) != "package-xml-invalid":
+                        raise  # over a limit (the input, a table's sizes): not ours to skip
                     # Malformed XML is the pipeline's well-formedness floor, not ours.
                     continue
     except (zipfile.BadZipFile, OSError):
@@ -213,10 +213,10 @@ def _header_root(data: bytes) -> ET.Element | None:
                 payload = archive.read(name)
                 try:
                     return parse_xml_stdlib(payload, part_name=name)
-                except HwpxSecurityError:
-                    raise
-                except ValueError:  # malformed XML
-                    return None
+                except ValueError as exc:
+                    if getattr(exc, "code", None) != "package-xml-invalid":
+                        raise  # over a limit: not ours to skip
+                    return None  # malformed XML
     except (zipfile.BadZipFile, OSError):
         return None
     return None

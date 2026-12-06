@@ -581,6 +581,17 @@ def guard_xml_depth(
         depth += 1
 
 
+def guard_parsed_tree(root: object, *, part_name: str = "XML payload") -> None:
+    """What every parsed part from outside is checked for: its depth (:func:`guard_xml_depth`) and
+    the sizes its tables give (``hwpx.oxml.table_sizes.guard_table_grids``). The parsers of this
+    package call it; a reader of their trees needs no check of its own (088 S2)."""
+
+    guard_xml_depth(root, part_name=part_name)
+    from ..oxml.table_sizes import guard_table_grids
+
+    guard_table_grids(root)
+
+
 def parse_xml_stdlib(
     payload: bytes,
     *,
@@ -613,7 +624,7 @@ def _parse_xml_stdlib(payload: bytes, *, part_name: str = "XML payload", parse_e
             f"{part_name} is not well-formed XML: the file is damaged. Open and save it in Hancom Office."
         )
         raise error from exc
-    guard_xml_depth(root, part_name=part_name)
+    guard_parsed_tree(root, part_name=part_name)
     return root
 
 
