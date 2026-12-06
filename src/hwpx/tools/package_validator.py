@@ -19,12 +19,11 @@ from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
 from ..oxml.utils import hancom_text_length, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
 from ..opc.security import (
+    ArchiveReader,
     HwpxSecurityError,
     MAX_ZIP_MEMBER_BYTES,
     MAX_ZIP_MIMETYPE_BYTES,
     MAX_ZIP_SMALL_PART_BYTES,
-    MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES,
-    read_member,
 )
 from ..opc.relationships import (
     MAIN_ROOTFILE_MEDIA_TYPE,
@@ -39,7 +38,6 @@ from ..opc.relationships import (
 )
 from ..opc.security import (
     guard_xml_bytes,
-    guard_zip_file,
     parse_xml_stdlib,
 )
 
@@ -1124,11 +1122,11 @@ def _warning(
 
 
 def _safe_read(
-    zf: ZipFile, part_name: str, *, limit: int = MAX_ZIP_MEMBER_BYTES
+    reader: ArchiveReader, part_name: str, *, limit: int = MAX_ZIP_MEMBER_BYTES
 ) -> bytes | None:
     try:
-        return read_member(zf, part_name, limit=limit)
-    except (BadZipFile, KeyError, OSError, HwpxSecurityError):
+        return reader.read(part_name, limit=limit)
+    except (BadZipFile, KeyError, OSError, HwpxSecurityError, zlib.error, EOFError):
         return None
 
 
@@ -1147,7 +1145,7 @@ def _fallback_named_parts(
 
 
 def _check_mimetype(
-    zf: ZipFile,
+    reader: ArchiveReader,
     infos: list[ZipInfo],
     name_set: set[str],
     issues: list[PackageValidationIssue],
@@ -1155,7 +1153,7 @@ def _check_mimetype(
     if MIMETYPE_PATH not in name_set:
         _error(issues, MIMETYPE_PATH, "missing required file")
         return
-    mimetype_bytes = _safe_read(zf, MIMETYPE_PATH, limit=MAX_ZIP_MIMETYPE_BYTES)
+    mimetype_bytes = _safe_read(reader, MIMETYPE_PATH, limit=MAX_ZIP_MIMETYPE_BYTES)
     if mimetype_bytes is None:
         _error(
             issues,
@@ -1177,7 +1175,7 @@ def _check_mimetype(
     # the entry as it was read, so these are reported, not refused; `hwpx-repair` writes it first and stored.
     if infos[0].filename != MIMETYPE_PATH:
         _warning(issues, MIMETYPE_PATH, "must be the first ZIP entry (Hancom opens it; `hwpx-repair` moves it)")
-    if zf.getinfo(MIMETYPE_PATH).compress_type != ZIP_STORED:
+    if reader.info(MIMETYPE_PATH).compress_type != ZIP_STORED:
         _warning(issues, MIMETYPE_PATH, "must use ZIP_STORED (Hancom opens it; `hwpx-repair` stores it)")
 
 
@@ -1195,7 +1193,7 @@ def _check_required_presence(
 
 
 def _check_preview_text(
-    zf: ZipFile, name_set: set[str], issues: list[PackageValidationIssue]
+    reader: ArchiveReader, name_set: set[str], issues: list[PackageValidationIssue]
 ) -> None:
     if PREVIEW_TEXT_PATH not in name_set:
         _warning(
@@ -1204,7 +1202,7 @@ def _check_preview_text(
             "missing Preview/PrvText.txt; macOS Hancom compatibility may require it",
         )
         return
-    preview_bytes = _safe_read(zf, PREVIEW_TEXT_PATH, limit=MAX_ZIP_SMALL_PART_BYTES)
+    preview_bytes = _safe_read(reader, PREVIEW_TEXT_PATH, limit=MAX_ZIP_SMALL_PART_BYTES)
     if preview_bytes is None:
         _error(issues, PREVIEW_TEXT_PATH, "unable to read preview text entry")
     elif len(preview_bytes) > 1024 * 1024:
@@ -1224,15 +1222,11 @@ def _parse_all_xml(
     header_payload: bytes | None = None
     header_root: ET.Element | None = None
     unique_names = list(dict.fromkeys(names))
-    total_read = 0
+    # This pass reads every XML part once, under one budget of its own.
+    reader = ArchiveReader(zf)
+    max_total = reader.limits.max_total_uncompressed_bytes
     if HEADER_PATH in unique_names:
-        header_payload = _safe_read(
-            zf,
-            HEADER_PATH,
-            limit=min(MAX_ZIP_MEMBER_BYTES, MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES),
-        )
-        if header_payload is not None:
-            total_read += len(header_payload)
+        header_payload = _safe_read(reader, HEADER_PATH)
         try:
             header_root = _parse_xml(header_payload) if header_payload else None
             squeezed = squeezed_paragraph_shapes(header_root)
@@ -1245,17 +1239,14 @@ def _parse_all_xml(
         if name == HEADER_PATH and header_payload is not None:
             payload: bytes | None = header_payload
         else:
-            remaining = MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_read
-            if remaining <= 0:
+            if reader.bytes_read >= max_total:
                 _error(
                     issues,
                     name,
-                    f"ZIP archive exceeds total uncompressed size limit: >{MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}",
+                    f"ZIP archive exceeds total uncompressed size limit: >{max_total}",
                 )
                 break
-            payload = _safe_read(zf, name, limit=min(MAX_ZIP_MEMBER_BYTES, remaining))
-            if payload is not None:
-                total_read += len(payload)
+            payload = _safe_read(reader, name)
         if payload is None:
             _error(issues, name, "unable to read entry for XML parsing")
             continue
@@ -1583,31 +1574,16 @@ def _check_version_part(
 
 
 def _verify_zip_crc_bounded(zf: ZipFile) -> str | None:
-    """Verify ZIP member CRCs with hard per-entry and cumulative uncompressed caps."""
+    """The first member whose CRC or stream does not check, read under the archive's limits.
 
-    total = 0
+    Every entry is read, earlier entries of a repeated name included: each one is checked."""
+
+    reader = ArchiveReader(zf)
     for info in zf.infolist():
         if info.is_dir():
             continue
-        member_total = 0
         try:
-            with zf.open(info, "r") as handle:
-                while True:
-                    block = handle.read(65536)
-                    if not block:
-                        break
-                    member_total += len(block)
-                    total += len(block)
-                    if member_total > MAX_ZIP_MEMBER_BYTES:
-                        raise HwpxSecurityError(
-                            "ZIP member exceeds uncompressed size limit: "
-                            f"{info.filename} > {MAX_ZIP_MEMBER_BYTES}"
-                        )
-                    if total > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
-                        raise HwpxSecurityError(
-                            "ZIP archive exceeds total uncompressed size limit: "
-                            f"{total} > {MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                        )
+            reader.verify(info)
         except HwpxSecurityError:
             raise
         except (BadZipFile, zlib.error, RuntimeError, EOFError):
@@ -1636,7 +1612,7 @@ def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidation
         if duplicates is not None:
             _warning(issues, "archive", duplicates)
         try:
-            guard_zip_file(zf)
+            reader = ArchiveReader(zf)
         except HwpxSecurityError as exc:
             _error(issues, "archive", str(exc))
             return PackageValidationReport(tuple(checked_parts), tuple(issues))
@@ -1653,9 +1629,9 @@ def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidation
         if bad_entry is not None:
             _error(issues, bad_entry, "ZIP CRC/integrity check failed")
 
-        _check_mimetype(zf, infos, name_set, issues)
+        _check_mimetype(reader, infos, name_set, issues)
         _check_required_presence(name_set, issues)
-        _check_preview_text(zf, name_set, issues)
+        _check_preview_text(reader, name_set, issues)
 
         xml_roots = _parse_all_xml(zf, names, issues)
 

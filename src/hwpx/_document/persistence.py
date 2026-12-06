@@ -793,15 +793,13 @@ def _hwp5_bytes(archive_bytes: bytes) -> bytes:
     nothing had read.
     """
 
-    import io
-    import zipfile
-
     from ..hwp5 import package as hwp5_reader
+    from ..opc.security import ArchiveReader
     from ..hwp5.errors import Hwp5Error
     from ..hwp5.writer import write_hwp5
 
-    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
-        files = {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
+    with ArchiveReader(archive_bytes) as archive:
+        files = archive.read_all()
     data = write_hwp5(files)
     try:
         hwp5_reader.convert(data)

@@ -231,7 +231,7 @@ def test_h07_patch_rewrite_skips_replaced_member_and_enforces_cumulative_budget(
         read_names.append(member.filename if isinstance(member, ZipInfo) else member)
         return real_read_member(zf, member, limit=limit)
 
-    monkeypatch.setattr("hwpx.patch.read_member", _tracking_read_member)
+    monkeypatch.setattr("hwpx.opc.security.read_member", _tracking_read_member)
 
     # Replacing section0.xml must NOT read original section0.xml
     rewritten = rewrite_package_parts(raw, {"Contents/section0.xml": b"NEW"})
@@ -440,13 +440,13 @@ def test_l03_unpack_hwpx_deduplicates_duplicate_zip_entries_last_entry_wins(
     out_dir = tmp_path / "unpacked"
 
     read_calls: list[str] = []
-    real_read_member = archive_cli.read_member
+    real_read_member = security.read_member
 
     def _counting_read(zf, member, *, limit=security.MAX_ZIP_MEMBER_BYTES):
         read_calls.append(member.filename if isinstance(member, ZipInfo) else member)
         return real_read_member(zf, member, limit=limit)
 
-    monkeypatch.setattr(archive_cli, "read_member", _counting_read)
+    monkeypatch.setattr(security, "read_member", _counting_read)
 
     result = archive_cli.unpack_hwpx(src, out_dir)
     assert read_calls.count("Contents/section0.xml") == 1

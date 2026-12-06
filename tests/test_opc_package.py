@@ -151,14 +151,45 @@ def test_xml_entity_bomb_is_rejected_before_expansion() -> None:
     assert any("DTD/entity" in str(issue) for issue in report.errors)
 
 
-def test_zip_compression_bomb_is_rejected_before_member_reads() -> None:
-    bomb_payload = b"<root>" + (b"a" * (8 * 1024 * 1024)) + b"</root>"
-    package_bytes = _build_package(overrides={"Contents/bomb.xml": bomb_payload})
+def _claim_uncompressed_size(data: bytes, name: str, size: int) -> bytes:
+    """*data* with the local and central headers of *name* declaring *size* uncompressed bytes."""
+
+    import struct
+
+    raw = bytearray(data)
+    encoded = name.encode("utf-8")
+    for signature, size_offset, name_len_offset, name_offset in ((b"PK\x03\x04", 22, 26, 30), (b"PK\x01\x02", 24, 28, 46)):
+        start = 0
+        while (start := raw.find(signature, start)) != -1:
+            (name_len,) = struct.unpack_from("<H", raw, start + name_len_offset)
+            if bytes(raw[start + name_offset : start + name_offset + name_len]) == encoded:
+                struct.pack_into("<I", raw, start + size_offset, size)
+            start += 4
+    return bytes(raw)
+
+
+def test_uniform_member_deflate_can_produce_is_not_a_bomb() -> None:
+    """Deflate tops out near 1032:1, so a uniform part (a large white picture, a long run of one
+    character) is ordinary input; the member and total limits are what bound memory (088 D1)."""
+
+    payload = b"<root>" + (b"a" * (8 * 1024 * 1024)) + b"</root>"
+    package_bytes = _build_package(overrides={"Contents/bomb.xml": payload})
+    info = ZipFile(io.BytesIO(package_bytes)).getinfo("Contents/bomb.xml")
+    assert info.file_size / info.compress_size > 1000
+
+    HwpxPackage.open(package_bytes)
+
+
+def test_header_claiming_a_ratio_deflate_cannot_produce_is_refused_before_reading() -> None:
+    payload = b"<root>" + (b"a" * (1024 * 1024)) + b"</root>"
+    package_bytes = _build_package(overrides={"Contents/bomb.xml": payload})
+    compressed = ZipFile(io.BytesIO(package_bytes)).getinfo("Contents/bomb.xml").compress_size
+    lying = _claim_uncompressed_size(package_bytes, "Contents/bomb.xml", compressed * 2000)
 
     with pytest.raises(HwpxSecurityError, match="compression ratio"):
-        HwpxPackage.open(package_bytes)
+        HwpxPackage.open(lying)
 
-    report = validate_package(package_bytes)
+    report = validate_package(lying)
     assert not report.ok
     assert any("compression ratio" in str(issue) for issue in report.errors)
 
@@ -847,22 +878,27 @@ def test_directory_named_entries_count_towards_nothing_but_are_checked() -> None
             guard_zip_file(archive)
 
 
-def test_save_pipeline_guards_untrusted_bytes() -> None:
+def test_save_pipeline_guards_untrusted_bytes(monkeypatch) -> None:
     """`SavePipeline` is a public entry point and takes bytes from the caller."""
 
+    import hwpx.opc.security as security
     from hwpx.quality import SavePipeline
 
     package = _archive({"Contents/section0.xml": b"<r>" + b"<a/>" * (2 * MB) + b"</r>"})
+    monkeypatch.setattr(security, "MAX_ZIP_MEMBER_BYTES", MB)
 
     with pytest.raises(HwpxSecurityError):
         SavePipeline().run(package)
 
 
-def test_empty_patch_list_still_guards_the_source(tmp_path) -> None:
+def test_empty_patch_list_still_guards_the_source(tmp_path, monkeypatch) -> None:
     """The early return hands the source to the save pipeline, so it must guard."""
+
+    import hwpx.opc.security as security
 
     source = tmp_path / "bomb.hwpx"
     source.write_bytes(_archive({"Contents/section0.xml": b"<r>" + b"<a/>" * (2 * MB) + b"</r>"}))
+    monkeypatch.setattr(security, "MAX_ZIP_MEMBER_BYTES", MB)
 
     with pytest.raises(HwpxSecurityError):
         hwpx.paragraph_patch(str(source), [])

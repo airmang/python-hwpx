@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import argparse
 import io
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Sequence
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from lxml import etree
 
@@ -17,7 +18,7 @@ from ..quality.report import VisualCompleteReport
 from ..quality.save_pipeline import write_bytes_atomically
 from .package_validator import MIMETYPE_PATH, validate_editor_open_safety, validate_package
 from .recover import recover_entries
-from ..opc.security import HwpxSecurityError, guard_zip_file, read_member
+from ..opc.security import ArchiveReader, HwpxSecurityError
 from ..opc.xml_utils import parse_untrusted_xml
 
 __all__ = [
@@ -75,11 +76,9 @@ def _read_entries(
 ) -> tuple[_BufferedEntry, ...]:
     entries: list[_BufferedEntry] = []
     total_size = 0
-    with ZipFile(source_path, "r") as archive:
-        # The per-entry/total limits below sum declared sizes, so the archive
-        # still needs the ratio, entry-count and member-name checks.
-        guard_zip_file(archive)
-        for info in archive.infolist():
+    # The reader applies the engine's limits; the caller's own (narrower) limits are added on top.
+    with ArchiveReader(source_path) as reader:
+        for info in reader.zipfile.infolist():
             if info.is_dir():
                 continue
             if info.file_size > max_entry_size:
@@ -87,7 +86,7 @@ def _read_entries(
             remaining = max_total_size - total_size
             member_limit = min(max_entry_size, remaining)
             try:
-                payload = read_member(archive, info, limit=member_limit)
+                payload = reader.read(info, limit=member_limit)
             except HwpxSecurityError:
                 if remaining >= max_entry_size:
                     raise
@@ -252,8 +251,16 @@ def _publish_validated_archive(data: bytes, destination: Path) -> tuple[bool, di
     integrity check, package validation and the editor-open safety check.
     """
 
-    with ZipFile(io.BytesIO(data), "r") as archive:
-        crc_ok = archive.testzip() is None
+    crc_ok = True
+    with ArchiveReader(data) as archive:
+        for info in archive.zipfile.infolist():
+            if info.is_dir():
+                continue
+            try:
+                archive.verify(info)
+            except (BadZipFile, zlib.error, EOFError):
+                crc_ok = False
+                break
     if not crc_ok:
         raise ValueError("repaired archive failed ZIP CRC/integrity self-check")
 
