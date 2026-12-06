@@ -17,6 +17,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, is_zipfile
 from .opc.package import judge_document_target, refuse_duplicate_entry_names
 from .opc.security import ArchiveReader
 from .mutation_report import MutationReport, project_byte_splice, visual_value_from_status
+from ._xml_text import MARKUP_PATTERN
 from .oxml.namespaces import NAMESPACE_URIS
 from .quality import QualityPolicy, SavePipeline
 from .quality.report import VisualCompleteReport
@@ -50,9 +51,8 @@ _RUN_OPEN_RE = re.compile(
 # stale line slots and overlapping glyphs (글자 겹침) result. Found by
 # :func:`_layout_cache_spans`, which walks markup tokens: look-alike text in a
 # comment, CDATA or attribute value and a ``linesegarray`` of another namespace stay.
-#: Markup between XML character data: comments, CDATA, processing instructions,
-#: declarations and tags. A quoted attribute value may hold ``>``.
-_MARKUP_PATTERN = r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<![^>]*>|<(?:[^>\"']|\"[^\"]*\"|'[^']*')*>"
+#: Markup between XML character data: one definition (:mod:`hwpx._xml_text`).
+_MARKUP_PATTERN = MARKUP_PATTERN
 
 
 @dataclass(frozen=True)
