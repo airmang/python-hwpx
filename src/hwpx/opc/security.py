@@ -308,7 +308,7 @@ class ArchiveReader:
 
             raise HwpxValueError(
                 f"duplicates must be one of {_DUPLICATE_POLICIES}, not {duplicates!r}",
-                code="archive-duplicates-policy-invalid",
+                code="package-archive-duplicates-invalid",
                 suggestion='Pass duplicates="last" (read the last entry, as zipfile does) or "reject".',
             )
         self._limits = limits or _current_limits()
@@ -371,7 +371,7 @@ class ArchiveReader:
             # A KeyError, as zipfile raises for a missing member, so ``except KeyError`` still holds.
             raise HwpxLookupError(
                 f"There is no item named {name!r} in the archive",
-                code="archive-member-missing",
+                code="package-archive-member-missing",
                 context={"name": name},
             ) from None
 
