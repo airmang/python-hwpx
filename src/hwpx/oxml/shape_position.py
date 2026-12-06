@@ -3010,6 +3010,18 @@ def _place_in_other_document(obj: Any, parent: Any, source: Any, target: Any, of
     Hancom 2024 stopped on the document it pasted a text box into from another document (xbox2, xbox2b), and
     text brings paragraph and character shapes; ``hwpx.tools.document_merge.insert_document`` carries those."""
 
+    from .._checkpoint import all_or_nothing
+
+    # a refusal at any step leaves the target -- and, for a move, the source -- as it was (#926)
+    documents = (target.section.document,) if copy else (target.section.document, source.section.document)
+    with all_or_nothing(*(document for document in documents if document is not None)):
+        return _place_in_other_document_steps(obj, parent, source, target, offset, copy=copy, keep_order=keep_order)
+
+
+def _place_in_other_document_steps(obj: Any, parent: Any, source: Any, target: Any, offset: int | None, *,
+                                   copy: bool, keep_order: bool) -> Any:
+    """:func:`_place_in_other_document` without its checkpoint."""
+
     from .._document.media import carry_object_parts
     from ._document_primitives import _clear_paragraph_layout_cache
     from .formatting import _check_offset

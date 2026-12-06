@@ -52,6 +52,7 @@ import itertools
 from pathlib import Path
 from typing import Any, Iterator
 
+from .._checkpoint import all_or_nothing
 from .._document.media import _find_binary_item, add_image
 from ..document import HwpxDocument
 from ..errors import HwpxTypeError, HwpxValueError
@@ -1870,18 +1871,20 @@ def append_document(
         opened_here = True
         source_doc = HwpxDocument.open(source)
     try:
-        target_section = target.sections[target_section_index]
-        copies, memo_clones, report = _merge_paragraphs(
-            target, source_doc, source_section_index=source_section_index,
-        )
-        if copies:
-            index = len(target_section.paragraphs)
-            inserted = target_section.insert_paragraphs(index, copies)
-            _follow_clones(copies, [paragraph.element for paragraph in inserted])
-        _insert_memos_into_target_section(target_section, memo_clones)
-        report["position"] = "end"
-        report["targetSectionIndex"] = target_section_index
-        return report
+        # a refusal at any step leaves the target as it was before the call (#926)
+        with all_or_nothing(target):
+            target_section = target.sections[target_section_index]
+            copies, memo_clones, report = _merge_paragraphs(
+                target, source_doc, source_section_index=source_section_index,
+            )
+            if copies:
+                index = len(target_section.paragraphs)
+                inserted = target_section.insert_paragraphs(index, copies)
+                _follow_clones(copies, [paragraph.element for paragraph in inserted])
+            _insert_memos_into_target_section(target_section, memo_clones)
+            report["position"] = "end"
+            report["targetSectionIndex"] = target_section_index
+            return report
     finally:
         if opened_here:
             source_doc.close()
@@ -1908,6 +1911,18 @@ def copy_paragraph(source: Any, anchor: Any, *, before: bool = False) -> Any:
     ``paragraph.insert_after()`` makes. No line layout cache comes along. The document's footnotes and
     endnotes are numbered again in document order, as ``note.copy_to`` numbers them.
     """
+
+    # from another document: a refusal at any step leaves the anchor's document as it was (#926)
+    target_root = getattr(getattr(anchor, "section", None), "document", None)
+    source_root = getattr(getattr(source, "section", None), "document", None)
+    if target_root is None or target_root is source_root:
+        return _copy_paragraph(source, anchor, before=before)
+    with all_or_nothing(target_root):
+        return _copy_paragraph(source, anchor, before=before)
+
+
+def _copy_paragraph(source: Any, anchor: Any, *, before: bool) -> Any:
+    """:func:`copy_paragraph` without its checkpoint."""
 
     from ..oxml._document_primitives import _clone_paragraph_element
     from ..oxml._paragraph_text_edit import (
@@ -2019,46 +2034,48 @@ def insert_document(
         opened_here = True
         source_doc = HwpxDocument.open(source)
     try:
-        # Where it goes, first: a place that is not there was refused after the source's styles and
-        # images had been merged into the target, which then saved another document's image.
-        target_section = target.sections[target_section_index]
-        total = len(target_section.paragraphs)
-        if isinstance(after_paragraph_index, bool) or not isinstance(after_paragraph_index, int):
-            raise HwpxTypeError(
-                f"after_paragraph_index must be an int; got {after_paragraph_index!r}",
-                code="document-merge-index-type",
-                context={"afterParagraphIndex": repr(after_paragraph_index)},
-                suggestion="Pass a paragraph index: -1 for before the first paragraph, or 0..N-1.",
+        # a refusal at any step leaves the target as it was before the call (#926)
+        with all_or_nothing(target):
+            # Where it goes, first: a place that is not there was refused after the source's styles and
+            # images had been merged into the target, which then saved another document's image.
+            target_section = target.sections[target_section_index]
+            total = len(target_section.paragraphs)
+            if isinstance(after_paragraph_index, bool) or not isinstance(after_paragraph_index, int):
+                raise HwpxTypeError(
+                    f"after_paragraph_index must be an int; got {after_paragraph_index!r}",
+                    code="document-merge-index-type",
+                    context={"afterParagraphIndex": repr(after_paragraph_index)},
+                    suggestion="Pass a paragraph index: -1 for before the first paragraph, or 0..N-1.",
+                )
+            if not -1 <= after_paragraph_index < total:
+                raise HwpxValueError(
+                    f"after_paragraph_index {after_paragraph_index} out of range "
+                    f"(target section has {total} paragraphs)",
+                    code="document-merge-index-out-of-range",
+                    context={"afterParagraphIndex": after_paragraph_index, "paragraphCount": total},
+                    suggestion="Use -1 to insert before the first paragraph, or 0..N-1.",
+                )
+            copies, memo_clones, report = _merge_paragraphs(
+                target, source_doc, source_section_index=source_section_index,
             )
-        if not -1 <= after_paragraph_index < total:
-            raise HwpxValueError(
-                f"after_paragraph_index {after_paragraph_index} out of range "
-                f"(target section has {total} paragraphs)",
-                code="document-merge-index-out-of-range",
-                context={"afterParagraphIndex": after_paragraph_index, "paragraphCount": total},
-                suggestion="Use -1 to insert before the first paragraph, or 0..N-1.",
-            )
-        copies, memo_clones, report = _merge_paragraphs(
-            target, source_doc, source_section_index=source_section_index,
-        )
-        moved_by_insert = False
-        if copies:
-            had_settings = after_paragraph_index == -1 and total > 0 and (
-                target_section.paragraphs[0].element.find(f"{_HP}run/{_HP}secPr") is not None)
-            inserted = target_section.insert_paragraphs(after_paragraph_index + 1, copies)
-            _follow_clones(copies, [paragraph.element for paragraph in inserted])
-            # insert_paragraphs at index 0 moves the section settings to the first copy itself.
-            moved_by_insert = had_settings and inserted[0].element.find(f"{_HP}run/{_HP}secPr") is not None
-        relocated = after_paragraph_index == -1 and bool(copies) and (
-            _move_section_setup_to_first_paragraph(target_section) or moved_by_insert)
-        if relocated:
-            target_section.mark_dirty()
-        _insert_memos_into_target_section(target_section, memo_clones)
-        report["sectionPropertiesRelocated"] = relocated
-        report["position"] = "after_paragraph"
-        report["afterParagraphIndex"] = after_paragraph_index
-        report["targetSectionIndex"] = target_section_index
-        return report
+            moved_by_insert = False
+            if copies:
+                had_settings = after_paragraph_index == -1 and total > 0 and (
+                    target_section.paragraphs[0].element.find(f"{_HP}run/{_HP}secPr") is not None)
+                inserted = target_section.insert_paragraphs(after_paragraph_index + 1, copies)
+                _follow_clones(copies, [paragraph.element for paragraph in inserted])
+                # insert_paragraphs at index 0 moves the section settings to the first copy itself.
+                moved_by_insert = had_settings and inserted[0].element.find(f"{_HP}run/{_HP}secPr") is not None
+            relocated = after_paragraph_index == -1 and bool(copies) and (
+                _move_section_setup_to_first_paragraph(target_section) or moved_by_insert)
+            if relocated:
+                target_section.mark_dirty()
+            _insert_memos_into_target_section(target_section, memo_clones)
+            report["sectionPropertiesRelocated"] = relocated
+            report["position"] = "after_paragraph"
+            report["afterParagraphIndex"] = after_paragraph_index
+            report["targetSectionIndex"] = target_section_index
+            return report
     finally:
         if opened_here:
             source_doc.close()
