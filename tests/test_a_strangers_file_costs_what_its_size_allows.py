@@ -291,7 +291,14 @@ def test_a_span_no_table_has_is_refused_before_the_grid_is_laid_out() -> None:
             b'<hp:cellSpan colSpan="1" rowSpan="1"/>', b'<hp:cellSpan colSpan="40000" rowSpan="40000"/>', 1
         ),
     )
-    table = HwpxDocument.open(data).tables[0]
+    with pytest.raises(HwpxValueError) as refused:  # checked once, when the part is parsed (088 S2)
+        HwpxDocument.open(data)
+    assert refused.value.code == "table-grid-too-large"
+    # A tree changed after it was read is still checked where the grid is laid out.
+    table = HwpxDocument.open(_two_by_two().to_bytes()).tables[0]
+    span = table.element.find(".//{*}cellSpan")
+    span.set("colSpan", "40000")
+    span.set("rowSpan", "40000")
     for call in (lambda: table.cell(0, 0), lambda: table.cell_map, lambda: table.set_cell_text(1, 1, "x")):
         started = time.perf_counter()
         with pytest.raises(HwpxValueError) as refused:
@@ -420,7 +427,12 @@ def test_a_declared_count_no_table_has_is_refused_wherever_it_is_read(name: str)
     from hwpx.errors import HwpxValueError
 
     data = _with_section(_two_by_two(), lambda xml: xml.replace(f'{name}="2"'.encode(), f'{name}="99999999"'.encode()))
-    table = HwpxDocument.open(data).tables[0]
+    with pytest.raises(HwpxValueError) as refused:  # checked once, when the part is parsed (088 S2)
+        HwpxDocument.open(data)
+    assert refused.value.code == "table-grid-too-large"
+    # A tree changed after it was read is still checked wherever the count is read.
+    table = HwpxDocument.open(_two_by_two().to_bytes()).tables[0]
+    table.element.set(name, "99999999")
     for read in (lambda: table.row_count, lambda: table.column_count, lambda: table.cell_map):
         try:
             read()

@@ -23,13 +23,10 @@ edited many times.
 
 from __future__ import annotations
 
-import io
-import zipfile
 from dataclasses import dataclass
 
 from hwpx.document import HwpxDocument
-from ..opc import security as _security
-from ..opc.security import HwpxSecurityError, guard_zip_file, read_member
+from ..opc.security import ArchiveReader
 
 __all__ = [
     "IdempotenceReport",
@@ -77,35 +74,13 @@ def _part_contents(data: bytes) -> tuple[dict[str, bytes], list[str]]:
     them as a divergence rather than ignore them.
     """
 
-    contents: dict[str, bytes] = {}
-    duplicates: list[str] = []
-    total_read = 0
-    max_total = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
-    max_member = _security.MAX_ZIP_MEMBER_BYTES
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        guard_zip_file(archive)
-        for info in archive.infolist():
-            name = info.filename
-            if name in contents:
-                duplicates.append(name)
-            remaining = max_total - total_read
-            try:
-                payload = read_member(archive, info, limit=min(max_member, remaining))
-            except HwpxSecurityError:
-                if remaining < max_member:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f">{max_total}"
-                    ) from None
-                raise
-            total_read += len(payload)
-            if total_read > max_total:
-                raise HwpxSecurityError(
-                    "ZIP archive exceeds total uncompressed size limit: "
-                    f"{total_read} > {max_total}"
-                )
-            contents[name] = payload
-    return contents, duplicates
+    with ArchiveReader(data) as archive:
+        contents = archive.read_all()
+        # Directory entries hold nothing, but an extra or missing one is still a difference.
+        for info in archive.zipfile.infolist():
+            if info.is_dir():
+                contents.setdefault(info.filename, b"")
+        return contents, list(archive.duplicates)
 
 
 def check_idempotent_pair(first: bytes, second: bytes) -> IdempotenceReport:

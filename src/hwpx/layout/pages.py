@@ -229,6 +229,7 @@ from ..oxml.table_sizes import _grid_extents_of, cell_margins_of, grid_widths_of
 # The lower half of the model (see its description). Every name it defines is imported here, used below or
 # not: hwpx.layout.pages stays the one namespace the estimate is reached through.
 from ._page_measure import (  # noqa: F401
+    _content_key, _measured_inline_table_height,
     _OBJECTS, _FLOATING, _MARKS, _SPARE_CUT, _SPARE_CUT_FIXED, _SPARE_DROPPED, _MIN_LINE_WIDTH, _MERGED_ROW_LEAST,
     _NO_WRAP, _MIN_SIDE, _Unsupported, _local, _child, _char_unit_height, _Shape, _para_shape, _pitch, _object_pitch,
     _on, _t_text, _indented, _line_widths, _drawn_labels, _run_text, _cache_lines, _cached_metrics, _Lookups,

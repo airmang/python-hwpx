@@ -12,15 +12,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-import io
 import re
-import zlib
 from typing import TYPE_CHECKING
 from xml.etree import ElementTree as ET
-from zipfile import BadZipFile, ZipFile
 
-from ..opc import security as _security
-from ..opc.security import HwpxSecurityError, guard_zip_file, parse_xml_stdlib, read_member
+from ..opc.security import ArchiveReader, parse_xml_stdlib
 from ..oxml._document_primitives import _text_element_content
 from ..oxml.note_authoring import note_numbers
 from ..oxml.paragraph_heading import paragraph_heading
@@ -51,7 +47,7 @@ _NOT_BODY_TAGS = frozenset(
     for name in ("header", "footer", "footNote", "endNote", "fieldBegin", "hiddenComment")
 )
 
-_SECTION_RE = re.compile(r"^Contents/section\d+\.xml$")
+_SECTION_RE = re.compile(r"^Contents/section(\d+)\.xml$")
 
 #: Placed blocks whose own paragraphs are exported in place: text boxes and captions.
 _PARAGRAPH_BLOCKS = frozenset((f"{_HP}drawText", f"{_HP}caption"))
@@ -60,10 +56,9 @@ _PARAGRAPH_BLOCKS = frozenset((f"{_HP}drawText", f"{_HP}caption"))
 def _header_xml(source: HwpxDocument | bytes) -> ET.Element | None:
     """The document's ``header.xml`` root (styles, numberings, bullets), if it has one."""
     if isinstance(source, bytes):
-        with ZipFile(io.BytesIO(source)) as zf:
-            guard_zip_file(zf)
+        with ArchiveReader(source) as zf:
             name = "Contents/header.xml"
-            return parse_xml_stdlib(read_member(zf, name), part_name=name) if name in zf.namelist() else None
+            return parse_xml_stdlib(zf.read(name), part_name=name) if name in zf else None
     headers = source._root.headers
     return headers[0].element if headers else None
 
@@ -330,40 +325,15 @@ def _labelled(text: str, label: str) -> str:
 def _section_xmls(source: HwpxDocument | bytes) -> list[ET.Element]:
     """Return a list of section root elements from *source*."""
     if isinstance(source, bytes):
-        from .text_extractor import give_archive_code
-
-        try:
-            archive = ZipFile(io.BytesIO(source))
-        except BadZipFile as error:  # a .hwp, a cut file: the same error, with a code (#811)
-            give_archive_code(error, source)
-            raise
-        with archive as zf:
-            guard_zip_file(zf)
-            names = sorted(dict.fromkeys(n for n in zf.namelist() if _SECTION_RE.match(n)))
+        with ArchiveReader(source) as zf:
+            # By section number: section10 comes after section9, not after section1.
+            names = sorted(
+                (n for n in zf.names() if _SECTION_RE.match(n)),
+                key=lambda n: int(_SECTION_RE.match(n).group(1)),
+            )
             sections = []
-            total_read = 0
-            max_total = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES
-            max_member = _security.MAX_ZIP_MEMBER_BYTES
             for name in names:
-                remaining = max_total - total_read
-                try:
-                    data = read_member(zf, name, limit=min(max_member, remaining))
-                except HwpxSecurityError:
-                    if remaining < max_member:
-                        raise HwpxSecurityError(
-                            "ZIP archive exceeds total uncompressed size limit: "
-                            f">{max_total}"
-                        ) from None
-                    raise
-                except (BadZipFile, zlib.error, EOFError) as error:
-                    give_archive_code(error)
-                    raise
-                total_read += len(data)
-                if total_read > max_total:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_read} > {max_total}"
-                    )
+                data = zf.read(name)
                 sections.append(parse_xml_stdlib(data, part_name=name))
             return sections
     return [sec.element for sec in source._root.sections]

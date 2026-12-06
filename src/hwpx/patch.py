@@ -14,9 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence, TypeVar
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, is_zipfile
 
-from .opc import security as _security
-from .opc.package import duplicate_entry_names, judge_document_target, refuse_duplicate_entry_names
-from .opc.security import HwpxSecurityError, guard_zip_file, read_member, read_zip_members
+from .opc.package import judge_document_target, refuse_duplicate_entry_names
+from .opc.security import ArchiveReader
 from .mutation_report import MutationReport, project_byte_splice, visual_value_from_status
 from .oxml.namespaces import NAMESPACE_URIS
 from .quality import QualityPolicy, SavePipeline
@@ -293,9 +292,8 @@ def paragraph_patch(
     if not normalized_patches:
         # The early return still hands the source to the save pipeline, so it has
         # to clear the same limits as the patching path below.
-        with ZipFile(io.BytesIO(source_bytes), "r") as archive:
-            guard_zip_file(archive)
-            refuse_duplicate_entry_names(duplicate_entry_names(archive.infolist()))
+        with ArchiveReader(source_bytes) as archive:
+            refuse_duplicate_entry_names(archive.duplicates)
         open_safety, visual_complete = _finalize(source_bytes, output_path, source=source)
         return BytePreservingPatchResult(
             data=source_bytes,
@@ -308,10 +306,9 @@ def paragraph_patch(
             visual_complete=visual_complete,
         )
 
-    with ZipFile(io.BytesIO(source_bytes), "r") as archive:
-        guard_zip_file(archive)
-        refuse_duplicate_entry_names(duplicate_entry_names(archive.infolist()))
-        parts = read_zip_members(archive)
+    with ArchiveReader(source_bytes) as archive:
+        refuse_duplicate_entry_names(archive.duplicates)
+        parts = archive.read_all()
 
     changed_parts: dict[str, bytes] = {}
     applied: list[PatchApplied] = []
@@ -466,8 +463,8 @@ def _finalize(
     # Every byte patch built on this module (body_patch, table_patch) ends here before it writes: an
     # archive holding one name twice is refused, as the document save refuses it. The payload holds the
     # source's names (a patch changes contents, never the entry list), so it answers for the source.
-    with ZipFile(io.BytesIO(payload), "r") as archive:
-        refuse_duplicate_entry_names(duplicate_entry_names(archive.infolist()))
+    with ArchiveReader(payload) as archive:
+        refuse_duplicate_entry_names(archive.duplicates)
     before = source if isinstance(source, (str, Path)) else None
     report = SavePipeline().run(
         payload,
@@ -813,42 +810,20 @@ def _rewrite_zip_entries(source: bytes, replacements: Mapping[str, bytes]) -> by
     from .opc.zip_records import ZipRecordsUnsupported, lay_out_records
 
     buffer = io.BytesIO()
-    with ZipFile(io.BytesIO(source), "r") as src:
-        # Also reached directly by the public rewrite_package_parts(), so the
-        # entry-count, total-size and ratio limits have to be applied here too.
-        guard_zip_file(src)
+    # Also reached directly by the public rewrite_package_parts(), so the archive is read under the
+    # same limits as any other input.
+    with ArchiveReader(source) as reader:
+        src = reader.zipfile
         infos = src.infolist()
-        refuse_duplicate_entry_names(duplicate_entry_names(infos))
+        refuse_duplicate_entry_names(reader.duplicates)
         # Read before writing: writestr() changes the ZipInfo it is given.
         physical = [info.filename for info in sorted(infos, key=lambda info: info.header_offset)]
         with ZipFile(buffer, "w") as dst:
-            total_uncompressed = 0
             for info in infos:
                 if info.filename in replacements:
                     payload = replacements[info.filename]
                 else:
-                    remaining = _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
-                    if remaining < 0:
-                        raise HwpxSecurityError(
-                            "ZIP archive exceeds total uncompressed size limit: "
-                            f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                        )
-                    member_limit = min(_security.MAX_ZIP_MEMBER_BYTES, remaining)
-                    try:
-                        payload = read_member(src, info, limit=member_limit)
-                    except HwpxSecurityError:
-                        if remaining < _security.MAX_ZIP_MEMBER_BYTES:
-                            raise HwpxSecurityError(
-                                "ZIP archive exceeds total uncompressed size limit: "
-                                f">{_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                            ) from None
-                        raise
-                    total_uncompressed += len(payload)
-                    if total_uncompressed > _security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
-                        raise HwpxSecurityError(
-                            "ZIP archive exceeds total uncompressed size limit: "
-                            f"{total_uncompressed} > {_security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                        )
+                    payload = reader.read(info)
                 dst.writestr(info, payload)
             dst.comment = src.comment
     written = buffer.getvalue()
@@ -1353,16 +1328,11 @@ def replace_package_text(
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
     suffixes = tuple(suffix.lower() for suffix in part_suffixes)
-    with ZipFile(io.BytesIO(source_bytes), "r") as archive:
-        guard_zip_file(archive)
-        refuse_duplicate_entry_names(duplicate_entry_names(archive.infolist()))
-        entries = tuple(info.filename for info in archive.infolist())
-        names = [
-            info.filename
-            for info in archive.infolist()
-            if not info.is_dir() and info.filename.lower().endswith(suffixes)
-        ]
-        parts = read_zip_members(archive, names=names)
+    with ArchiveReader(source_bytes) as archive:
+        refuse_duplicate_entry_names(archive.duplicates)
+        entries = tuple(info.filename for info in archive.zipfile.infolist())
+        names = [name for name in archive.names() if name.lower().endswith(suffixes)]
+        parts = archive.read_all(names)
 
     changed: dict[str, bytes] = {}
     undecodable: list[str] = []

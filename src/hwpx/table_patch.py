@@ -32,7 +32,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .errors import HwpxError, HwpxTypeError
 from .oxml.table_sizes import COLUMN_FLOOR_EXTRA, GridPositions, effective_cell_margin_source
-from .opc.security import guard_zip_file, read_zip_members
+from .opc.security import ArchiveReader
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _RUN_OPEN_RE,
@@ -744,12 +744,9 @@ def resolve_cell_target(
     """
 
     source_bytes = _read_source_bytes(source)
-    import io
-    import zipfile
 
-    with zipfile.ZipFile(io.BytesIO(source_bytes), "r") as archive:
-        guard_zip_file(archive)
-        parts = read_zip_members(archive)
+    with ArchiveReader(source_bytes) as archive:
+        parts = archive.read_all()
 
     # _resolve_anchor_cells also accepts concrete coordinates.  A placeholder
     # text value is supplied only because its historical fill-cell record shape
@@ -831,11 +828,8 @@ def fill_cells(
         open_safety, _ = _finalize(source_bytes, output_path, source=source)
         return CellFillResult(source_bytes, (), (), (), True, "none", open_safety)
 
-    import io
-    import zipfile
-    with zipfile.ZipFile(io.BytesIO(source_bytes), "r") as zf:
-        guard_zip_file(zf)
-        parts = read_zip_members(zf)
+    with ArchiveReader(source_bytes) as zf:
+        parts = zf.read_all()
 
     # FR-002: resolve table/cell anchors to concrete (table_index,row,col) first.
     resolved_cells, anchor_skips = _resolve_anchor_cells(parts, cells)
@@ -2374,11 +2368,8 @@ def _apply_cell_line_spacing(
     각 문단 paraPr을 lineSpacing 변형으로 재매핑하고 linesegarray를 제거한다
     (stale 캐시 줄겹침 방지). 표를 품은 셀은 셀 자신의 문단만 바꾸고 안쪽 표·글상자는
     바이트 그대로 둔다."""
-    import io
-    import zipfile
-    with zipfile.ZipFile(io.BytesIO(source_bytes), "r") as zf:
-        guard_zip_file(zf)
-        parts = read_zip_members(zf)
+    with ArchiveReader(source_bytes) as zf:
+        parts = zf.read_all()
     header_name = _header_part_name(parts)
     header = parts.get(header_name) if header_name else None
     transcript: list[dict[str, Any]] = []
@@ -2658,12 +2649,9 @@ def _blank_region(section: bytes, start: int, end: int) -> bool:
 
 
 def _sections(data: bytes) -> dict[str, bytes]:
-    import io
-    import zipfile
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        guard_zip_file(z)
-        section_names = list(dict.fromkeys(n for n in z.namelist() if re.search(r"section\d+\.xml$", n)))
-        return read_zip_members(z, names=section_names)
+    with ArchiveReader(data) as z:
+        section_names = list(dict.fromkeys(n for n in z.zipfile.namelist() if re.search(r"section\d+\.xml$", n)))
+        return z.read_all(section_names)
 
 
 def _table_dims(table: str | bytes) -> str:
@@ -3083,18 +3071,15 @@ def _strip_trailing_table_text(
     import html
 
     source_bytes = _read_source_bytes(source)
-    import io
-    import zipfile
 
-    with zipfile.ZipFile(io.BytesIO(source_bytes), "r") as archive:
-        guard_zip_file(archive)
+    with ArchiveReader(source_bytes) as archive:
         section_names = list(
             dict.fromkeys(
-                info.filename for info in archive.infolist()
+                info.filename for info in archive.zipfile.infolist()
                 if not info.is_dir() and re.search(r"section\d+\.xml$", info.filename)
             )
         )
-        raw_sections = read_zip_members(archive, names=section_names)
+        raw_sections = archive.read_all(section_names)
         sections = {name: raw_sections[name].decode("utf-8") for name in section_names if name in raw_sections}
 
     applied: list[CellApplied] = []

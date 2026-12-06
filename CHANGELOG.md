@@ -6,6 +6,14 @@
 
 ### 더함
 
+- `hwpx.opc.security.ArchiveReader`: 바깥에서 온 ZIP을 한 예산으로 읽는 리더. 열 때 `guard_zip_file`을 한 번 하고,
+  모든 읽기가 멤버 상한과 실제로 풀린 바이트의 누적 상한 하나를 함께 쓴다. 같은 이름이 둘 이상이면 `zipfile`처럼 마지막
+  항목을 읽거나(`duplicates="last"`) 열 때 거부한다(`"reject"`). 풀리지 않는 멤버는 `HwpxDocument.open`과 같은 코드
+  (`open-archive-damaged`)를 단다. 엔진의 패키지 열기·저장 검사, 바이트 패치(`paragraph_patch`, `body_patch`,
+  `table_patch`, `replace_package_text`, `rewrite_package_parts`), `validate_package`, `TextExtractor`, `export_text`,
+  `lint_layout`, `hwpx-unpack`, `hwpx-repair`가 모두 이것으로 읽는다. 전에는 각 모듈이 누적 상한 루프를 따로 가져서
+  한 곳을 고쳐도 다른 곳이 남았다.
+
 - `doc.tables.map()`의 각 표에 `parent`와 `caption`을 더한다. `parent`는 칸 안의 표가 든 칸
   (`{"table_index", "row", "col", "cell_paragraph_index"}`)이고 본문의 표는 `None`이다. 전에는 칸 안의 표도 바깥 본문
   문단만 가리켜서 지도만으로는 어느 칸인지 알 수 없었다. `caption`은 표 캡션(`hp:caption`)의 글이다. 이름이 비슷한
@@ -22,6 +30,18 @@
 
 ### 바꿈
 
+- 표의 `rowCnt`·`colCnt`와 칸의 `cellAddr`·`cellSpan`을 파트를 파싱할 때 한 번 검사한다. 65,535를 넘는 수나 칸 범위가
+  모두 합해 1,000,000칸을 넘는 표는 표를 읽을 때가 아니라 문서를 열 때 `table-grid-too-large`로 거부한다. 전에는 읽는
+  곳마다 따로 검사해서, 검사가 없던 HWP 5.0 저장과 서식 분석(`analyze_template`)이 그 수만큼 돌거나 메모리를 잡았다.
+  `lint_layout`은 이 거부를 깨진 XML로 보고 건너뛰지 않고 그대로 낸다.
+- 쪽 추정(`estimate_pages`, `estimate_layout`)이 표 안의 표를 바깥 표 하나를 재는 동안 한 번만 잰다. 전에는 깊이마다
+  몇 배씩 늘어 표가 열 겹이면 50초 가까이 걸렸다. 결과는 같다.
+- ZIP 압축률 상한(`MAX_ZIP_COMPRESSION_RATIO`)을 1000에서 1100으로 올린다. deflate가 낼 수 있는 최대가 약 1032:1이라
+  1000은 균일한 정상 데이터만 걸렀다. 1000×1000 흰 그림을 넣은 문서를 엔진이 저장하지 못했다. 메모리는 멤버·누적
+  절대 상한이 지킨다.
+- `SavePipeline().run()`의 XML 검사가 같은 이름의 항목을 한 번만 읽고, 다른 읽기와 누적 상한을 함께 쓴다.
+- 바이트 경로의 `export_text`가 구역을 번호 순서로 읽는다. 전에는 글자 순서라 구역이 10개 이상이면 `section10`이
+  `section2`보다 먼저 나왔다.
 - `validate_package`는 `mimetype`이 첫 항목이 아니거나 압축된 파일을 오류가 아니라 경고로 본다. 한/글은 이런 파일을 열고
   스스로 그렇게 저장하기도 하며, 저장은 읽은 그대로의 자리와 압축을 지킨다. 표준 꼴로 바꾸려면 `hwpx-repair`를
   쓴다. `mimetype`이 없거나 값이 틀리면 그대로 오류다(#811).
