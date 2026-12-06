@@ -1,0 +1,14 @@
+{
+  "total": 70,
+  "modules": {
+    "hwpx/body_patch.py": 1,
+    "hwpx/hwp5/package.py": 1,
+    "hwpx/opc/package.py": 2,
+    "hwpx/opc/xml_utils.py": 3,
+    "hwpx/oxml/_line_caches.py": 1,
+    "hwpx/oxml/simple_parts.py": 2,
+    "hwpx/patch.py": 7,
+    "hwpx/table_patch.py": 52,
+    "hwpx/templates.py": 1
+  }
+}
