@@ -1065,6 +1065,7 @@ def _check_field_end_pairs(
                 end = element[0][0]
                 if _local_name(end) == "fieldEnd" and end.get("beginIDRef") is not None:
                     ends.append((path, root, end))
+    _check_pair_order(xml_roots, section_paths, issues)
     for path, root, end in ends:
         begin_ref = end.get("beginIDRef") or ""
         if begin_ref not in begins:
@@ -1074,6 +1075,45 @@ def _check_field_end_pairs(
                 f"hp:fieldEnd beginIDRef={begin_ref!r} names no hp:fieldBegin and starts its run; "
                 "Hancom refuses to open the document. " + _unpaired_field_end_hint(root, end),
             )
+
+
+def _check_pair_order(
+    xml_roots: dict[str, ET.Element], section_paths: list[str], issues: list[PackageValidationIssue]
+) -> None:
+    """A field or tracked-change end before its begin. Hancom writes every pair begin first, also across
+    paragraphs (none of the 1,352 corpus documents has it otherwise); an edit that moved part of a range
+    leaves it so. The pairs are :data:`hwpx._xml_text.PAIR_MARKS`, as the byte editors check them."""
+
+    from .._xml_text import PAIR_MARKS
+
+    for path in section_paths:
+        root = xml_roots.get(path)
+        if root is None:
+            continue
+        opened: set[tuple[str, str]] = set()
+        reported: set[tuple[str, str]] = set()
+        ends: set[tuple[str, str]] = set()
+        for element in root.iter():
+            mark = PAIR_MARKS.get(_local_name(element))
+            if mark is None:
+                continue
+            kind, key_name, opens = mark
+            key = element.get(key_name)
+            if key is None:
+                continue
+            pair = (kind, key)
+            if opens:
+                opened.add(pair)
+                if pair in ends and pair not in reported:
+                    reported.add(pair)
+                    _warning(
+                        issues,
+                        path,
+                        f"the end of {kind} {key!r} comes before its begin; Hancom never writes a range so. "
+                        "Move the paragraphs from its begin to its end together",
+                    )
+            elif pair not in opened:
+                ends.add(pair)
 
 
 #: The field type of each ``fieldid`` Hancom writes for a type (``hp:fieldEnd/@fieldid``).
