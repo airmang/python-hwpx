@@ -423,6 +423,7 @@ _CLONE_ATTR_RE = re.compile(r"""(\s([\w:.-]+)\s*=\s*)(["'])(.*?)\3""", re.S)
 _MEMO_PARAMS_RE = re.compile(r"""(<(?:[\w.-]+:)?fieldBegin\b[^>]*\btype=(["'])MEMO\2[^>]*>)(.*?</(?:[\w.-]+:)?parameters>)""", re.S)
 _NUMBERED_RE = re.compile(r"""\s(?:id|instid|instId|beginIDRef)\s*=\s*["'](\d+)["']""")
 _Z_ORDER_RE = re.compile(r"""\szOrder\s*=\s*["'](-?\d+)["']""")
+_MEMO_BEGIN_RE = re.compile(r"""<(?:[\w.-]+:)?fieldBegin\b[^>]*\btype\s*=\s*(["'])MEMO\1""")
 _MEMO_NUMBER_RE = re.compile(r'<(?:[\w.-]+:)?integerParam name="Number">(\d+)<')
 
 
@@ -438,9 +439,15 @@ def mark_clone(
     name and a bookmark its name, as Hancom's copy does; a connector copied loses its ends
     (``subjectIDRef="0"``). A table copied takes a fresh ``id`` and a ``zOrder`` on top. Content that points
     into another part or definition (a chart, linked text boxes, a header or footer) is refused with
-    *refuse*'s error (:class:`CloneRefused` by default). With *paragraphs* each paragraph takes a fresh
+    *refuse*'s error (:class:`CloneRefused` by default), and so is a memo whose text a memogroup keeps. With *paragraphs* each paragraph takes a fresh
     ``id`` too (paragraphs often share one, so each is numbered on its own)."""
 
+    for start, stop in element_spans(content, "fieldBegin"):
+        begin = content[start:stop]
+        if _MEMO_BEGIN_RE.match(begin) and not holds(begin, "subList"):
+            # Its text lives in a memogroup the field names: a copy would be a second field on one memo.
+            message = "a memo whose text is kept in a memogroup, not in its field"
+            raise (refuse(message) if refuse is not None else CloneRefused(f"cannot copy {message}"))
     serial = next(_clone_serial)
     occurrences = iter(range(1, 1 << 62))
 

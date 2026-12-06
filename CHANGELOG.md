@@ -30,6 +30,14 @@
 
 ### 바꿈
 
+- 호출자가 개수를 주는 복사 편집(`insert_paragraph_by_clone`, `insert_row_by_clone`, `insert_column_by_clone`,
+  `insert_block_by_clone`, `clone_table`)이 복사하기 전에 결과 크기를 잰다. 표가 1,000,000칸을 넘거나 구역 파트가 리더가
+  여는 크기(128 MiB)를 넘으면 그 op를 `document-copy-count-too-large`로 거부한다. 전에는 복사본을 다 만든 뒤에야 표를 거부하거나
+  (행 백만 개 복제가 몇 분 돌았다) `HwpxValueError`가 편집기 밖으로 나왔다.
+- 바이트 보존 복사가 memogroup에 글이 있는 메모(필드 안에 `hp:subList`가 없는 메모)를 복사하지 않고 거부한다. 복사하면
+  메모 하나에 필드가 둘이 된다. 차트·연결 글상자를 거부하던 같은 복사 규칙이 맡는다.
+- 저장 검사가 아카이브를 한 번 읽어 나눌 때 멤버를 이름과 항목 위치로 기억한다. 같은 이름 항목이 둘이면 전에는 둘째
+  항목이 첫째의 바이트와 파싱 결과를 받았다.
 - 표의 `rowCnt`·`colCnt`와 칸의 `cellAddr`·`cellSpan`을 파트를 파싱할 때 한 번 검사한다. 65,535를 넘는 수나 칸 범위가
   모두 합해 1,000,000칸을 넘는 표는 표를 읽을 때가 아니라 문서를 열 때 `table-grid-too-large`로 거부한다. 전에는 읽는
   곳마다 따로 검사해서, 검사가 없던 HWP 5.0 저장과 서식 분석(`analyze_template`)이 그 수만큼 돌거나 메모리를 잡았다.

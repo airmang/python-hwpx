@@ -31,9 +31,10 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from . import _xml_text as xt
-from .errors import HwpxError, HwpxTypeError
-from .oxml.table_sizes import COLUMN_FLOOR_EXTRA, GridPositions, effective_cell_margin_source
-from .opc.security import ArchiveReader
+from .errors import HwpxError, HwpxTypeError, HwpxValueError
+from .oxml.table_sizes import (COLUMN_FLOOR_EXTRA, MAX_TABLE_GRID_POSITIONS, GridPositions, check_copies,
+                                effective_cell_margin_source)
+from .opc.security import MAX_ZIP_MEMBER_BYTES, ArchiveReader
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _RUN_OPEN_RE,
@@ -2153,6 +2154,27 @@ _CLONE_OPS = {
 }
 
 
+def _check_grid_copies(table: str, op: Mapping[str, Any]) -> None:
+    """Refuse a row, column or row-block copy whose count would take the table past
+    :data:`MAX_TABLE_GRID_POSITIONS`, before a copy is made (:func:`check_copies`)."""
+    name = op.get("op")
+    if name not in ("insert_row_by_clone", "insert_column_by_clone", "insert_block_by_clone"):
+        return
+    count = int(op.get("count", 1))
+    if count < 1:
+        return  # the op refuses it
+    _grid, report = build_grid(table.encode("utf-8"))
+    rows, cols = report.row_count, report.col_count
+    if name == "insert_column_by_clone":
+        each = rows
+    elif name == "insert_block_by_clone":
+        each = (abs(int(op["ref_rows"][1]) - int(op["ref_rows"][0])) + 1) * cols
+    else:
+        each = cols
+    check_copies(str(name), count=count, each=each, held=rows * cols, limit=MAX_TABLE_GRID_POSITIONS,
+                 unit="grid positions")
+
+
 def _restructure_table(
     table: str, op: Mapping[str, Any], *, used_ids: set[int] | None = None, context: str = "",
 ) -> str:
@@ -2161,6 +2183,7 @@ def _restructure_table(
     table nor in *used_ids*; copied objects, fields and memos take numbers not in *context*
     (the document's sections) either. A refused edit raises :class:`TableStructureError`."""
     name = op.get("op")
+    _check_grid_copies(table, op)
     if name in _CLONE_OPS:
         new_table = _with_nested_hidden(table, lambda t: _CLONE_OPS[name](t, op, set(used_ids or ())),
                                         used_ids=set(used_ids or ()))
@@ -2467,6 +2490,8 @@ def _clone_table(section: bytes, ts: int, te: int, count: int, *, used_ids: set[
         block = section[ps:pe].decode("utf-8")
     else:
         block = _paragraph_for(section, ps, ts, section[ts:te].decode("utf-8"))
+    check_copies("clone_table", count=count, each=len(block.encode("utf-8")), held=len(section),
+                 limit=MAX_ZIP_MEMBER_BYTES, unit="bytes in the section")
     fresh_id = _fresh_ids(section.decode("utf-8"), used_ids)
     clones = _number_clones("".join(_clone_content(block, fresh_id) for _ in range(count)), context)
     return section[:pe] + clones.encode("utf-8") + section[pe:]
@@ -2723,7 +2748,7 @@ def apply_table_ops(
                 skipped.append(CellSkipped(sp, ti, -1, -1, f"unknown op {name!r}"))
                 _log(name, sp, ti, f"refused: unknown op {name!r}", resolvedBy=resolved_by)
                 continue
-        except TableStructureError as exc:
+        except (TableStructureError, HwpxValueError) as exc:  # a refused size is a refused edit
             skipped.append(CellSkipped(sp, ti, -1, -1, f"{name}: {exc}"))
             _log(name, sp, ti, f"refused: {exc}", resolvedBy=resolved_by, dims=dims_before)
             continue

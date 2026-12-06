@@ -41,7 +41,8 @@ from typing import Any, Mapping, Sequence
 
 from . import _xml_text as xt
 from .errors import HwpxValueError
-from .opc.security import ArchiveReader
+from .opc.security import MAX_ZIP_MEMBER_BYTES, ArchiveReader
+from .oxml.table_sizes import check_copies
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _apply_edits,
@@ -335,6 +336,8 @@ def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str,
         raise ValueError("insert_paragraph_by_clone: len(texts) must equal count")
     a, b = spans[ref]
     block = xml[a:b]
+    check_copies("insert_paragraph_by_clone", count=count, each=len(block.encode("utf-8")),
+                 held=len(xml.encode("utf-8")), limit=MAX_ZIP_MEMBER_BYTES, unit="bytes in the section")
     if xt.holds(block, "tbl"):
         raise ValueError("insert_paragraph_by_clone: ref paragraph wraps a table — refuse")
     if _holds_section_settings(block):

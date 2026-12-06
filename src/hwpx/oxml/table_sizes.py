@@ -181,6 +181,27 @@ def check_grid(rows: int, columns: int) -> None:
         raise _grid_too_large(rows, columns)
 
 
+def check_copies(what: str, *, count: int, each: int, held: int, limit: int, unit: str) -> None:
+    """Refuse *count* copies that each add *each* *unit* to something holding *held* when the result passes
+    *limit*, before any copy is made (``document-copy-count-too-large``).
+
+    Every edit that copies something a number of times the caller gives -- rows, columns, row blocks,
+    tables, paragraphs -- sizes its result here first. A count is the caller's, not the file's, so no
+    check made while reading the file bounds it: without this the copies were built in full and only
+    the finished table was refused, or a part was written that the reader then refuses to open."""
+
+    from ..errors import HwpxValueError
+
+    total = held + count * each
+    if total > limit:
+        raise HwpxValueError(
+            f"{what}: {count:,} copies would make {total:,} {unit}, over the {limit:,} allowed",
+            code="document-copy-count-too-large",
+            context={"op": what, "count": count, "each": each, "limit": limit, "unit": unit},
+            suggestion="Ask for fewer copies.",
+        )
+
+
 def validate_table_size(rows: object, cols: object) -> tuple[int, int]:
     """*rows* and *cols* of a new table, checked to be ints of at least 1 (``bool`` refused):
     ``table-size-invalid``, a ``TypeError`` for a wrong type and a ``ValueError`` for less than 1."""
