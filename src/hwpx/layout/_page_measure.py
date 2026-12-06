@@ -421,6 +421,9 @@ class _Measure:
         #: the rows of cells measured already, by what goes into them (see :func:`_kept_cell_row`); ``None``:
         #: each cell is measured every time
         self.cell_rows: dict[Any, _Row] | None = None
+        #: While a table set as a character is measured: the tables measured in it, so a table nested n deep is
+        #: measured once rather than once for every time each table around it measures its cells (088 S2).
+        self.nested_heights: dict[tuple[bytes, int, Any], int] | None = None
         self._labelled: set[str] | None = None
         #: how far apart the default tab stops of the section at hand are (see :func:`_tab_stop`)
         self.tab_stop = _DEFAULT_TAB_STOP
@@ -2214,8 +2217,49 @@ def _inline_table_height(measure: _Measure, table: Any) -> int:
     """A table set as a character (or placed top and bottom in a cell): its rows as the estimate measures
     them. When the row model does not follow the table (merged rows, a nested table) but every paragraph in
     it keeps a valid layout cache, Hancom laid it out as it is, and the height it saved (hp:sz) is the height
-    it draws."""
+    it draws.
 
+    The tables in it are measured once each while it is measured (``measure.nested_heights``): its cells are
+    measured more than once (their rows, their first lines, what they keep), and without that a table nested
+    n deep is measured that many times over at every level. Nothing changes the document while one table is
+    measured, so the tables keep their heights for that long and no longer."""
+
+    heights = measure.nested_heights
+    outermost = heights is None
+    if heights is None:
+        heights = measure.nested_heights = {}
+    try:
+        # By content: a cell is measured on a copy (without its layout caches), so the same table comes back as
+        # another element every time its cell is measured again.
+        # While placements are traced, the table the copy came from too: the first measure of it keeps its rows
+        # (``measure.inline_tables``), which a later one would only find already kept.
+        key = (_content_key(table), measure.tab_stop, measure.source_control(table))
+        height = heights.get(key)
+        if height is None:
+            height = heights[key] = _measured_inline_table_height(measure, table)
+        return height
+    finally:
+        if outermost:
+            measure.nested_heights = None
+
+
+def _content_key(element: Any) -> bytes:
+    """*element* serialized without its tail: equal for a copy with the same content."""
+
+    if hasattr(element, "getparent"):
+        from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+        return etree.tostring(element, with_tail=False)
+    import xml.etree.ElementTree as ElementTree
+
+    tail, element.tail = element.tail, None
+    try:
+        return ElementTree.tostring(element)
+    finally:
+        element.tail = tail
+
+
+def _measured_inline_table_height(measure: _Measure, table: Any) -> int:
     if _holds_table(table) or any(_row_span(tc) != 1 for tc in table.iter(f"{HP}tc")):
         paragraphs = list(table.iter(f"{HP}p"))
         if paragraphs and all(_cache_lines(paragraph) for paragraph in paragraphs):

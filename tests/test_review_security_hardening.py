@@ -90,7 +90,7 @@ def test_shared_read_zip_and_package_validator_enforce_cumulative_caps(
     with pytest.raises(HwpxSecurityError, match="total uncompressed size limit"):
         shared.open("Contents/b.bin")
 
-    monkeypatch.setattr(package_validator, "MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES", 5000)
+    # The validator reads under the same limits (088 S1): narrowing the one constant narrows it too.
     report = package_validator.validate_package(raw)
     assert any("total uncompressed size limit" in str(issue) for issue in report.errors)
 
@@ -112,7 +112,7 @@ def test_repair_read_entries_and_unpack_enforce_actual_inflated_bytes(
     with pytest.raises(ValueError, match="max_total_size"):
         _read_entries(src, max_entry_size=4096, max_total_size=4500)
 
-    monkeypatch.setattr(archive_cli, "MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES", 4500)
+    monkeypatch.setattr("hwpx.opc.security.MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES", 4500)
     with pytest.raises(HwpxSecurityError, match="uncompressed size limit"):
         archive_cli.unpack_hwpx(src, tmp_path / "unpacked")
 

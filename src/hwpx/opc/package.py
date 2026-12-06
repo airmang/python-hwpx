@@ -48,11 +48,9 @@ from .relationships import (
     parse_manifest_relationships,
 )
 from .security import (
+    ArchiveReader,
     _duplicate_entry_notice,
-    guard_zip_file,
     open_archive,
-    read_member,
-    read_zip_members,
     register_written_archive,
     sharing_archive_reads,
 )
@@ -1177,10 +1175,10 @@ class HwpxPackage:
             # In-memory input goes through ``open_archive`` so the reopen a save
             # does of its own output shares that save's member reads.
             with open_archive(source_bytes) as zf:
-                guard_zip_file(zf)
+                reader = ArchiveReader(zf)
                 infos = [info for info in zf.infolist() if not info.is_dir()]
-                duplicates = duplicate_entry_names(infos)
-                files = read_zip_members(zf)
+                duplicates = list(reader.duplicates)
+                files = reader.read_all()
                 zip_infos = {info.filename: info for info in infos}
                 # Directory entries hold no part; they are kept (in the central directory's order, with
                 # the files) so a save writes them back where they were.
@@ -2183,12 +2181,17 @@ class HwpxPackage:
         with sharing_archive_reads():
             register_written_archive(payload)
             with open_archive(payload) as zf_check:
-                bad = zf_check.testzip()
-                if bad is not None:
-                    raise HwpxPackageError(
-                        f"ZIP integrity check failed for entry '{bad}'"
-                    )
-                self._check_written_entries(zf_check)
+                check = ArchiveReader(zf_check)
+                for info in zf_check.infolist():
+                    if info.is_dir():
+                        continue
+                    try:
+                        check.verify(info)
+                    except BadZipFile:
+                        raise HwpxPackageError(
+                            f"ZIP integrity check failed for entry '{info.filename}'"
+                        ) from None
+                self._check_written_entries(check)
             if verify_open_safety:
                 report = self._verify_editor_open_safe_archive(payload)
                 # Remember which exact bytes passed, so the document-level
@@ -2338,10 +2341,11 @@ class HwpxPackage:
             for field_name in _RECORD_FIELDS
         )
 
-    def _check_written_entries(self, archive: ZipFile) -> None:
+    def _check_written_entries(self, reader: ArchiveReader) -> None:
         """Refuse the save unless the written archive holds exactly the entries meant, in order, each with
         the content meant -- a copied source record must never stand for content it does not hold."""
 
+        archive = reader.zipfile
         names = [info.filename for info in archive.infolist()]
         expected = self._write_order()
         kept_order = getattr(self, "_expected_entry_order", None)
@@ -2352,7 +2356,7 @@ class HwpxPackage:
             mismatched = [
                 info.filename
                 for info in archive.infolist()
-                if read_member(archive, info) != self._files.get(info.filename, b"")
+                if reader.read(info) != self._files.get(info.filename, b"")
             ]
         if mismatched:
             raise HwpxPackageError(

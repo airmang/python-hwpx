@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 from dataclasses import dataclass, field
 from io import BytesIO
-from .opc.security import guard_zip_file, open_archive, read_zip_members
+from .opc.security import ArchiveReader
 from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 from zipfile import ZipInfo
 
@@ -67,9 +67,8 @@ _PRESERVED_ZIP_FIELDS = (
 def read_archive_members(data: bytes) -> dict[str, bytes]:
     """Return the uncompressed content of every non-directory member of *data*."""
 
-    with open_archive(data) as archive:
-        guard_zip_file(archive)
-        return read_zip_members(archive)
+    with ArchiveReader(data) as archive:
+        return archive.read_all()
 
 
 def read_archive_infos(data: bytes) -> dict[str, ZipInfo]:

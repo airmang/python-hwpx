@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
 from .errors import HwpxValueError
-from .opc.security import guard_zip_file, read_zip_members
+from .opc.security import ArchiveReader
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
     _MARKUP_RE,
@@ -653,15 +653,13 @@ def recolor_runs_by_color(
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
     from_set = {h.upper() for h in from_hexes}
-    import io, zipfile
 
-    with zipfile.ZipFile(io.BytesIO(source_bytes)) as z:
-        guard_zip_file(z)
-        names = list(dict.fromkeys(z.namelist()))
+    with ArchiveReader(source_bytes) as z:
+        names = list(dict.fromkeys(z.zipfile.namelist()))
         header_name = next((n for n in names if n.endswith("header.xml")), None)
         section_names = [n for n in names if re.search(r"section\d+\.xml$", n)]
         wanted = section_names + ([header_name] if header_name else [])
-        raw_parts = read_zip_members(z, names=wanted)
+        raw_parts = z.read_all(wanted)
         header_xml = raw_parts[header_name].decode("utf-8") if header_name and header_name in raw_parts else ""
         sections = {n: raw_parts[n].decode("utf-8") for n in section_names if n in raw_parts}
 
@@ -734,16 +732,14 @@ def strip_runs_by_color(
     transcript의 ``runsHoldingNestedRuns``에 싣는다."""
     _refuse_hwp_output(output_path)
     source_bytes = _read_source_bytes(source)
-    import io, zipfile
 
     targets = {h.upper() for h in hex_colors}
-    with zipfile.ZipFile(io.BytesIO(source_bytes)) as z:
-        guard_zip_file(z)
-        names = list(dict.fromkeys(z.namelist()))
+    with ArchiveReader(source_bytes) as z:
+        names = list(dict.fromkeys(z.zipfile.namelist()))
         header_name = next((n for n in names if n.endswith("header.xml")), None)
         section_names = [n for n in names if re.search(r"section\d+\.xml$", n)]
         wanted = section_names + ([header_name] if header_name else [])
-        raw_parts = read_zip_members(z, names=wanted)
+        raw_parts = z.read_all(wanted)
         header_xml = raw_parts[header_name].decode("utf-8") if header_name and header_name in raw_parts else ""
         sections = {n: raw_parts[n].decode("utf-8") for n in section_names if n in raw_parts}
 
@@ -832,16 +828,14 @@ def apply_body_ops(
     _refuse_hwp_output(output_path)
     _refuse_invalid_text(_written_texts(ops), argument="ops")
     source_bytes = _read_source_bytes(source)
-    import io, zipfile
 
     header_part: str | None = None
-    with zipfile.ZipFile(io.BytesIO(source_bytes)) as z:
-        guard_zip_file(z)
-        names = list(dict.fromkeys(z.namelist()))
+    with ArchiveReader(source_bytes) as z:
+        names = list(dict.fromkeys(z.zipfile.namelist()))
         section_names = [n for n in names if re.search(r"section\d+\.xml$", n)]
         header_part = next((n for n in names if n.endswith("header.xml")), None)
         wanted = section_names + ([header_part] if header_part else [])
-        raw_parts = read_zip_members(z, names=wanted)
+        raw_parts = z.read_all(wanted)
         sections = {n: raw_parts[n].decode("utf-8") for n in section_names if n in raw_parts}
         header_xml = raw_parts[header_part].decode("utf-8") if header_part and header_part in raw_parts else ""
 

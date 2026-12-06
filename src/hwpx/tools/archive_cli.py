@@ -20,13 +20,7 @@ from ..opc.package import judge_document_target, names_same_file, refuse_existin
 from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
 from .package_validator import _has_standalone_yes_declaration, validate_editor_open_safety, validate_package
-from ..opc.security import (
-    MAX_ZIP_MEMBER_BYTES,
-    MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES,
-    HwpxSecurityError,
-    guard_zip_file,
-    read_member,
-)
+from ..opc.security import ArchiveReader, HwpxSecurityError
 from ..opc.xml_utils import parse_untrusted_xml
 from ..quality.save_pipeline import _make_missing_folders, _remove_made_folders, write_bytes_atomically
 
@@ -337,28 +331,14 @@ def unpack_hwpx(
     # output folder changes only after every member was read and written, so an input
     # that does not open, or that fails partway, costs none of the folder's old contents.
     final_dir = Path(os.path.abspath(destination))
-    with ZipFile(source_path, "r") as archive:
-        guard_zip_file(archive)
-        entries = _iter_file_entries(archive)
+    with ArchiveReader(source_path) as reader:
+        entries = _iter_file_entries(reader.zipfile)
         made = _make_missing_dirs(final_dir.parent)
         staging = final_dir.parent / f".{final_dir.name}.{os.urandom(4).hex()}.unpack-tmp"
         try:
             staging.mkdir()
-            total_uncompressed = 0
             for entry in entries:
-                remaining = MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - total_uncompressed
-                if remaining < 0:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_uncompressed} > {MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                    )
-                data = read_member(archive, entry.path, limit=min(MAX_ZIP_MEMBER_BYTES, remaining))
-                total_uncompressed += len(data)
-                if total_uncompressed > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES:
-                    raise HwpxSecurityError(
-                        "ZIP archive exceeds total uncompressed size limit: "
-                        f"{total_uncompressed} > {MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES}"
-                    )
+                data = reader.read(entry.path)
                 if pretty_xml and entry.path.endswith(_XML_SUFFIXES):
                     data = _format_xml_bytes(data)
                 target = staging / entry.path

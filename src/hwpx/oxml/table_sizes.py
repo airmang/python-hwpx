@@ -105,6 +105,75 @@ def declared_count(value: str) -> int:
     return int(digits)
 
 
+def _local_name(tag: object) -> str:
+    if not isinstance(tag, str):
+        return ""
+    return tag.rpartition("}")[2]
+
+
+def _file_number(element: Any, name: str) -> int | None:
+    """The attribute *name* of *element* as the file gives it, when it is a whole number; past
+    :data:`MAX_CELL_SPAN` (however many digits it has) it is refused. Anything else is ``None``:
+    what a reader makes of it is that reader's own reading, and it sizes nothing."""
+
+    if element is None:
+        return None
+    value = element.get(name)
+    if value is None:
+        return None
+    text = value.strip()
+    negative = text.startswith("-")
+    digits = text[1:] if text[:1] in ("+", "-") else text
+    if not digits.isascii() or not digits.isdigit():
+        return None
+    significant = digits.lstrip("0") or "0"  # "0000002" is 2
+    if negative:
+        return -int(significant) if len(significant) <= 6 else -(MAX_CELL_SPAN + 1)  # sizes nothing
+    if len(significant) > 5 or int(significant) > MAX_CELL_SPAN:
+        given = value.strip()[:40]
+        raise _grid_too_large(given, 1) if name.startswith("row") else _grid_too_large(1, given)
+    return int(significant)
+
+
+def guard_table_grids(root: Any) -> None:
+    """Refuse a parsed part whose tables give sizes that do not describe a real table (088 S2).
+
+    Every ``hp:tbl`` in *root* is checked once, when the part is parsed: ``rowCnt``/``colCnt`` and
+    each direct cell's ``cellAddr`` and ``cellSpan`` at most :data:`MAX_CELL_SPAN`, the declared
+    grid and the positions the cells' spans cover together at most
+    :data:`MAX_TABLE_GRID_POSITIONS` (``table-grid-too-large``). A reader of a parsed tree can then
+    size a grid or loop over a span by these numbers without checking them again."""
+
+    if hasattr(root, "getroottree"):  # lxml: the walk stays in C
+        tables = root.iter("{*}tbl")
+    else:
+        tables = (element for element in root.iter() if _local_name(element.tag) == "tbl")
+    for table in tables:
+        rows = _file_number(table, "rowCnt")
+        columns = _file_number(table, "colCnt")
+        if rows is not None and columns is not None and rows > 0 and columns > 0:
+            check_grid(rows, columns)
+        positions = GridPositions()
+        for row in table:
+            if _local_name(row.tag) != "tr":
+                continue
+            for cell in row:
+                if _local_name(cell.tag) != "tc":
+                    continue
+                address = span = None
+                for child in cell:
+                    local = _local_name(child.tag)
+                    if local == "cellAddr":
+                        address = child
+                    elif local == "cellSpan":
+                        span = child
+                for name in ("rowAddr", "colAddr"):
+                    number = _file_number(address, name)
+                    if number is not None and number >= MAX_CELL_SPAN:
+                        raise _grid_too_large(number + 1, 1)
+                positions.take(_file_number(span, "rowSpan") or 1, _file_number(span, "colSpan") or 1)
+
+
 def check_grid(rows: int, columns: int) -> None:
     """Refuse a grid of *rows* by *columns* past :data:`MAX_TABLE_GRID_POSITIONS` before it is laid out."""
 
