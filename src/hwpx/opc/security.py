@@ -427,9 +427,9 @@ class _Shared:
 
     def __init__(self) -> None:
         self.data: bytes | None = None
-        self.members: dict[str, bytes] = {}
+        self.members: dict[tuple[str, int], bytes] = {}
         #: Members ``parse_xml_stdlib`` has already read without an error.
-        self.well_formed: set[str] = set()
+        self.well_formed: set[tuple[str, int]] = set()
 
 
 _ACTIVE: ContextVar[_Shared | None] = ContextVar("hwpx_shared_archive_reads", default=None)
@@ -444,10 +444,19 @@ class _SharedReadZipFile(ZipFile):
     from memory.
     """
 
-    def __init__(self, data: bytes, members: dict[str, bytes], well_formed: set[str]) -> None:
+    def __init__(
+        self,
+        data: bytes,
+        members: dict[tuple[str, int], bytes],
+        well_formed: set[tuple[str, int]],
+    ) -> None:
         super().__init__(io.BytesIO(data), "r")
         self._shared_members = members
         self._shared_well_formed = well_formed
+
+    def _member_key(self, name: str | ZipInfo) -> tuple[str, int]:
+        info = name if isinstance(name, ZipInfo) else self.getinfo(name)
+        return (info.filename, info.header_offset)
 
     def open(  # type: ignore[override]
         self,
@@ -464,8 +473,9 @@ class _SharedReadZipFile(ZipFile):
     def shared_payload(self, name: str | ZipInfo) -> bytes:
         """The member's content: inflated (CRC checked) on its first read, the same bytes object after."""
 
-        filename = name.filename if isinstance(name, ZipInfo) else name
-        payload = self._shared_members.get(filename)
+        key = self._member_key(name)
+        filename = key[0]
+        payload = self._shared_members.get(key)
         if payload is None:
             chunks: list[bytes] = []
             total = 0
@@ -487,7 +497,7 @@ class _SharedReadZipFile(ZipFile):
                         )
                     chunks.append(block)
             payload = b"".join(chunks)
-            self._shared_members[filename] = payload
+            self._shared_members[key] = payload
         return payload
 
 
@@ -538,17 +548,23 @@ def open_archive(source: Any) -> ZipFile:
     return ZipFile(stream if stream is not None else io.BytesIO(source), "r")
 
 
-def note_well_formed(archive: ZipFile, name: str) -> None:
+def note_well_formed(archive: ZipFile, name: str | ZipInfo) -> None:
     """Record that ``parse_xml_stdlib`` read member *name* of *archive* without an error."""
 
     if isinstance(archive, _SharedReadZipFile):
-        archive._shared_well_formed.add(name)
+        archive._shared_well_formed.add(archive._member_key(name))
 
 
-def is_known_well_formed(archive: ZipFile, name: str) -> bool:
+def is_known_well_formed(archive: ZipFile, name: str | ZipInfo) -> bool:
     """Whether an earlier check of this save already parsed member *name* with ``parse_xml_stdlib``."""
 
-    return isinstance(archive, _SharedReadZipFile) and name in archive._shared_well_formed
+    if not isinstance(archive, _SharedReadZipFile):
+        return False
+    try:
+        key = archive._member_key(name)
+    except KeyError:
+        return False
+    return key in archive._shared_well_formed
 
 
 def _same_bytes(left: bytes, right: bytes) -> bool:

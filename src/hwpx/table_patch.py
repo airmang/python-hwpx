@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .errors import HwpxError, HwpxTypeError
-from .oxml.table_sizes import COLUMN_FLOOR_EXTRA, GridPositions, effective_cell_margin_source
+from .oxml.table_sizes import COLUMN_FLOOR_EXTRA, MAX_CELL_SPAN, GridPositions, check_grid, effective_cell_margin_source
 from .opc.security import guard_zip_file, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice
 from .patch import (
@@ -356,8 +356,15 @@ def _header_part_name(parts: Mapping[str, bytes]) -> str | None:
     return next((n for n in parts if n.endswith("header.xml")), None)
 
 def _charpr_height(header: bytes, cid: str) -> int | None:
-    m = re.search(rb'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + re.escape(cid.encode()) + rb'"[^>]*?\bheight="(\d+)"', header)
-    return int(m.group(1)) if m else None
+    bid = re.escape(cid.encode())
+    m = re.search(
+        rb'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + bid + rb'"[^>]*>',
+        header,
+    )
+    if m is None:
+        return None
+    hm = re.search(rb'\bheight="(\d+)"', m.group(0))
+    return int(hm.group(1)) if hm else None
 
 def _cell_run_charpr(cell: bytes) -> str | None:
     m = re.search(rb'<(?:[A-Za-z_][\w.-]*:)?run\b[^>]*?\bcharPrIDRef="(\d+)"', cell)
@@ -402,9 +409,13 @@ def _materialize_charpr(header: bytes, base_id: str, new_height: int, cache: dic
     if key in cache:
         return header, cache[key]
     bid = re.escape(base_id.encode())
-    m = re.search(rb'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + bid + rb'".*?</(?:[A-Za-z_][\w.-]*:)?charPr>', header, re.DOTALL)
-    if m is None:
-        m = re.search(rb'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="' + bid + rb'"[^>]*/>', header)
+    m = re.search(
+        rb'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="'
+        + bid
+        + rb'"[^>]*?(?:/>|>.*?</(?:[A-Za-z_][\w.-]*:)?charPr>)',
+        header,
+        re.DOTALL,
+    )
     if m is None:
         raise KeyError(f"base charPr {base_id} not found")
     ids = [int(x) for x in re.findall(rb'<(?:[A-Za-z_][\w.-]*:)?charPr\b[^>]*?\bid="(\d+)"', header)]
@@ -412,6 +423,13 @@ def _materialize_charpr(header: bytes, base_id: str, new_height: int, cache: dic
     clone = re.sub(rb'(\bid=")\d+(")', rb'\g<1>' + new_id.encode() + rb'\g<2>', m.group(0), count=1)
     if re.search(rb'\bheight="\d+"', clone):
         clone = re.sub(rb'(\bheight=")\d+(")', rb'\g<1>' + str(new_height).encode() + rb'\g<2>', clone, count=1)
+    else:
+        clone = re.sub(
+            rb'(<(?:[A-Za-z_][\w.-]*:)?charPr\b)',
+            rb'\g<1> height="' + str(new_height).encode() + rb'"',
+            clone,
+            count=1,
+        )
     close = re.search(rb'</(?:[A-Za-z_][\w.-]*:)?charProperties>', header)
     if close is None:
         raise KeyError("charProperties close tag not found")
@@ -1686,9 +1704,26 @@ _OPENING_RE = re.compile(r'''<([\w:.-]+)\b((?:"[^"]*"|'[^']*'|[^'">])*)>''')
 _CLONE_ATTR_RE = re.compile(r'''(\s([\w:.-]+)\s*=\s*)(["'])(.*?)\3''', re.S)
 _MEMO_PARAMS_RE = re.compile(
     r'(<hp:fieldBegin\b[^>]*\btype=(["\'])MEMO\2[^>]*>)(.*?</hp:parameters>)', re.S)
+_MEMO_BLOCK_RE = re.compile(
+    r'<(?:[A-Za-z_][\w.-]*:)?fieldBegin\b[^>]*\btype=(?P<q>["\'])MEMO(?P=q)[^>]*?(?:/>|>.*?</(?:[A-Za-z_][\w.-]*:)?fieldBegin>)',
+    re.S,
+)
 #: Marks a number a clone must not share with what it copies; :func:`_number_clones` fills it in.
 _CLONE_MARK_RE = re.compile(r"hwpx-clone:(\d+):([oizfm]):([^\"'<:]*):")
 _clone_serial = iter(range(1, 1 << 62))
+_MAX_CLONE_TABLES = 10_000
+
+
+def _check_table_growth(rows_count: int, cols_count: int) -> None:
+    """Refuse structural table clones whose dimensions exceed grid/HWP5 bounds before allocating."""
+    if rows_count > MAX_CELL_SPAN or cols_count > MAX_CELL_SPAN:
+        raise TableStructureError(
+            f"table dimensions {rows_count}x{cols_count} exceed maximum span {MAX_CELL_SPAN}"
+        )
+    try:
+        check_grid(rows_count, cols_count)
+    except HwpxError as exc:
+        raise TableStructureError(str(exc)) from exc
 
 
 def _clone_content(content: str, fresh_id: Callable[[re.Match[str]], str]) -> str:
@@ -1699,6 +1734,15 @@ def _clone_content(content: str, fresh_id: Callable[[re.Match[str]], str]) -> st
     a ``zOrder`` on top, as Hancom numbers a pasted table. Content that points into another part
     or definition (a chart, linked text boxes, a header or footer) refuses. A nested table's
     marker is copied as is; its table is copied on restore."""
+    for memo_match in _MEMO_BLOCK_RE.finditer(content):
+        memo_block = memo_match.group(0)
+        if memo_block.endswith("/>") or not re.search(r"<(?:[A-Za-z_][\w.-]*:)?subList\b", memo_block):
+            raise TableStructureError(
+                "cannot copy cell content with local identities or references (a header, footer, chart, "
+                "linked text box, or memogroup memo); insert blank cells instead",
+                suggestion="빈 칸으로 넣으세요: table.insert_rows(...) / table.insert_columns(...)는 기본이 빈 칸이다"
+                "(copy_content=True 를 빼세요). apply_table_ops 는 \"blank\": True.",
+            )
     serial = next(_clone_serial)
 
     def mark(kind: str, value: str) -> str:
@@ -1819,6 +1863,7 @@ def _insert_row_by_clone(
     prefix, rows, suffix = _parse_table(table)
     if not 0 <= ref_row < len(rows):
         raise TableStructureError(f"ref row {ref_row} out of range")
+    _check_table_growth(len(rows) + count, _grid_width(rows))
     first = ref_row + 1 if side == "below" else ref_row  # the first new row
 
     def shift(tc: str):
@@ -1916,6 +1961,7 @@ def _insert_column_by_clone(
     columns = _grid_width(rows)
     if not 0 <= ref_col < columns:
         raise TableStructureError(f"ref col {ref_col} out of range")
+    _check_table_growth(len(rows), columns + count)
     widths = _uniform_col_widths(rows) or _grid_col_widths(table)
     if widths is None:
         raise TableStructureError(
@@ -1971,6 +2017,7 @@ def _insert_block_by_clone(table: str, r0: int, r1: int, count: int = 1, *, used
     if not (0 <= r0 <= r1 < len(rows)):
         raise TableStructureError(f"insert_block_by_clone: ref_rows [{r0},{r1}] out of range (nrows={len(rows)})")
     block_h = r1 - r0 + 1
+    _check_table_growth(len(rows) + count * block_h, _grid_width(rows))
     for i, row in enumerate(rows):
         for tc in _S_TC.findall(row):
             ra = _si(tc, "cellAddr", "rowAddr")
@@ -2567,6 +2614,10 @@ def _clone_table(section: bytes, ts: int, te: int, count: int, *, used_ids: set[
     and its objects fresh numbers unused in *context* (the document's sections)."""
     if count < 1:
         raise TableStructureError("clone_table: count must be >= 1")
+    if count > _MAX_CLONE_TABLES:
+        raise TableStructureError(
+            f"clone_table: count {count} exceeds maximum {_MAX_CLONE_TABLES}"
+        )
     ps, pe = _p_wrapper_span(section, ts)
     if _table_alone(section, ps, pe, ts, te):
         block = section[ps:pe].decode("utf-8")

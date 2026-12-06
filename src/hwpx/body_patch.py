@@ -67,11 +67,16 @@ __all__ = [
     "strip_runs_by_color", "recolor_runs_by_color",
 ]
 
-_P_EDGE_RE = re.compile(r"<hp:p[ >]|</hp:p>")
+_P_TOKEN_RE = re.compile(
+    r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>"
+    r"|<hp:p(?:\s(?:[^/>\"']|/(?!>)|\"[^\"]*\"|'[^']*')*)?(/?)>|</hp:p>",
+    re.S,
+)
 _T_CONTENT_RE = re.compile(r"<hp:t(?:\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*)?(?<!/)>(.*?)</hp:t>", re.S)
 _PARA_ID_RE = re.compile(r'(<hp:p\b[^>]*\bid=")(\d+)(")')
 _TBL_RE = re.compile(r"<hp:tbl\b")
 _SEC_PR_RE = re.compile(r"<hp:secPr\b")
+_MAX_CLONE_PARAGRAPHS = 10_000
 
 
 def _holds_section_settings(block: str) -> bool:
@@ -84,7 +89,13 @@ def _holds_section_settings(block: str) -> bool:
 def _holds_another_paragraph(block: str) -> bool:
     """글상자·각주·머리말처럼 안에 다른 문단을 품었는가(표가 아니어도)."""
 
-    return sum(1 for m in _P_EDGE_RE.finditer(block) if not m.group().startswith("</")) > 1
+    count = 0
+    for m in _P_TOKEN_RE.finditer(block):
+        if m.group().startswith("<hp:p"):
+            count += 1
+            if count > 1:
+                return True
+    return False
 _SUBLIST_EDGE_RE = re.compile(r"<hp:subList\b[^>]*>|</hp:subList>")
 _SQUEEZE_VALUE_RE = re.compile(r'\blineWrap="(?P<value>SQUEEZE)"')
 
@@ -93,16 +104,22 @@ def direct_paragraph_spans(section_xml: str) -> list[tuple[int, int]]:
     """섹션 직속 ``<hp:p>`` 블록들의 (start, end) — 중첩(셀 내부) 문단 제외."""
     spans: list[tuple[int, int]] = []
     depth, start = 0, -1
-    for m in _P_EDGE_RE.finditer(section_xml):
-        if m.group().startswith("</"):
-            depth -= 1
-            if depth == 0 and start >= 0:
-                spans.append((start, m.end()))
-                start = -1
-        else:
-            if depth == 0:
-                start = m.start()
-            depth += 1
+    for m in _P_TOKEN_RE.finditer(section_xml):
+        token = m.group()
+        if token == "</hp:p>":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    spans.append((start, m.end()))
+                    start = -1
+        elif token.startswith("<hp:p"):
+            if m.group(1) == "/":
+                if depth == 0:
+                    spans.append((m.start(), m.end()))
+            else:
+                if depth == 0:
+                    start = m.start()
+                depth += 1
     return spans
 
 
@@ -110,12 +127,16 @@ def _all_paragraph_spans(section_xml: str) -> list[tuple[int, int]]:
     """모든 깊이의 ``<hp:p>`` 블록 span (셀 내부 포함) — lineseg 무효화 대상 탐색용."""
     spans: list[tuple[int, int]] = []
     stack: list[int] = []
-    for m in _P_EDGE_RE.finditer(section_xml):
-        if m.group().startswith("</"):
+    for m in _P_TOKEN_RE.finditer(section_xml):
+        token = m.group()
+        if token == "</hp:p>":
             if stack:
                 spans.append((stack.pop(), m.end()))
-        else:
-            stack.append(m.start())
+        elif token.startswith("<hp:p"):
+            if m.group(1) == "/":
+                spans.append((m.start(), m.end()))
+            else:
+                stack.append(m.start())
     return spans
 
 
@@ -434,6 +455,10 @@ def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str,
         raise ValueError(f"insert_paragraph_by_clone: ref_index {ref} out of range")
     if count < 1:
         raise ValueError("insert_paragraph_by_clone: count must be >= 1")
+    if count > _MAX_CLONE_PARAGRAPHS:
+        raise ValueError(
+            f"insert_paragraph_by_clone: count {count} exceeds maximum {_MAX_CLONE_PARAGRAPHS}"
+        )
     if texts and len(texts) != count:
         raise ValueError("insert_paragraph_by_clone: len(texts) must equal count")
     a, b = spans[ref]
