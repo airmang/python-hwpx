@@ -22,7 +22,7 @@ from ..opc.security import (
     ArchiveReader,
     _parse_xml_stdlib,
     guard_xml_bytes,
-    guard_xml_depth,
+    guard_parsed_tree,
 )
 
 __all__ = [
@@ -86,7 +86,7 @@ def project_section_xml(xml: str | bytes) -> list:
         # declaration check reads the same text.
         guard_xml_bytes(xml.encode("utf-8"))
         root = ET.fromstring(xml)
-        guard_xml_depth(root)
+        guard_parsed_tree(root)
     else:
         root = _parse_xml_stdlib(xml, parse_error=True)
     paras: list = []

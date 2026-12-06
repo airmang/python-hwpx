@@ -9,7 +9,7 @@ from typing import Mapping
 
 import lxml.etree as etree
 
-from .security import HwpxSecurityError, guard_xml_bytes, guard_xml_depth
+from .security import HwpxSecurityError, guard_parsed_tree, guard_xml_bytes
 
 # Mapping of 2016 HWPML namespace URIs to their 2011 equivalents.
 # Documents created with Hancom Office 2016+ may use these newer URIs.
@@ -285,7 +285,7 @@ def parse_xml(data: bytes) -> etree._Element:
     root = etree.fromstring(normalize_hwpml_namespaces(data), parser=parser)
     if root.getroottree().docinfo.doctype:  # one the byte check could not read (UTF-16)
         raise HwpxSecurityError("XML payload contains a disallowed DTD/entity declaration")
-    guard_xml_depth(root)
+    guard_parsed_tree(root)
     return root
 
 
@@ -303,7 +303,7 @@ def parse_untrusted_xml(data: bytes, *, part_name: str = "XML payload") -> etree
     root = etree.fromstring(data, parser=parser)
     if root.getroottree().docinfo.doctype:
         raise HwpxSecurityError(f"{part_name} contains a disallowed DTD/entity declaration")
-    guard_xml_depth(root, part_name=part_name)
+    guard_parsed_tree(root, part_name=part_name)
     return root
 
 
