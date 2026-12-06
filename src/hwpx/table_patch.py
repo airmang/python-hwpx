@@ -2727,6 +2727,15 @@ def apply_table_ops(
             skipped.append(CellSkipped(sp, ti, -1, -1, f"{name}: {exc}"))
             _log(name, sp, ti, f"refused: {exc}", resolvedBy=resolved_by, dims=dims_before)
             continue
+        if new_section != section:
+            # A field or tracked change running over paragraphs stays begin-then-end whatever the op.
+            before = xt.broken_pairs(section.decode("utf-8"))
+            added = xt.broken_pairs(new_section.decode("utf-8")) - before
+            if added:
+                reason = xt.describe_broken_pairs(added)
+                skipped.append(CellSkipped(sp, ti, -1, -1, f"{name}: {reason}"))
+                _log(name, sp, ti, f"refused: {reason}", resolvedBy=resolved_by, dims=dims_before)
+                continue
         sections[sp] = new_section
         changed.add(sp)
         _log(name, sp, ti, "would_apply" if dry_run else "applied",

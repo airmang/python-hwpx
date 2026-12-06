@@ -27,7 +27,10 @@ from typing import Callable, Iterator
 __all__ = [
     "MARKUP_PATTERN",
     "Tag",
+    "PAIR_MARKS",
     "attributes",
+    "broken_pairs",
+    "describe_broken_pairs",
     "clone_list_item",
     "element_spans",
     "escape_text",
@@ -537,3 +540,75 @@ def number_clones(content: str, context: str, *, paragraph_ids: set[int] | None 
         return str(assigned[key])
 
     return _CLONE_MARK_RE.sub(number, content)
+
+
+# --------------------------------------------------------------------------- #
+# Marks that come in pairs
+# --------------------------------------------------------------------------- #
+#: Marks that open and close a range, possibly across paragraphs: local name -> (pair kind, key attribute,
+#: opens). A field's end names its begin; a tracked change's begin and end share an ``Id``.
+PAIR_MARKS: dict[str, tuple[str, str, bool]] = {
+    "fieldBegin": ("field", "id", True),
+    "fieldEnd": ("field", "beginIDRef", False),
+    "insertBegin": ("insert", "Id", True),
+    "insertEnd": ("insert", "Id", False),
+    "deleteBegin": ("delete", "Id", True),
+    "deleteEnd": ("delete", "Id", False),
+}
+
+
+def broken_pairs(xml: str) -> frozenset[tuple[str, str, str]]:
+    """The pairs of *xml* (a part) that are not a begin followed by its end, as (kind, key, problem):
+    ``"end-first"`` (the end comes before its begin), ``"no-begin"``, ``"no-end"``.
+
+    Hancom writes every pair begin first (fields across paragraphs too: none of the 1,352 corpus documents
+    has an end before its begin); an edit that moves or drops part of a range breaks that.
+    """
+
+    opened: dict[tuple[str, str], int] = {}
+    closed: set[tuple[str, str]] = set()
+    problems: set[tuple[str, str, str]] = set()
+    for tag in iter_tags(xml):
+        if tag.closing:
+            continue
+        mark = PAIR_MARKS.get(tag.local)
+        if mark is None:
+            continue
+        kind, key_name, opens = mark
+        key = attributes(xml[tag.start : tag.end]).get(key_name)
+        if key is None:
+            continue
+        pair = (kind, key)
+        if opens:
+            opened[pair] = opened.get(pair, 0) + 1
+            if pair in closed:
+                problems.add((kind, key, "end-first"))
+        elif opened.get(pair):
+            opened[pair] -= 1
+        else:
+            closed.add(pair)
+            problems.add((kind, key, "no-begin"))
+    for (kind, key), count in opened.items():
+        if count:
+            problems.add((kind, key, "no-end"))
+    problems -= {(kind, key, "no-begin") for kind, key, problem in problems if problem == "end-first"}
+    return frozenset(problems)
+
+
+_PAIR_PROBLEMS = {
+    "end-first": "its end would come before its begin",
+    "no-begin": "its end would be left without its begin",
+    "no-end": "its begin would be left without its end",
+}
+
+
+def describe_broken_pairs(problems: frozenset[tuple[str, str, str]] | set[tuple[str, str, str]]) -> str:
+    """One sentence for the pairs an edit would break (:func:`broken_pairs`)."""
+
+    kind, key, problem = sorted(problems)[0]
+    more = f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""
+    return (
+        f"the {kind} {key!r} runs over the paragraphs this edit moves or removes: {_PAIR_PROBLEMS[problem]}"
+        f"{more}; move or remove the paragraphs from its begin to its end together, or remove the {kind} first"
+    )
+

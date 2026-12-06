@@ -707,6 +707,7 @@ def apply_body_ops(
     skipped: list[dict[str, Any]] = []
     transcript: list[dict[str, Any]] = []
     changed: set[str] = set()
+    pair_state: dict[str, frozenset[tuple[str, str, str]]] = {}
 
     for op in ops:
         name = str(op.get("op"))
@@ -734,6 +735,16 @@ def apply_body_ops(
             skipped.append(dict(entry))
             transcript.append(entry)
             continue
+        if new_xml != xml:
+            # A field or tracked change running over paragraphs stays begin-then-end whatever the op.
+            before = pair_state[sp] if sp in pair_state else xt.broken_pairs(xml)
+            after = xt.broken_pairs(new_xml)
+            if after - before:
+                entry["status"] = "refused: " + xt.describe_broken_pairs(after - before)
+                skipped.append(dict(entry))
+                transcript.append(entry)
+                continue
+            pair_state[sp] = after
         sections[sp] = new_xml
         changed.add(sp)
         entry.update(detail)

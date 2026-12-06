@@ -104,9 +104,8 @@ def test_a_body_op_whose_result_hancom_would_refuse_leaves_the_file_as_it_was(tm
     assert target.read_bytes() == source
     assert _names(tmp_path) == ["doc.hwpx"]
     assert not result.ok
-    assert result.open_safety["ok"] is False
-    assert result.open_safety["code"] == "open-safety-failed"
-    assert "fieldEnd" in result.open_safety["summary"]
+    # Refused at the op, before the open-safety check (088 S5): the field's end would lose its begin.
+    assert "runs over the paragraphs" in result.skipped[0]["status"]
 
 
 def test_a_body_op_whose_result_hancom_would_refuse_makes_no_new_file(tmp_path: Path) -> None:
@@ -114,7 +113,7 @@ def test_a_body_op_whose_result_hancom_would_refuse_makes_no_new_file(tmp_path: 
     source.write_bytes(_field_over_two_paragraphs())
     out = tmp_path / "out.hwpx"
 
-    result = apply_body_ops(source, [{"op": "delete_paragraph", "index": 1}], output_path=out)
+    result = apply_body_ops(source, [{"op": "delete_paragraph", "index": 1}], output_path=out, partial=False)
 
     assert _names(tmp_path) == ["doc.hwpx"]
     assert not result.ok
