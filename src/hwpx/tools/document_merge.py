@@ -57,6 +57,7 @@ from ..document import HwpxDocument
 from ..errors import HwpxTypeError, HwpxValueError
 from ..opc.package import HwpxPackageError
 from ..oxml.field_marks import field_type_id
+from ..oxml.namespaces import tag_local_name as _local_name
 from ..oxml._document_primitives import (
     IdSource,
     _FONT_FACE_LANG_TO_REF,
@@ -178,10 +179,6 @@ def _validate_merge_policy_axes(
                     "has no measured basis for yet."
                 ),
             )
-
-
-def _local_name(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1] if "}" in tag else tag
 
 
 def _reject_unsupported_references(paragraphs: list[Any]) -> None:
@@ -718,13 +715,47 @@ def _tracked_change_ids(paragraphs: list[Any]) -> list[str]:
     return list(seen)
 
 
+def _referenced_header_binary_ids(source: HwpxDocument, paragraphs: list[Any]) -> set[str]:
+    """Follow the source definitions the merge will copy, before allocating any target IDs."""
+    header = source.parts.headers[0].element
+    if not any(node.get("binaryItemIDRef") for node in header.iter()):
+        return set()
+    ref_kinds = {
+        "styleIDRef": "style", "nextStyleIDRef": "style", "charStyleIDRef": "style",
+        "paraPrIDRef": "paraPr", "charPrIDRef": "charPr", "borderFillIDRef": "borderFill",
+    }
+    kinds = set(ref_kinds.values()) | {"numbering", "bullet"}
+    definitions = {
+        (kind, node.get("id")): node
+        for kind in kinds for node in header.iter(f"{_HH}{kind}")
+    }
+    pending = list(paragraphs)
+    visited: set[tuple[str, str]] = set()
+    binaries: set[str] = set()
+    while pending:
+        for node in pending.pop().iter():
+            if node.get("binaryItemIDRef"):
+                binaries.add(node.attrib["binaryItemIDRef"])
+            for attr, value in node.attrib.items():
+                kind = ref_kinds.get(attr)
+                if attr == "idRef" and node.tag == f"{_HH}heading":
+                    kind = _HEADING_TYPE_TO_CONTAINER_TAG.get(node.get("type", ""))
+                if kind:
+                    key = (kind, value)
+                    if key in definitions and key not in visited:
+                        visited.add(key)
+                        pending.append(definitions[key])
+    return binaries
+
+
 def _reject_what_cannot_be_carried(source: HwpxDocument, paragraphs: list[Any], target: HwpxDocument) -> None:
     """Refuse, before the receiving document is touched, content whose references cannot follow it:
     a picture the source has no data for, tracked changes without a definition in the source's
     header or of a kind that is not written (a character or paragraph shape change), and tracked
     changes whose author would be given a number the receiving document's changes already carry."""
 
-    for item_id in sorted(_used_ids(paragraphs, "binaryItemIDRef")):
+    binaries = _used_ids(paragraphs, "binaryItemIDRef") | _referenced_header_binary_ids(source, paragraphs)
+    for item_id in sorted(binaries):
         _binary_item_data(source, item_id)
     definitions = source.oxml.track_changes
     if any(not node.get("TcId") for paragraph in paragraphs for node in paragraph.iter(*_TRACK_MARKS)):
