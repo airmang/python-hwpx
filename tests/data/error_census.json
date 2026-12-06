@@ -1,13 +1,13 @@
 {
  "codes": {
   "body-op-nested-paragraph": [
-   "body_patch.py:450",
-   "body_patch.py:613"
+   "body_patch.py:347",
+   "body_patch.py:483"
   ],
   "body-op-section-settings": [
-   "body_patch.py:403",
-   "body_patch.py:444",
-   "body_patch.py:495"
+   "body_patch.py:293",
+   "body_patch.py:341",
+   "body_patch.py:388"
   ],
   "cell-border-edit-unsupported": [
    "oxml/table.py:171",
@@ -178,6 +178,10 @@
   ],
   "header-definition-ids-not-places": [
    "oxml/definition_order.py:70"
+  ],
+  "header-definition-missing": [
+   "_xml_text.py:386",
+   "_xml_text.py:391"
   ],
   "heading-level-invalid": [
    "_document/headings.py:52"
@@ -1072,8 +1076,8 @@
   "text-search-empty": [
    "_document/ns/text.py:101",
    "_document/ns/text.py:90",
-   "body_patch.py:314",
-   "body_patch.py:548"
+   "body_patch.py:208",
+   "body_patch.py:426"
   ],
   "text-tracked-deletions-invalid": [
    "tools/exporter.py:812"
@@ -1116,11 +1120,11 @@
  },
  "malformedCodes": [],
  "observed": {
-  "other": 603,
-  "typed": 589,
-  "untyped": 160,
+  "other": 602,
+  "typed": 591,
+  "untyped": 157,
   "untypedByFile": {
-   "body_patch.py": 20,
+   "body_patch.py": 19,
    "form_fit/policy.py": 3,
    "opc/package.py": 1,
    "opc/zip_records.py": 1,
@@ -1138,7 +1142,7 @@
    "oxml/table.py": 15,
    "oxml/utils.py": 3,
    "patch.py": 5,
-   "table_patch.py": 11,
+   "table_patch.py": 9,
    "tools/archive_cli.py": 4,
    "tools/doc_diff.py": 2,
    "tools/object_finder.py": 1,
