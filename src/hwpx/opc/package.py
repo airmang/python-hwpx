@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import logging
 import io
@@ -1325,8 +1326,8 @@ class HwpxPackage:
             list(self._zip_order),
             self._mimetype,
             list(self._rootfiles),
-            self._version,
-            self._manifest_tree,
+            copy.deepcopy(self._version),
+            copy.deepcopy(self._manifest_tree) if self._manifest_tree is not None else None,
             self._spine_cache,
             self._section_paths_cache,
             self._header_paths_cache,
@@ -1934,10 +1935,10 @@ class HwpxPackage:
             dict(self._files),
             list(self._zip_order),
             dict(self._zip_infos),
-            self._manifest_tree,
+            copy.deepcopy(self._manifest_tree) if self._manifest_tree is not None else None,
             self._mimetype,
-            self._rootfiles,
-            self._version,
+            list(self._rootfiles),
+            copy.deepcopy(self._version),
             self._verified_archive_digest,
             self._verified_archive_report,
             self._last_built_archive,
