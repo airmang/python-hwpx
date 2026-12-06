@@ -13,21 +13,20 @@ from hwpx.opc.relationships import (
     is_binary_manifest_item,
     is_linked_file,
 )
-from hwpx.oxml.canonical_defaults import CHAR_PR_ID_REF_UNSET
+from hwpx.oxml import id_references as refs
 
 
-_ATTR_TO_TABLE = {
-    "charPrIDRef": "char_properties",
-    "paraPrIDRef": "paragraph_properties",
-    "styleIDRef": "styles",
-    "nextStyleIDRef": "styles",
-    "charStyleIDRef": "styles",
-    "borderFillIDRef": "border_fills",
-    "bulletIDRef": "bullets",
-    "numberingIDRef": "numberings",
-    "tabPrIDRef": "tab_properties",
-    "binaryItemIDRef": "bin_data",
-    "memoShapeIDRef": "memo_shapes",
+#: The definition table each kind of reference (:mod:`hwpx.oxml.id_references`) is checked against.
+_KIND_TO_TABLE = {
+    "charPr": "char_properties",
+    "paraPr": "paragraph_properties",
+    "style": "styles",
+    "borderFill": "border_fills",
+    "bullet": "bullets",
+    "numbering": "numberings",
+    "tabPr": "tab_properties",
+    "binaryItem": "bin_data",
+    "memoShape": "memo_shapes",
 }
 
 _FONT_REF_ATTR_TO_TABLE = {
@@ -50,27 +49,8 @@ _FONTFACE_LANG_TO_ATTR = {
     "USER": "user",
 }
 
-_ALLOWED_SENTINELS = {
-    # 0xFFFFFFFF (UINT -1): the OWPML "unset charPrIDRef" sentinel, not a dangling id.
-    "charPrIDRef": {str(CHAR_PR_ID_REF_UNSET)},
-    # Every fresh HwpxOxmlDocument's own hp:secPr carries memoShapeIDRef="0"
-    # in its skeleton -- Hancom's own "no memo shape override" default, not
-    # a reference to a real hh:memoPr id="0" entry (this codebase's own
-    # ensure_memo_shape allocator starts ids at 1, never 0, matching real
-    # corpus evidence). _EMPTY_TABLE_IS_ALLOWED already treated this as
-    # harmless *while the memo_shapes table happens to be empty* -- but the
-    # moment any document-wide feature (ensure_memo_shape directly, or
-    # document_merge copying a memo shape) populates that table for an
-    # unrelated reason, this same unconditional skeleton default started
-    # being flagged as dangling, on every document, unconditionally. Found
-    # via document_merge's own MEMO-merge round-trip test (train
-    # 38/cycle 6.10) -- reproduces with nothing but
-    # ``HwpxDocument.new(); doc.styles.ensure_memo_shape()``, no merge
-    # involved at all, confirming this is pre-existing and orthogonal.
-    "memoShapeIDRef": {"0"},
-}
-
-_EMPTY_TABLE_IS_ALLOWED = {"memoShapeIDRef"}
+#: A memo shape reference with no memo shapes defined names nothing to check.
+_EMPTY_TABLE_IS_ALLOWED = {"memoShape"}
 
 
 @dataclass(frozen=True)
@@ -162,7 +142,8 @@ def check_id_integrity(document: Any) -> IdIntegrityReport:
                     continue
                 if attr in BINARY_ITEM_REF_ATTRS:
                     binary_refs.update(bin_ref_aliases(value))
-                table = _table_for_reference(element_name, attr, element)
+                reference = refs.reference_for(element_name, attr)
+                table = _table_for_reference(element, reference)
                 if table is None:
                     if attr.endswith("IDRef") or attr.endswith("IdRef"):
                         ignored.append(
@@ -175,9 +156,10 @@ def check_id_integrity(document: Any) -> IdIntegrityReport:
                             )
                         )
                     continue
-                if value in _ALLOWED_SENTINELS.get(attr, set()):
+                assert reference is not None
+                if value in reference.unset:
                     continue
-                if attr in _EMPTY_TABLE_IS_ALLOWED and not tables.get(table):
+                if reference.kind in _EMPTY_TABLE_IS_ALLOWED and not tables.get(table):
                     ignored.append(
                         IgnoredIDRef(
                             attr=attr,
@@ -382,18 +364,20 @@ def _iter_xml_parts(oxml: Any) -> Iterable[tuple[str, Any]]:
         yield getattr(version, "part_name", "version"), version.element
 
 
-def _table_for_reference(element_name: str, attr: str, element: Any) -> str | None:
-    if element_name == "style" and attr == "paraPrIDRef":
+def _table_for_reference(element: Any, reference: "refs.Reference | None") -> str | None:
+    """The table a reference is checked against: ``None`` for one that names no header definition or
+    package item (a field end's begin, a connector's shape), and for two this check leaves alone -- a
+    character style's paragraph shape (Hancom ignores it) and an outline heading's list."""
+
+    if reference is None:
+        return None
+    if reference.owner == "style" and reference.attribute == "paraPrIDRef":
         if (element.get("type") or "").upper() == "CHAR":
             return None
-    if element_name == "heading" and attr == "idRef":
-        heading_type = (element.get("type") or "").upper()
-        if heading_type == "BULLET":
-            return "bullets"
-        if heading_type == "NUMBER":
-            return "numberings"
+    if reference.kind == "heading" and (element.get("type") or "").upper() not in ("BULLET", "NUMBER"):
         return None
-    return _ATTR_TO_TABLE.get(attr)
+    kind = refs.kind_of(element, reference)
+    return _KIND_TO_TABLE.get(kind) if kind else None
 
 
 def _key_set(mapping: Mapping[Any, Any]) -> set[str]:
