@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-06
+
 ### 더함
 
 - `doc.tables.map()`의 각 표에 `parent`와 `caption`을 더한다. `parent`는 칸 안의 표가 든 칸
