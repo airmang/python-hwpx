@@ -41,25 +41,32 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
 from .errors import HwpxValueError
-from .opc.security import guard_zip_file, read_zip_members
 from .mutation_report import MutationReport, project_byte_splice
+from .opc.security import guard_zip_file, read_zip_members
 from .patch import (
+    _ATTRIBUTE_RE,
+    _FALLBACK_SCOPE,
     _MARKUP_RE,
+    _PARAGRAPH_NAMESPACES,
+    _TAG_NAME_RE,
+    _XML_REFERENCE_RE,
     _apply_edits,
     _escaped_text,
     _finalize,
     _gate_refusal_returns_the_source,
-    _warn_partial_apply,
     _layout_cache_spans,
+    _namespace_declarations,
     _patch_zip_entries,
     _read_source_bytes,
     _refuse_hwp_output,
     _refuse_invalid_text,
-    _written_texts,
     _rewrite_zip_entries,
     _root_namespace_scope,
     _strip_paragraph_layout_cache,
     _text_edit_for_paragraph,
+    _unescape_xml_text,
+    _warn_partial_apply,
+    _written_texts,
 )
 
 __all__ = [
@@ -67,77 +74,55 @@ __all__ = [
     "strip_runs_by_color", "recolor_runs_by_color",
 ]
 
-_P_TOKEN_RE = re.compile(
-    r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>"
-    r"|<hp:p(?:\s(?:[^/>\"']|/(?!>)|\"[^\"]*\"|'[^']*')*)?(/?)>|</hp:p>",
-    re.S,
-)
-_T_CONTENT_RE = re.compile(r"<hp:t(?:\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*)?(?<!/)>(.*?)</hp:t>", re.S)
-_PARA_ID_RE = re.compile(r'(<hp:p\b[^>]*\bid=")(\d+)(")')
-_TBL_RE = re.compile(r"<hp:tbl\b")
-_SEC_PR_RE = re.compile(r"<hp:secPr\b")
 _MAX_CLONE_PARAGRAPHS = 10_000
+_T_CONTENT_RE = re.compile(r"<hp:t(?:\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*)?(?<!/)>(.*?)</hp:t>", re.S)
 
 
-def _holds_section_settings(block: str) -> bool:
-    """구역 정의(``hp:secPr``: 용지·여백·단)를 품은 문단인가. 구역의 첫 문단이
-    이것을 갖고, 한/글은 구역마다 하나를 그 자리에서 읽는다."""
+def _body_elements(xml: str, scope: Mapping[str, str] | None = None) -> Iterator[tuple[str, int, int, int]]:
+    """Yield paragraph-namespace elements with their lexical span and XML depth, in closing order."""
+    namespaces = {**_FALLBACK_SCOPE, **(scope or {})}
+    stack: list[tuple[str, int, dict[str, str]]] = []
+    for markup in _MARKUP_RE.finditer(xml):
+        token = markup.group()
+        if token.startswith(("<!", "<?")):
+            continue
+        name = _TAG_NAME_RE.match(token)
+        if name is None:
+            continue
+        if name.group(1):
+            if not stack:
+                continue
+            local, start, namespaces = stack.pop()
+        else:
+            prefix, _, local = name.group(2).rpartition(":")
+            declared = _namespace_declarations(token, name.end()) if "xmlns" in token else {}
+            active = namespaces | declared if declared else namespaces
+            if active.get(prefix) not in _PARAGRAPH_NAMESPACES:
+                local = ""
+            start = markup.start()
+            if not token.endswith("/>"):
+                stack.append((local, start, namespaces))
+                namespaces = active
+                continue
+        if local:
+            yield local, start, markup.end(), len(stack)
 
-    return _SEC_PR_RE.search(block) is not None
+
+def _block_names(block: str, section: str) -> list[str]:
+    return [name for name, *_ in _body_elements(block, _root_namespace_scope(section))]
 
 
-def _holds_another_paragraph(block: str) -> bool:
-    """글상자·각주·머리말처럼 안에 다른 문단을 품었는가(표가 아니어도)."""
-
-    count = 0
-    for m in _P_TOKEN_RE.finditer(block):
-        if m.group().startswith("<hp:p"):
-            count += 1
-            if count > 1:
-                return True
-    return False
 _SUBLIST_EDGE_RE = re.compile(r"<hp:subList\b[^>]*>|</hp:subList>")
 _SQUEEZE_VALUE_RE = re.compile(r'\blineWrap="(?P<value>SQUEEZE)"')
 
 
 def direct_paragraph_spans(section_xml: str) -> list[tuple[int, int]]:
     """섹션 직속 ``<hp:p>`` 블록들의 (start, end) — 중첩(셀 내부) 문단 제외."""
-    spans: list[tuple[int, int]] = []
-    depth, start = 0, -1
-    for m in _P_TOKEN_RE.finditer(section_xml):
-        token = m.group()
-        if token == "</hp:p>":
-            if depth > 0:
-                depth -= 1
-                if depth == 0 and start >= 0:
-                    spans.append((start, m.end()))
-                    start = -1
-        elif token.startswith("<hp:p"):
-            if m.group(1) == "/":
-                if depth == 0:
-                    spans.append((m.start(), m.end()))
-            else:
-                if depth == 0:
-                    start = m.start()
-                depth += 1
-    return spans
+    return [(a, b) for name, a, b, depth in _body_elements(section_xml) if name == "p" and depth == 1]
 
 
 def _all_paragraph_spans(section_xml: str) -> list[tuple[int, int]]:
-    """모든 깊이의 ``<hp:p>`` 블록 span (셀 내부 포함) — lineseg 무효화 대상 탐색용."""
-    spans: list[tuple[int, int]] = []
-    stack: list[int] = []
-    for m in _P_TOKEN_RE.finditer(section_xml):
-        token = m.group()
-        if token == "</hp:p>":
-            if stack:
-                spans.append((stack.pop(), m.end()))
-        elif token.startswith("<hp:p"):
-            if m.group(1) == "/":
-                spans.append((m.start(), m.end()))
-            else:
-                stack.append(m.start())
-    return spans
+    return [(a, b) for name, a, b, _ in _body_elements(section_xml) if name == "p"]
 
 
 def _all_sublist_spans(section_xml: str) -> list[tuple[int, int]]:
@@ -316,17 +301,49 @@ class BodyOpsResult:
         )
 
 
-def _iter_t_text_segments(xml: str) -> Iterator[tuple[int, int]]:
-    """Yield (start, end) character-data spans inside ``<hp:t>...</hp:t>``, skipping inline markup."""
-    for t in _T_CONTENT_RE.finditer(xml):
-        a, b = t.start(1), t.end(1)
-        cursor = a
-        for markup in _MARKUP_RE.finditer(xml, a, b):
-            if markup.start() > cursor:
-                yield cursor, markup.start()
+def _segment_matches(segment: str, find: str) -> Iterator[tuple[int, int]]:
+    """Match visible characters, walking XML references in parallel to recover source offsets."""
+    decoded = _unescape_xml_text(segment) if "&" in segment else segment
+    entities = _XML_REFERENCE_RE.finditer(segment)
+    entity = next(entities, None)
+    extra = 0
+
+    def source_offset(index: int) -> int:
+        nonlocal entity, extra
+        while entity is not None and entity.start() < index + extra:
+            extra += len(entity.group()) - 1
+            entity = next(entities, None)
+        return index + extra
+
+    hit = decoded.find(find)
+    while hit >= 0:
+        after = hit + len(find)
+        yield source_offset(hit), source_offset(after)
+        hit = decoded.find(find, after)
+
+
+def _text_matches(xml: str, find: str) -> Iterator[tuple[int, int, str]]:
+    """Source spans and the element prefix for matches in a paragraph's text nodes."""
+    for local, start, end, _ in _body_elements(xml):
+        if local != "t":
+            continue
+        markup_iter = _MARKUP_RE.finditer(xml, start, end)
+        opening = next(markup_iter)
+        name = _TAG_NAME_RE.match(opening.group())
+        assert name is not None
+        prefix, colon, _ = name.group(2).rpartition(":")
+        cursor = opening.end()
+        depth = 0
+        for markup in markup_iter:
+            if depth == 0 and cursor < markup.start():
+                for a, b in _segment_matches(xml[cursor:markup.start()], find):
+                    yield cursor + a, cursor + b, prefix + colon
+            tag = markup.group()
+            if tag.startswith("</"):
+                depth -= 1
+            elif not tag.startswith(("<!", "<?")) and not tag.endswith("/>"):
+                depth += 1
             cursor = markup.end()
-        if cursor < b:
-            yield cursor, b
 
 
 def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -339,16 +356,11 @@ def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, An
         )
     replace = str(op.get("replace", ""))
     expected = int(op.get("count", 1))
-    esc_find = html.escape(find, quote=False)
     # A tab goes in as an hp:tab element (Hancom never finishes laying out a
     # raw tab character inside hp:t), a line break as an hp:lineBreak.
-    esc_replace = _escaped_text(replace, b"hp:").decode("utf-8")
-    hits: list[tuple[int, int]] = []
-    for seg_a, seg_b in _iter_t_text_segments(xml):
-        pos = xml.find(esc_find, seg_a, seg_b)
-        while pos != -1:
-            hits.append((pos, pos + len(esc_find)))
-            pos = xml.find(esc_find, pos + len(esc_find), seg_b)
+    hits = list(_text_matches(xml, find))
+    prefixes = {prefix for _, _, prefix in hits}
+    replacements = {prefix: _escaped_text(replace, prefix.encode()).decode() for prefix in prefixes}
     if len(hits) != expected:
         raise ValueError(
             f"replace_text: {find!r} matched {len(hits)} time(s) inside <hp:t> "
@@ -360,12 +372,12 @@ def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, An
     # 클론 문단은 정상). 문단 단위로 묶어 뒤에서부터: 치환 → 캐시 제거 → 재조립.
     para_spans = _all_paragraph_spans(xml)
 
-    by_para: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    by_para: set[tuple[int, int]] = set()
     for hit in hits:
         span = _innermost_span(hit[0], para_spans)
         if span is None:
             raise ValueError("replace_text: match outside any <hp:p> paragraph")
-        by_para.setdefault(span, []).append(hit)
+        by_para.add(span)
 
     # 모듈 취지는 표-밖 본문이지만(위 docstring), <hp:t> 검색은 구조적으로
     # 표 셀 내부까지 닿는다 — 편집된 문단이 셀(subList) 안이면 그 셀의
@@ -396,7 +408,7 @@ def _op_replace_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, An
     edits: list[tuple[int, int, str]] = []
     scope = _root_namespace_scope(xml)
     for pa, pb in outer:
-        local = [(a, b, esc_replace) for a, b in hits if pa <= a < pb]
+        local = [(a, b, replacements[prefix]) for a, b, prefix in hits if pa <= a < pb]
         local += [edit for edit in wrap_edits if pa <= edit[0] and edit[1] <= pb]
         block = xml[pa:pb]
         for a, b, replacement in sorted(local, key=lambda e: e[0], reverse=True):
@@ -420,13 +432,14 @@ def _op_delete_paragraph(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str
         raise ValueError(f"delete_paragraph: index {index} out of range (0..{len(spans) - 1})")
     a, b = spans[index]
     block = xml[a:b]
-    if _holds_section_settings(block):
+    names = _block_names(block, xml)
+    if "secPr" in names:
         raise HwpxValueError(
             "delete_paragraph: paragraph holds the section settings (hp:secPr) — refuse; "
             "clear its text with set_paragraph_text instead",
             code="body-op-section-settings",
         )
-    if _TBL_RE.search(block) and not op.get("allow_tables"):
+    if "tbl" in names and not op.get("allow_tables"):
         raise ValueError(
             "delete_paragraph: paragraph wraps a table — refuse (allow_tables=True to override)"
         )
@@ -446,7 +459,57 @@ def _apply_paragraph_text_edit(paragraph_bytes: bytes, text: str) -> bytes | Non
     return _apply_edits(paragraph_bytes, [(start, end, replacement)])
 
 
-def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+def _clone_xml(block: str, original: Any, copied: Any) -> str:
+    """Splice only refreshed identity attributes and link targets into the original spelling."""
+    originals = (n for n in original.iter() if isinstance(n.tag, str))
+    copies = (n for n in copied.iter() if isinstance(n.tag, str))
+    pairs = zip(originals, copies, strict=True)
+    edits: list[tuple[int, int, str]] = []
+    for markup in _MARKUP_RE.finditer(block):
+        token = markup.group()
+        if token.startswith(("</", "<!", "<?")):
+            continue
+        before, after = next(pairs)
+        if before.attrib != after.attrib:
+            for attr in _ATTRIBUTE_RE.finditer(token):
+                key = attr.group(1)
+                if key not in after.attrib or before.get(key) == after.get(key):
+                    continue
+                a, b = attr.span(2 if attr.group(2) is not None else 3)
+                edits.append((markup.start() + a, markup.start() + b, html.escape(after.attrib[key])))
+            for key in after.attrib:
+                if key in before.attrib:
+                    continue
+                pos = markup.end() - (2 if token.endswith("/>") else 1)
+                edits.append((pos, pos, f' {key}="{html.escape(after.attrib[key])}"'))
+        if before.text != after.text:
+            end = block.index("<", markup.end())
+            if _unescape_xml_text(block[markup.end():end]) != before.text:
+                raise HwpxValueError("insert_paragraph_by_clone: cannot locate the copied link text")
+            edits.append((markup.end(), end, html.escape(after.text, quote=False)))
+    pieces: list[str] = []
+    cursor = 0
+    for a, b, replacement in edits:
+        pieces.extend((block[cursor:a], replacement))
+        cursor = b
+    pieces.append(block[cursor:])
+    return "".join(pieces)
+
+
+def _op_insert_paragraph_by_clone(
+    xml: str, op: Mapping[str, Any], *, sections: Sequence[str] = (),
+) -> tuple[str, dict[str, Any]]:
+    from copy import deepcopy
+
+    from .opc.xml_utils import parse_xml
+    from .oxml._document_primitives import (
+        IdSource,
+        _refresh_copied_paragraph_subtree_ids,
+        keep_ids_clear_of,
+    )
+    from .oxml.namespaces import qn, tag_in_family, tag_local_name
+    from .tools.document_merge import _follow_clones, _refresh_field_and_bookmark_ids
+
     spans = direct_paragraph_spans(xml)
     ref = int(op["ref_index"])
     count = int(op.get("count", 1))
@@ -456,39 +519,52 @@ def _op_insert_paragraph_by_clone(xml: str, op: Mapping[str, Any]) -> tuple[str,
     if count < 1:
         raise ValueError("insert_paragraph_by_clone: count must be >= 1")
     if count > _MAX_CLONE_PARAGRAPHS:
-        raise ValueError(
+        raise HwpxValueError(
             f"insert_paragraph_by_clone: count {count} exceeds maximum {_MAX_CLONE_PARAGRAPHS}"
         )
     if texts and len(texts) != count:
         raise ValueError("insert_paragraph_by_clone: len(texts) must equal count")
     a, b = spans[ref]
     block = xml[a:b]
-    if _TBL_RE.search(block):
+    names = _block_names(block, xml)
+    if "tbl" in names:
         raise ValueError("insert_paragraph_by_clone: ref paragraph wraps a table — refuse")
-    if _holds_section_settings(block):
+    if "secPr" in names:
         raise HwpxValueError(
             "insert_paragraph_by_clone: ref paragraph holds the section settings (hp:secPr) — refuse; "
             "a copy would give the section a second set",
             code="body-op-section-settings",
         )
-    if texts and _holds_another_paragraph(block):
+    if texts and names.count("p") > 1:
         raise HwpxValueError(
             "insert_paragraph_by_clone: ref paragraph holds another paragraph (text box, note) — "
             "refuse to set texts; its inner text would be emptied",
             code="body-op-nested-paragraph",
         )
-    stripped = _strip_paragraph_layout_cache(block.encode("utf-8"), _root_namespace_scope(xml)).decode("utf-8")
-    used_ids: set[int] = {int(m.group(2)) for m in _PARA_ID_RE.finditer(xml)}
+    root = parse_xml(xml.encode("utf-8"))
+    original = [node for node in root if tag_in_family(node.tag, "paragraph") and tag_local_name(node.tag) == "p"][ref]
+    # The identity helpers use the canonical paragraph QName. Only their private model is
+    # normalized; _clone_xml retains the original namespace declarations and tag spelling.
+    for node in original.iter():
+        if tag_in_family(node.tag, "paragraph"):
+            node.tag = qn("paragraph", tag_local_name(node.tag))
+    scope = _root_namespace_scope(xml)
+    ids = IdSource(seed=0)
+    bookmarks: set[str] = set()
+    for section in sections or (xml,):
+        section_root = root if section is xml else parse_xml(section.encode("utf-8"))
+        for node in section_root.iter():
+            keep_ids_clear_of(ids, (node.get("id"), node.get("instid"), node.get("instId")))
+            if tag_in_family(node.tag, "paragraph") and tag_local_name(node.tag) == "bookmark" and node.get("name"):
+                bookmarks.add(node.attrib["name"])
     clones: list[str] = []
     for i in range(count):
-        def _next_id(m: re.Match[str], step: int = i + 1) -> str:
-            candidate = (int(m.group(2)) + step * 100003) & 0x7FFFFFFF
-            while candidate == 0 or candidate in used_ids:
-                candidate = (candidate + 100003) & 0x7FFFFFFF
-            used_ids.add(candidate)
-            return m.group(1) + str(candidate) + m.group(3)
-
-        clone = _PARA_ID_RE.sub(_next_id, stripped)
+        copied = deepcopy(original)
+        _refresh_copied_paragraph_subtree_ids(copied, ids=ids)
+        _refresh_field_and_bookmark_ids([copied], bookmarks, ids=ids)
+        _follow_clones([original], [copied])
+        clone = _clone_xml(block, original, copied)
+        clone = _strip_paragraph_layout_cache(clone.encode(), scope).decode()
         if texts:
             updated = _apply_paragraph_text_edit(clone.encode("utf-8"), str(texts[i]))
             if updated is None:
@@ -516,7 +592,7 @@ def _op_reorder_paragraphs(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[s
         if xml[b0:a1].strip():
             raise ValueError("reorder_paragraphs: non-whitespace content between paragraphs — refuse")
     blocks = [xml[a:b] for a, b in region]
-    if any(source != place and _holds_section_settings(blocks[source]) for place, source in enumerate(order)):
+    if any(source != place and "secPr" in _block_names(blocks[source], xml) for place, source in enumerate(order)):
         raise HwpxValueError(
             "reorder_paragraphs: the paragraph holding the section settings (hp:secPr) would move — refuse",
             code="body-op-section-settings",
@@ -580,13 +656,7 @@ def _op_restyle_text(xml: str, op: Mapping[str, Any], ctx: dict[str, Any]) -> tu
 
     text_color = normalize_color(op.get("text_color", op.get("textColor")))
     drop_italic = bool(op.get("drop_italic", op.get("dropItalic", True)))
-    esc_find = html.escape(find, quote=False)
-    hits: list[int] = []
-    for seg_a, seg_b in _iter_t_text_segments(xml):
-        pos = xml.find(esc_find, seg_a, seg_b)
-        while pos != -1:
-            hits.append(pos)
-            pos = xml.find(esc_find, pos + len(esc_find), seg_b)
+    hits = [start for start, _, _ in _text_matches(xml, find)]
     if len(hits) != expected:
         raise ValueError(
             f"restyle_text: {find!r} matched {len(hits)} time(s) inside <hp:t> (expected {expected})"
@@ -632,9 +702,10 @@ def _op_set_paragraph_text(xml: str, op: Mapping[str, Any]) -> tuple[str, dict[s
         raise ValueError(f"set_paragraph_text: index {index} out of range (0..{len(spans) - 1})")
     a, b = spans[index]
     block = xml[a:b]
-    if _TBL_RE.search(block):
+    names = _block_names(block, xml)
+    if "tbl" in names:
         raise ValueError("set_paragraph_text: paragraph wraps a table — refuse")
-    if _holds_another_paragraph(block):
+    if names.count("p") > 1:
         raise HwpxValueError(
             "set_paragraph_text: paragraph holds another paragraph (text box, note) — refuse; "
             "its inner text would be emptied",
@@ -892,7 +963,9 @@ def apply_body_ops(
             transcript.append(entry)
             continue
         try:
-            if name == "restyle_text":
+            if name == "insert_paragraph_by_clone":
+                new_xml, detail = _op_insert_paragraph_by_clone(xml, op, sections=tuple(sections.values()))
+            elif name == "restyle_text":
                 new_xml, detail = _op_restyle_text(xml, op, ctx)
             else:
                 new_xml, detail = handler(xml, op)
