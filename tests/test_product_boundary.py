@@ -377,7 +377,8 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # +2: the PyInstaller hook, so app bundles carry the package data (_pyinstaller/__init__.py,
     # _pyinstaller/hook-hwpx.py, #889).
     # +1: the one layer the byte-preserving editors read and edit XML text through (_xml_text.py, 088 S3).
-    assert report["classifiedFiles"] == 190
+    # +1: the one table of what each *IDRef names (oxml/id_references.py, 088 S4).
+    assert report["classifiedFiles"] == 191
 
 
 def test_gitless_cli_reproduces_literal_dynamic_import_failure_without_mutating_source(

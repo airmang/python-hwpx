@@ -842,6 +842,12 @@
       "disposition": "core",
       "approvedBy": "owner-approved structural defect-class work (2026-12-07)",
       "rationale": "The one layer the byte-preserving editors (patch, body_patch, table_patch) read and edit a part's XML text through: markup tokens (comments, CDATA and processing instructions skipped, quoted attribute values, self-closing elements, any prefix), element spans, decoded search in hp:t, header definition copies and fresh numbers for copied content. Each editor used to carry its own regular expressions for these, and a reading fixed in one stayed wrong in the others. Format-level only: no workflow, genre or agent policy."
+    },
+    {
+      "path": "src/hwpx/oxml/id_references.py",
+      "disposition": "core",
+      "approvedBy": "owner-approved structural defect-class work (2026-12-07)",
+      "rationale": "One table of what every *IDRef attribute of a HWPX document names (a header definition list, a package item, a field begin, a shape), held against the vendored OWPML schema and the Hancom-saved corpus by tests. The document merge, definition folding and the id-integrity check each kept their own attribute-name table and missed different references (compose charPr prIDRef, a video's imageIDRef/fileIDRef, hp:t charStyleIDRef). Format-level only."
     }
   ],
   "removed": [

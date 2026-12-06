@@ -49,6 +49,18 @@
 
 ### 고침
 
+- 문서 합치기(`append_document`, `insert_document`, `copy_paragraph`)와 `check_id_integrity`가 `*IDRef` 속성이 무엇을
+  가리키는지를 표 하나(`hwpx.oxml.id_references`)로 읽는다. 표는 OWPML 스키마가 선언한 참조 전부와 한/글 저장본에
+  나오는 참조를 시험으로 대조한다. 그래서 다음이 합친 문서에서 원본과 같은 정의를 가리킨다.
+  - 덧말·글자 겹침의 `hp:compose/hp:charPr/@prIDRef`(글자 모양): 전에는 원본 번호 그대로 남아 받는 문서의 다른 글자
+    모양을 가리켰다. 같은 정의로 접을 때도 따라 바뀐다.
+  - 글자 스타일을 가리키는 `hp:t/@charStyleIDRef`, 동영상의 `imageIDRef`·`fileIDRef`, 내장 글꼴의 `binaryItemIDRef`.
+    패키지 밖 파일에 연결된 동영상은 같은 파일에 대한 연결로 옮긴다.
+  - 표가 모르는 이름의 참조를 품은 내용은 받는 문서의 같은 번호를 가리키게 두지 않고
+    `document-merge-unsupported-reference`로 거부한다.
+  - `check_id_integrity`가 `prIDRef`, 쪽 설정의 `outlineShapeIDRef`, 동영상 참조를 검사한다(전에는 "모르는 참조"로
+    넘김). `outlineShapeIDRef="0"`은 번호 문단 모양이 없는 문서에서 한/글이 쓰는 값이라 없는 참조로 세지 않는다.
+    쓰는 곳이 없는 `bulletIDRef`·`numberingIDRef` 항목은 지웠다.
 - 바이트 보존 편집기(`apply_body_ops`, `recolor_runs_by_color`, `strip_runs_by_color`, `fill_cells`와 표 편집)가 XML 글자를
   공용 층 하나로 읽는다. 그래서 다음이 모든 편집기에서 같다.
   - `replace_text`·`restyle_text`가 디코딩한 글자에서 찾는다. `"R&D"`는 파일의 `R&amp;D`를 찾고, `"amp"`나 `"lt;"`는
