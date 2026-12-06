@@ -116,12 +116,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
 
     _warn_duplicate_entries(input_path)
+    source: str | ZipFile | None = None
     try:
         source = _hwpx_source(input_path)
         result = extract_plain(source, include_tables=args.include_tables)
     except Exception as exc:  # noqa: BLE001 - one line for the person at the terminal
         print(f"Error: cannot read {args.input}: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if isinstance(source, ZipFile):
+            source.close()
 
     if args.output:
         Path(args.output).write_text(result, encoding="utf-8")

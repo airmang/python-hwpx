@@ -67,8 +67,10 @@ def _manifest(files: Mapping[str, bytes]) -> tuple[str, list[str], list[tuple[st
     binaries: list[tuple[str, str]] = []
     for item_id, item in items.items():
         href = item.get("href", "")
-        linked = item.get("isEmbeded") == "0" and bool(href) and href not in files and not href.startswith("BinData/")
-        if (href.startswith("BinData/") and href in files) or linked:
+        media_type = (item.get("media-type") or "").lower()
+        linked = item.get("isEmbeded") == "0" and bool(href) and href not in files
+        embedded = (href.startswith("BinData/") or media_type.startswith("image/")) and href in files
+        if embedded or linked:
             binaries.append((item_id or "", href))
     return header, sections, binaries
 
@@ -263,7 +265,11 @@ def _link_doc(head: etree._Element) -> bytes:
     link = head.find(f"{{{_HH}}}docOption/{{{_HH}}}linkinfo")
     if link is None:
         return bytes(524)
-    path = link.get("path", "").encode("utf-16-le", errors="surrogatepass")[:518]
+    path = link.get("path", "").encode("utf-16-le", errors="surrogatepass")
+    if len(path) > 518:
+        path = path[:518]
+        if 0xD800 <= struct.unpack("<H", path[-2:])[0] <= 0xDBFF:
+            path = path[:-2]
     flags = int(link.get("pageInherit") in ("1", "true")) | int(link.get("footnoteInherit") in ("1", "true")) << 1
     return path.ljust(520, b"\0") + struct.pack("<I", flags)
 

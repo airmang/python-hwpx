@@ -243,7 +243,11 @@ class TextExtractor:
                     give_archive_code(error, self._source)
                     raise
                 self._owns_zip = True
-            guard_zip_file(self._zip)
+            try:
+                guard_zip_file(self._zip)
+            except BaseException:
+                self.close()
+                raise
         return self._zip
 
     def close(self) -> None:
