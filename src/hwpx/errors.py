@@ -471,6 +471,7 @@ ERROR_CODES: dict[str, str] = {
     "header-definition-ids-not-places": "머리 정의 목록의 id 가 자리 번호와 맞지 않아(빠지거나 겹침) 정렬해도 한/글과 엔진이 같게 읽지 않는다.",
     "header-definition-missing": "복사할 머리 정의(charPr 등)나 그 목록이 header 에 없다.",
     "text-plain-argument-unknown": "doc.text.plain() 이 받지 않는 키워드 인자다.",
+    "document-copy-count-too-large": "복사 편집에 준 개수만큼 복사하면 표가 격자 100만 자리를, 또는 구역 파트가 리더가 여는 크기(128 MiB)를 넘는다. 복사하기 전에 거부했다.",
     "table-grid-too-large": "파일이 적은 칸 병합(rowSpan·colSpan)이나 표의 행·열 수가 한 칸에 65,535, 표 하나에 격자 100만 자리를 넘는다(실제 표가 아니다).",
     "table-merge-range-invalid": "병합 범위가 표 밖이거나 사각형이 아니거나 'A1:B2' 꼴이 아니다.",
     "table-size-invalid": "새 표의 행·열 수가 1 이상의 int 가 아니다(bool 도 거부).",

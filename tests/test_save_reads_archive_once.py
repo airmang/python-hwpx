@@ -237,3 +237,27 @@ def test_a_style_name_reference_is_still_converted_on_save() -> None:
         section = archive.read("Contents/section0.xml").decode("utf-8")
     assert 'styleIDRef="바탕글"' not in section
     assert 'styleIDRef="0"' in section
+
+
+def test_entries_sharing_a_name_are_each_read_as_themselves() -> None:
+    """A shared read remembers a member by name and where its entry starts: by name alone the second
+    entry under one name was handed the first one's bytes, and the first one's clean parse."""
+
+    import io as _io
+    import zipfile as _zipfile
+
+    from hwpx.opc.security import _SharedReadZipFile, is_known_well_formed, note_well_formed
+
+    buffer = _io.BytesIO()
+    with _zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("dup.xml", b"<a/>")
+        archive.writestr("dup.xml", b"<b/>")
+    shared = _SharedReadZipFile(buffer.getvalue(), {}, set())
+    first, second = shared.infolist()
+    assert shared.shared_payload(first) == b"<a/>"
+    assert shared.shared_payload(second) == b"<b/>"
+    assert shared.read("dup.xml") == _zipfile.ZipFile(_io.BytesIO(buffer.getvalue())).read("dup.xml") == b"<b/>"
+    note_well_formed(shared, first)
+    assert is_known_well_formed(shared, first)
+    assert not is_known_well_formed(shared, second) and not is_known_well_formed(shared, "dup.xml")
+    assert not is_known_well_formed(shared, "missing.xml")
