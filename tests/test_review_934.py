@@ -287,3 +287,67 @@ def test_a_refused_call_saves_the_same_with_or_without_a_profiler(profiled: bool
     assert _write_guard._RUNNING.get() == ()
     again = HwpxDocument.open(io.BytesIO(doc.to_bytes())).paragraphs[-1]
     assert (again.text, len(again.runs)) == ("콜백 글", runs)
+
+
+# -- the fourth round ------------------------------------------------------------------------------
+
+
+def test_a_run_the_argument_moves_lands_where_it_was_moved_and_the_refused_tab_goes() -> None:
+    doc = HwpxDocument.new()
+    paragraph = doc.add_paragraph("A")
+    paragraph.add_run("B")
+    runs = len(paragraph.runs)
+    first = next(run for run in paragraph.element.findall(f"{HP}run") if run.findtext(f"{HP}t") == "A")
+
+    class Width(int):
+        def __str__(self) -> str:
+            paragraph.element.append(first)  # A to the end, past the tab the call put in
+            raise ValueError("no width")
+
+    with pytest.raises(ValueError):
+        paragraph.add_run("\t", tab_widths=[Width(400)])
+
+    out = io.BytesIO()
+    doc.save(out)
+    again = HwpxDocument.open(out.getvalue()).paragraphs[-1]
+    assert again.text == "BA"
+    assert len(again.runs) == runs
+
+
+@pytest.mark.parametrize("hooks", ["cprofile", "cprofile+trace", "trace"])
+def test_a_refused_call_saves_the_same_under_a_python_tracer_too(hooks: str) -> None:
+    import cProfile
+    import sys
+
+    doc, paragraph, node, runs = _paragraph_with_text()
+    seen: list[str] = []
+
+    def trace(frame: Any, event: str, arg: Any) -> Any:
+        seen.append(event)
+        return trace
+
+    class Widths(list):  # type: ignore[type-arg]
+        def __iter__(self) -> Any:
+            node.text = "콜백 글"
+            return iter([-1])
+
+    def edit() -> Any:
+        return paragraph.add_run("\t", tab_widths=Widths([-1]))
+
+    held = sys.gettrace()
+    if "trace" in hooks:
+        sys.settrace(trace)
+    try:
+        with pytest.raises(Exception) as refused:
+            cProfile.Profile().runcall(edit) if "cprofile" in hooks else edit()
+        after = sys.gettrace()
+    finally:
+        sys.settrace(held)
+
+    assert getattr(refused.value, "code", None) == "paragraph-tab-widths"
+    if "trace" in hooks:
+        assert after is trace  # the tracer is handed back as it was, and was told of the call
+        assert "call" in seen and "return" in seen
+    assert _write_guard._RUNNING.get() == ()
+    again = HwpxDocument.open(io.BytesIO(doc.to_bytes())).paragraphs[-1]
+    assert (again.text, len(again.runs)) == ("콜백 글", runs)

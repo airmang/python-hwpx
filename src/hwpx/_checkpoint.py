@@ -577,21 +577,64 @@ def changes_between(before: dict[int, tuple[Any, tuple[Any, ...]]]) -> list[tupl
 
 def _children_moved(old: list[Any], new: list[Any]) -> tuple[list[Any], list[tuple[Any, list[Any]]]]:
     """What happened to a list of children: the ones taken out, and each one put in (or moved) with the
-    children before it in the new list, nearest first, to find its place again."""
+    children before it in the new list, nearest first, to find its place again. Of the children that
+    stayed, the longest run still in their old order counts as staying put; only the rest moved (one
+    child moved to the end moves that child, not every child it went past)."""
 
-    kept = {id(child) for child in old}
-    placed: dict[int, int] = {}
-    # a child that stayed but moved counts as taken out and put in again
-    stayed = [child for child in new if id(child) in kept]
-    order = [child for child in old if any(child is other for other in stayed)]
-    moved = {id(a) for a, b in zip(stayed, order) if a is not b}
-    taken = [child for child in old if id(child) not in {id(c) for c in new} or id(child) in moved]
-    put = []
-    for index, child in enumerate(new):
-        placed[id(child)] = index
-        if id(child) not in kept or id(child) in moved:
-            put.append((child, list(reversed(new[:index]))))
+    at = {id(child): index for index, child in enumerate(old)}
+    stayed = [child for child in new if id(child) in at]
+    still = _in_order(stayed, at)
+    now = {id(child) for child in new}
+    taken = [child for child in old if id(child) not in now or (id(child) in at and id(child) not in still)]
+    put = [
+        (child, list(reversed(new[:index])))
+        for index, child in enumerate(new)
+        if id(child) not in at or id(child) not in still
+    ]
     return taken, put
+
+
+def _in_order(stayed: list[Any], at: dict[int, int]) -> set[int]:
+    """ids of the longest run of *stayed* whose old places (*at*) rise: the children that kept their
+    order (a longest increasing subsequence, n log n)."""
+
+    import bisect
+
+    tails: list[int] = []  # old place ending the best run of each length
+    ends: list[int] = []  # index in *stayed* of that end
+    back: list[int] = [-1] * len(stayed)
+    for index, child in enumerate(stayed):
+        place = at[id(child)]
+        length = bisect.bisect_left(tails, place)
+        if length == len(tails):
+            tails.append(place)
+            ends.append(index)
+        else:
+            tails[length] = place
+            ends[length] = index
+        back[index] = ends[length - 1] if length else -1
+    found: set[int] = set()
+    index = ends[-1] if ends else -1
+    while index >= 0:
+        found.add(id(stayed[index]))
+        index = back[index]
+    return found
+
+
+def without_put(changes: list[tuple[Any, dict[str, Any]]], skip: set[int]) -> list[tuple[Any, dict[str, Any]]]:
+    """*changes* without putting in again the children in *skip* (elements the call itself made before
+    the caller's code ran): a refusal takes those out, whatever the caller's code did around them."""
+
+    if not skip:
+        return changes
+    found = []
+    for node, changed in changes:
+        moved = changed.get("children")
+        if moved is not None:
+            taken, put = moved
+            changed = {**changed, "children": (taken, [(child, before) for child, before in put if id(child) not in skip])}
+        found.append((node, changed))
+    return found
 
 
 def _move_children(node: Any, moved: tuple[list[Any], list[tuple[Any, list[Any]]]]) -> None:

@@ -29,7 +29,7 @@ import sys
 from contextvars import ContextVar
 from typing import Any, Callable
 
-from ._checkpoint import CallMark, changes_between, node_state
+from ._checkpoint import CallMark, changes_between, node_state, without_put
 from .oxml._document_primitives import SameElement
 
 __all__ = ["APPENDS", "NARROWS", "READS", "REACHES", "WRITES", "class_of", "install", "is_guarded"]
@@ -246,9 +246,10 @@ def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None
     changes in what *marks* reach: each time it is entered from hwpx the elements are read, and each time
     it returns to hwpx what changed in them is kept (:meth:`CallMark.keep`), so a refusal puts it back
     after the rest. It watches with ``sys.setprofile``; where a profiler that is no Python function holds
-    that (``cProfile``), with ``sys.settrace``, so a profiled call saves what an unprofiled one does.
-    Returns what stops watching; ``None`` (nothing watched, the call rolls back whole) only when both
-    are held by such tools."""
+    that (``cProfile``), with ``sys.settrace``, handing every event on to a Python trace function that
+    held it before, so a profiled or traced call saves what a plain one does. Returns what stops
+    watching; ``None`` (nothing watched, the call rolls back whole) only when both are held by tools
+    that are no Python functions."""
 
     global _IS_CALLERS
     if _IS_CALLERS is None:
@@ -262,13 +263,21 @@ def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None
         back = frame.f_back
         return back is not None and not is_callers(back)
 
+    # what the marked elements held when watching began: an element the call made after that and before
+    # the caller's code ran (a run it inserts, then reads an argument) is the call's, not the caller's
+    there = {id(node) for mark in marks for node in mark.nodes()}
+    there.update(id(child) for mark in marks for node in mark.nodes() for child in node)
+
     def on_enter() -> None:  # entered from hwpx (a generator resumed too)
         entered.append({id(node): (node, node_state(node)) for mark in marks for node in mark.nodes()})
 
     def on_leave() -> None:
         if entered:
-            changes = changes_between(entered.pop())
+            before = entered.pop()
+            changes = changes_between(before)
             if changes:
+                made = {id(child) for _, state in before.values() for child in state[4]} - there
+                changes = without_put(changes, made)
                 for mark in marks:
                     mark.keep(changes)
 
@@ -283,22 +292,30 @@ def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None
 
         sys.setprofile(profile)
         return lambda: sys.setprofile(profiling)
-    if sys.gettrace() is not None:
-        return None
+    tracing = sys.gettrace()
+    if tracing is not None and not (inspect.isfunction(tracing) or inspect.ismethod(tracing)):
+        return None  # held by a tracer that is no Python function (a C tracer) and a C profiler both
 
-    def leaving(frame: Any, event: str, arg: Any) -> Any:
-        if event == "return":
-            on_leave()
-        return leaving
+    def leaving(inner: Any) -> Any:
+        def local(frame: Any, event: str, arg: Any) -> Any:
+            nonlocal inner
+            if inner is not None:
+                inner = inner(frame, event, arg)
+            if event == "return":
+                on_leave()
+            return local
+
+        return local  # a local trace: it is told when this frame returns, and passes on to the tracer's
 
     def trace(frame: Any, event: str, arg: Any) -> Any:
+        inner = tracing(frame, event, arg) if tracing is not None else None
         if event == "call" and caller_entered(frame):
             on_enter()
-            return leaving  # a local trace: it is told when this frame returns
-        return None
+            return leaving(inner)
+        return inner
 
     sys.settrace(trace)
-    return lambda: sys.settrace(None)
+    return lambda: sys.settrace(tracing)
 
 
 def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
