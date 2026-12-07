@@ -469,7 +469,7 @@ def _build_measured(
     )
     source_archive = getattr(package, "_source_archive", None)
     source_bytes = None if source_archive is None else source_archive.data
-    updates = doc._root.serialize()
+    updates = _serialize(doc)
     # The parts the document changed since the baseline: this save's own, and those a to_bytes() put
     # in the package without moving the baseline (it hands bytes back; it writes nothing).
     predeclared = set(updates) | set(getattr(package, "_declared_since_baseline", None) or ())
@@ -901,7 +901,7 @@ def _to_bytes_raw(
     When ``reset_dirty`` is ``False``, the document remains marked as
     modified after the archive snapshot is generated.
     """
-    updates = doc._root.serialize()
+    updates = _serialize(doc)
     if updates:
         for part_name, payload in updates.items():
             _set_serialized_part(doc._package, part_name, payload)
@@ -924,7 +924,7 @@ def _to_bytes_raw(
 def _to_bytes_for_validation(doc: "HwpxDocument") -> bytes:
     """Serialize current state for document validation without handing bytes to callers."""
 
-    updates = doc._root.serialize()
+    updates = _serialize(doc)
     state = _package_state(doc)
     try:
         return doc._package._save_bytes_unchecked(
@@ -982,3 +982,56 @@ def _mark_save_clean(doc: "HwpxDocument", *, published: bool = True, declared: "
     adopt = getattr(package, "_adopt_last_archive", None)
     if adopt is not None:
         adopt()
+
+
+def _serialize(doc: "HwpxDocument") -> dict[str, bytes]:
+    """``doc._root.serialize()``, after every part whose tree differs from what it was read (or last
+    written) as is marked changed: an edit through ``.element`` or any ``lxml`` element of a part is
+    saved like one through the API, which marks its part itself. It runs before the save's own
+    normalizations, so a part the caller left alone is still not written. What a low-level
+    ``package.set_part`` put in the package is not taken for an edit of the tree."""
+
+    _mark_changed_parts(doc._root, doc._package)
+    updates = doc._root.serialize()
+    from .._checkpoint import _parts
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    for part in _parts(doc._root):
+        element = getattr(part, "_element", None)
+        if getattr(part, "part_name", None) in updates and isinstance(element, etree._Element):
+            part._written_tree = _tree_digest(element)
+    return updates
+
+
+def _mark_changed_parts(root: Any, package: Any) -> None:
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    from .._checkpoint import _parts
+    from ..opc.xml_utils import parse_xml
+
+    opened = getattr(package, "_opened_members", None) or {}
+    for part in _parts(root):
+        element = getattr(part, "_element", None)
+        name = getattr(part, "part_name", None)
+        if part.dirty or not isinstance(element, etree._Element) or not name:
+            continue
+        written = getattr(part, "_written_tree", None)
+        if written is None:
+            data = opened.get(name)
+            if not isinstance(data, bytes):
+                if not package.has_part(name):
+                    continue
+                data = package.read(name)
+            try:
+                written = _tree_digest(parse_xml(data))
+            except (etree.XMLSyntaxError, ValueError, KeyError):  # bytes it cannot read: nothing to compare with
+                continue
+            part._written_tree = written
+        if written != _tree_digest(element):
+            part.mark_dirty()
+
+
+def _tree_digest(element: Any) -> bytes:
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    return hashlib.blake2b(etree.tostring(element), digest_size=16).digest()
