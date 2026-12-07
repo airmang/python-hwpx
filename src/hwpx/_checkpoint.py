@@ -260,7 +260,8 @@ class TailMark:
 
     def restore(self) -> None:
         last = self._last
-        assert last.getparent() is self._node, "added after the end only"
+        if last.getparent() is not self._node:  # a mark taken earlier put the children back already
+            return
         for child in list(last.itersiblings()):
             self._node.remove(child)
 
@@ -380,9 +381,10 @@ class CallMark:
     """What one guarded call can reach, as it is when the call starts. Marks are kept in the order they
     are taken and put back last first, so an element marked twice ends as it was the first time."""
 
-    __slots__ = ("_marks", "_deep", "_shallow", "_documents", "_packages", "_objects")
+    __slots__ = ("_marks", "_deep", "_shallow", "_documents", "_packages", "_objects", "_kept")
 
     def __init__(self) -> None:
+        self._kept: list[tuple[Any, dict[str, Any]]] = []
         self._objects: set[int] = set()
         self._marks: list[Any] = []
         self._deep: set[int] = set()
@@ -514,21 +516,77 @@ class CallMark:
             if all(known is not root for known in self._documents):
                 self._documents.append(root)
 
-    def retake(self) -> None:
-        """Mark everything this call marked again, as it is now: the caller's own code just ran inside
-        the call (an argument read, a hook) and may have edited the document straight on its elements.
-        That edit is not this call's to undo when it is refused."""
+    def nodes(self) -> list[Any]:
+        """Every element a mark of this call holds (the elements of a marked subtree as they were)."""
 
-        fresh = [_mark_again(mark) for mark in self._marks]
-        self._marks = [mark for mark in fresh if mark is not None]
+        found: list[Any] = []
+        for mark in self._marks:
+            if isinstance(mark, (ShallowMark, TailMark)):
+                found.append(mark._node)
+            elif isinstance(mark, SubtreeMark):
+                found.extend(mark._nodes if mark._fallback is None else (node for node, *_ in mark._fallback._nodes))
+            elif isinstance(mark, TreeMark):
+                found.extend(node for node, *_ in mark._nodes)
+        return found
+
+    def keep(self, changes: list[tuple[Any, dict[str, Any]]]) -> None:
+        """What the caller's own code changed while the call ran (an argument read, a hook): each element
+        with the parts of it that changed, as they became. A refusal puts the rest back and then these:
+        the caller's edit is not the call's to undo."""
+
+        self._kept.extend(changes)
 
     def restore(self) -> None:
         for mark in reversed(self._marks):
             mark.restore()
+        for node, changed in self._kept:
+            _put_back(node, changed)
         for root in self._documents:
             clear = getattr(root, "invalidate_char_property_cache", None)
             if clear is not None:
                 clear()
+
+
+def node_state(node: Any) -> tuple[Any, ...]:
+    """An element's tag, attributes, text, tail and children, to tell what changed in it."""
+
+    return node.tag, (dict(node.attrib) if isinstance(node.tag, str) else None), node.text, node.tail, list(node)
+
+
+_FIELDS = ("tag", "attrib", "text", "tail", "children")
+
+
+def changes_between(before: dict[int, tuple[Any, tuple[Any, ...]]]) -> list[tuple[Any, dict[str, Any]]]:
+    """Each element of *before* (``id`` -> element and :func:`node_state`) that changed since, with the
+    parts of it that did, as they are now."""
+
+    found = []
+    for node, was in before.values():
+        now = node_state(node)
+        if now != was:
+            changed = {}
+            for name, old, new in zip(_FIELDS, was, now):
+                if name == "children":
+                    if len(old) != len(new) or any(a is not b for a, b in zip(old, new)):
+                        changed[name] = new
+                elif old != new:
+                    changed[name] = new
+            found.append((node, changed))
+    return found
+
+
+def _put_back(node: Any, changed: dict[str, Any]) -> None:
+    if "tag" in changed:
+        node.tag = changed["tag"]
+    if "attrib" in changed and changed["attrib"] is not None:
+        node.attrib.clear()
+        node.attrib.update(changed["attrib"])
+    if "text" in changed:
+        node.text = changed["text"]
+    if "children" in changed:
+        _put_children(node, changed["children"])
+    if "tail" in changed:
+        node.tail = changed["tail"]
 
 
 def _mark_again(mark: Any) -> Any:

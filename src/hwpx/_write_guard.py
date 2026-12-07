@@ -29,7 +29,7 @@ import sys
 from contextvars import ContextVar
 from typing import Any, Callable
 
-from ._checkpoint import CallMark
+from ._checkpoint import CallMark, changes_between, node_state
 from .oxml._document_primitives import SameElement
 
 __all__ = ["APPENDS", "NARROWS", "READS", "REACHES", "WRITES", "class_of", "install", "is_guarded"]
@@ -192,22 +192,25 @@ def _from_hwpx(module: Any) -> bool:
 
 
 #: Value types whose methods run no code of the caller's while a call reads them.
-_PLAIN = (str, bytes, bytearray, int, float, complex, bool, type(None), range, slice)
-_CONTAINERS = (list, tuple, dict, set, frozenset)
+#: Value types whose methods run no code of the caller's while a call reads them: these types exactly,
+#: not a subclass (a ``str`` subclass may define ``count``).
+_PLAIN = frozenset({str, bytes, bytearray, int, float, complex, bool, type(None), range, slice})
+_CONTAINERS = frozenset({list, tuple, dict, set, frozenset})
 
 
 def _runs_callers_code(values: Any, depth: int = 0) -> bool:
-    """Whether reading *values* can run code of the caller's: a function, a generator, or an object of
-    a class from outside hwpx (a custom iterable, a ``__str__``), at any depth of the plain containers."""
+    """Whether reading *values* can run code of the caller's: a function, a generator, a subclass of a
+    built-in type, or an object of a class from outside hwpx (a custom iterable, a ``__str__``), at any
+    depth of the plain containers."""
 
     for value in values:
-        if isinstance(value, _PLAIN):
-            continue
         kind = type(value)
+        if kind in _PLAIN:
+            continue
         if kind in _CONTAINERS:
             items = list(dict.items(value)) if kind is dict else kind.__iter__(value)
             flat = (part for item in items for part in (item if kind is dict else (item,)))
-            if depth < 4 and _runs_callers_code(flat, depth + 1):
+            if depth >= 4 or _runs_callers_code(flat, depth + 1):
                 return True
             continue
         module = getattr(kind, "__module__", "") or ""
@@ -217,7 +220,7 @@ def _runs_callers_code(values: Any, depth: int = 0) -> bool:
     return False
 
 
-_STDLIB_VALUE_MODULES = frozenset({"pathlib", "decimal", "fractions", "datetime", "enum", "uuid", "lxml.etree"})
+_STDLIB_VALUE_MODULES = frozenset({"pathlib", "decimal", "fractions", "datetime", "uuid", "lxml.etree"})
 
 
 def _caller_frames() -> Callable[[Any], bool]:
@@ -238,25 +241,38 @@ def _caller_frames() -> Callable[[Any], bool]:
 _IS_CALLERS: Callable[[Any], bool] | None = None
 
 
-def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None]:
-    """While the call runs, mark again what *marks* reach each time code of the caller's returns into
-    hwpx (``sys.setprofile``): what it did to the document stays when the call is refused. Returns what
-    stops watching."""
+def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None] | None:
+    """While the call runs, note what code of the caller's that runs inside it (an argument read, a hook)
+    changes in what *marks* reach (``sys.setprofile``): each time it is entered from hwpx the elements are
+    read, and each time it returns to hwpx what changed in them is kept (:meth:`CallMark.keep`), so a
+    refusal puts it back after the rest. Returns what stops watching; ``None`` (nothing watched, the
+    call rolls back whole) under a profiler this cannot run beside (``cProfile``'s is no Python callable).
+    """
 
     global _IS_CALLERS
     if _IS_CALLERS is None:
         _IS_CALLERS = _caller_frames()
     is_callers = _IS_CALLERS
     before = sys.getprofile()
+    if before is not None and not (inspect.isfunction(before) or inspect.ismethod(before)):
+        return None
+    entered: list[dict[int, Any]] = []
 
     def watch(frame: Any, event: str, arg: Any) -> None:
         if before is not None:
             before(frame, event, arg)
-        if event == "return" and is_callers(frame):
-            back = frame.f_back
-            if back is not None and not is_callers(back):
+        if event not in ("call", "return") or not is_callers(frame):
+            return
+        back = frame.f_back
+        if back is None or is_callers(back):
+            return
+        if event == "call":  # entered from hwpx (a generator resumed too)
+            entered.append({id(node): (node, node_state(node)) for mark in marks for node in mark.nodes()})
+        elif entered:
+            changes = changes_between(entered.pop())
+            if changes:
                 for mark in marks:
-                    mark.retake()
+                    mark.keep(changes)
 
     sys.setprofile(watch)
 
@@ -294,28 +310,22 @@ def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
         if reaches is not None:
             reaches(mark, args, kwargs)
         token = _RUNNING.set((*running, mark))
-        # an argument that runs the caller's code while the call reads it may edit the document itself
-        stop = (
-            _watching_the_callers_code((*running, mark))
-            if _runs_callers_code(args[1:] if args else ()) or _runs_callers_code(kwargs.values())
-            else None
-        )
+        stop: Callable[[], None] | None = None
         try:
-            result = func(*args, **kwargs)
-            if stop is not None:  # the call ran: nothing of the caller's runs inside it any more
-                stop()
-                stop = None
+            # an argument that runs the caller's code while the call reads it may edit the document itself
+            if _runs_callers_code(args[1:] if args else ()) or _runs_callers_code(kwargs.values()):
+                stop = _watching_the_callers_code((*running, mark))
+            try:
+                result = func(*args, **kwargs)
+            finally:
+                if stop is not None:  # nothing of the caller's runs inside the call any more
+                    stop()
             if outermost and _refuse_after is not None:
                 _refuse_after(name)
         except BaseException:
-            if stop is not None:
-                stop()
-                stop = None
             mark.restore()
             raise
         finally:
-            if stop is not None:
-                stop()
             _RUNNING.reset(token)
         if foreign:
             running[0].rebase(mark)

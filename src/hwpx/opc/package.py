@@ -1733,6 +1733,7 @@ class HwpxPackage:
         preserve-what-you-give-it convention for every other field.
         """
 
+        edited = self._manifest_tree_edited()  # before this call changes the tree
         metadata_el = self._metadata_element(create=True)
         # create=True always returns an element -- an internal invariant, not
         # a user-facing error condition, so this narrows the type for mypy
@@ -1775,12 +1776,13 @@ class HwpxPackage:
             for meta_el in metas:
                 meta_el.text = value or None
 
-        self._persist_metadata(metadata_el)
+        self._persist_metadata(metadata_el, edited=edited)
 
     def _clear_named_meta(self, names: Iterable[str]) -> list[str]:
         """Empty every ``opf:meta`` whose ``name`` is one of *names* -- each copy of a key -- and return the
         name of each one that held a value, in document order. Missing fields are not created."""
 
+        edited = self._manifest_tree_edited()  # before this call changes the tree
         metadata_el = self._metadata_element(create=False)
         if metadata_el is None:
             return []
@@ -1796,7 +1798,7 @@ class HwpxPackage:
                 child.remove(grandchild)
             child.text = None
         if cleared:
-            self._persist_metadata(metadata_el)
+            self._persist_metadata(metadata_el, edited=edited)
         return cleared
 
     def clear_document_metadata(
@@ -1821,6 +1823,7 @@ class HwpxPackage:
         no metadata block.
         """
 
+        edited = self._manifest_tree_edited()  # before this call changes the tree
         metadata_el = self._metadata_element(create=False)
         if metadata_el is None:
             return []
@@ -1841,7 +1844,7 @@ class HwpxPackage:
             cleared.append(key)
 
         if cleared:
-            self._persist_metadata(metadata_el)
+            self._persist_metadata(metadata_el, edited=edited)
         return cleared
 
     def add_manifest_item(
@@ -1900,10 +1903,15 @@ class HwpxPackage:
         self._persist_manifest()
         return True
 
-    def _persist_metadata(self, metadata_el: etree._Element) -> None:
+    def _persist_metadata(self, metadata_el: etree._Element, *, edited: bool = False) -> None:
         """Write a change of ``opf:metadata`` alone: only the text of the fields that changed moves
-        (:func:`_splice_metadata`); a part that cannot be edited so is written from the tree."""
+        (:func:`_splice_metadata`); a part that cannot be edited so is written from the tree. When the
+        tree was *edited* before the call (straight on its elements), the whole tree is written, with
+        the change spliced in after (:meth:`_persist_manifest_tree`), so neither is lost."""
 
+        if edited:
+            self._persist_manifest_tree()
+            return
         path = self.main_content.full_path
         current = self._files.get(self._normalize_path(path))
         spliced = None if current is None else _splice_metadata(current, metadata_el)
@@ -1918,6 +1926,41 @@ class HwpxPackage:
             self._manifest_tree = tree
         # the tree as the package wrote it: what a save compares it with to find an edit made on it
         self._manifest_tree_written = None if self._manifest_tree is None else _digest_of(self._manifest_tree)
+
+    def _manifest_tree_edited(self) -> bool:
+        """Whether the manifest tree differs from what this package last wrote of it (or, never written,
+        read): an edit made straight on its elements, not written yet."""
+
+        tree = self._manifest_tree
+        if tree is None:
+            return False
+        written = getattr(self, "_manifest_tree_written", None)
+        if written is None:
+            data = (getattr(self, "_opened_members", None) or {}).get(self._normalize_path(self.main_content.full_path))
+            if not isinstance(data, bytes):
+                return False
+            try:
+                written = _digest_of(parse_xml(data))
+            except (etree.XMLSyntaxError, ValueError):
+                return False
+        return written != _digest_of(tree)
+
+    def _persist_manifest_tree(self) -> None:
+        """Write the whole manifest tree, then splice its metadata into what was written (a field the
+        file keeps as its own element is spliced, as :meth:`_persist_metadata` does), keeping the tree."""
+
+        tree = self._manifest_tree
+        if tree is None:
+            return
+        path = self.main_content.full_path
+        self.set_part(path, tree)
+        current = self._files.get(self._normalize_path(path))
+        metadata_el = tree.find("opf:metadata", OPF_NS)
+        spliced = None if current is None or metadata_el is None else _splice_metadata(current, metadata_el)
+        if spliced is not None and spliced != current:
+            self.write(path, spliced)
+        self._manifest_tree = tree
+        self._manifest_tree_written = _digest_of(tree)
 
     def _persist_manifest(self) -> None:
         """Write the in-memory manifest tree back to the package."""

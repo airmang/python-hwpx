@@ -165,3 +165,76 @@ def test_a_cell_turned_vertical_loses_its_caches() -> None:
         saved = HwpxDocument.open(io.BytesIO(doc.to_bytes()))
 
     assert cache_elements(list(saved.oxml.sections[0].element.iter(f"{HP}tc"))[place]) == []
+
+
+# -- the second round ------------------------------------------------------------------------------
+
+
+def _paragraph_with_text() -> tuple[HwpxDocument, Any, Any, int]:
+    doc = HwpxDocument.new()
+    paragraph = doc.add_paragraph("원래 글")
+    return doc, paragraph, next(paragraph.element.iter(f"{HP}t")), len(paragraph.runs)
+
+
+def test_a_str_subclass_argument_that_edits_the_text_keeps_its_edit() -> None:
+    doc, paragraph, node, runs = _paragraph_with_text()
+
+    class Text(str):
+        def count(self, *args: Any) -> int:
+            node.text = "str 콜백"
+            return super().count(*args)
+
+    with pytest.raises(Exception) as refused:
+        paragraph.add_run(Text("\t"), tab_widths=[-1])
+    assert getattr(refused.value, "code", None) == "paragraph-tab-widths"
+    assert node.text == "str 콜백"
+    assert len(paragraph.runs) == runs
+
+
+def test_a_refused_add_run_leaves_no_tab_in_the_saved_file_and_the_callers_edit_in_it() -> None:
+    doc, paragraph, node, runs = _paragraph_with_text()
+
+    class Width(int):
+        def __str__(self) -> str:
+            node.text = "int 콜백"
+            raise ValueError("no width")
+
+    class Widths(list):  # type: ignore[type-arg]
+        pass
+
+    with pytest.raises(ValueError):
+        paragraph.add_run("\t", tab_widths=Widths([Width(400)]))
+
+    out = io.BytesIO()
+    doc.save(out)
+    again = HwpxDocument.open(out.getvalue()).paragraphs[-1]
+    assert again.text == "int 콜백"
+    assert len(again.runs) == runs
+
+
+def test_a_call_under_cprofile_runs_and_leaves_no_guard_behind() -> None:
+    import cProfile
+
+    doc, paragraph, _node, runs = _paragraph_with_text()
+
+    class Widths(list):  # type: ignore[type-arg]
+        pass
+
+    run = cProfile.Profile().runcall(paragraph.add_run, "\t", tab_widths=Widths([400]))
+
+    assert run is not None and len(paragraph.runs) == runs + 1
+    assert _write_guard._RUNNING.get() == ()
+
+
+def test_a_manifest_edit_made_before_the_metadata_is_written_is_saved_with_it() -> None:
+    doc = HwpxDocument.open(FORM)
+    lang = "{http://www.w3.org/XML/1998/namespace}lang"
+    next(doc.oxml.manifest.iter("{*}title")).set(lang, "ko")
+    doc.parts.set_document_metadata(creator="검토자")
+
+    out = io.BytesIO()
+    doc.save(out)
+
+    again = HwpxDocument.open(out.getvalue())
+    assert next(again.oxml.manifest.iter("{*}title")).get(lang) == "ko"
+    assert again.parts.metadata.creator == "검토자"
