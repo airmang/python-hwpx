@@ -1916,6 +1916,8 @@ class HwpxPackage:
             tree = self._manifest_tree
             self.write(path, spliced)
             self._manifest_tree = tree
+        # the tree as the package wrote it: what a save compares it with to find an edit made on it
+        self._manifest_tree_written = None if self._manifest_tree is None else _digest_of(self._manifest_tree)
 
     def _persist_manifest(self) -> None:
         """Write the in-memory manifest tree back to the package."""
@@ -2520,3 +2522,9 @@ class HwpxPackage:
             self._files[self.MIMETYPE_PATH],
             ZIP_STORED,
         )
+
+
+def _digest_of(tree: Any) -> bytes:
+    """A digest of *tree* as it serialises (the manifest, to tell an edit made on it since)."""
+
+    return hashlib.blake2b(etree.tostring(tree), digest_size=16).digest()

@@ -681,6 +681,7 @@ def save(
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
     try:
+        _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
         _warn_about_tables_cut_at_page_end(doc)
         _check_what_hancom_reads_differently(doc)
@@ -856,6 +857,7 @@ def to_bytes(
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
     try:
+        _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
         _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, _open_safety = _build_measured(doc, reset_dirty=False)
@@ -996,7 +998,7 @@ def _serialize(doc: "HwpxDocument") -> dict[str, bytes]:
     from .._checkpoint import _parts
     from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
-    for part in _parts(doc._root):
+    for part in (*_parts(doc._root), _Manifest(doc._root, doc._package)):
         element = getattr(part, "_element", None)
         if getattr(part, "part_name", None) in updates and isinstance(element, etree._Element):
             part._written_tree = _tree_digest(element)
@@ -1010,7 +1012,8 @@ def _mark_changed_parts(root: Any, package: Any) -> None:
     from ..opc.xml_utils import parse_xml
 
     opened = getattr(package, "_opened_members", None) or {}
-    for part in _parts(root):
+    manifest = _Manifest(root, package)
+    for part in (*_parts(root), manifest):
         element = getattr(part, "_element", None)
         name = getattr(part, "part_name", None)
         if part.dirty or not isinstance(element, etree._Element) or not name:
@@ -1029,6 +1032,51 @@ def _mark_changed_parts(root: Any, package: Any) -> None:
             part._written_tree = written
         if written != _tree_digest(element):
             part.mark_dirty()
+
+
+class _Manifest:
+    """The manifest (``content.hpf``) seen as a part: its tree, its name, whether it is marked changed.
+    It is compared with what the package holds for it now: the package writes the document's own
+    manifest changes into its bytes as they are made (the metadata, spliced byte for byte), so those
+    bytes, not the ones read, are what an edit of the tree differs from."""
+
+    def __init__(self, root: Any, package: Any = None) -> None:
+        self._root = root
+        self._package = package
+        self.part_name = getattr(root, "_manifest_path", None)
+        self._element = getattr(root, "_manifest", None)  # None: no manifest tree, nothing to compare
+
+    @property
+    def dirty(self) -> bool:
+        return bool(getattr(self._root, "_manifest_dirty", False))
+
+    def mark_dirty(self) -> None:
+        self._root._manifest_dirty = True
+
+    @property
+    def _written_tree(self) -> Any:
+        """The manifest tree as the package last wrote it, or else as it was read."""
+
+        from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+        from ..opc.xml_utils import parse_xml
+
+        package = self._package
+        written = getattr(package, "_manifest_tree_written", None)
+        if written is not None:
+            return written
+        data = (getattr(package, "_opened_members", None) or {}).get(self.part_name)
+        if not isinstance(data, bytes):
+            return None
+        try:
+            return _tree_digest(parse_xml(data))
+        except (etree.XMLSyntaxError, ValueError, KeyError):
+            return None
+
+    @_written_tree.setter
+    def _written_tree(self, value: Any) -> None:
+        if self._package is not None:
+            self._package._manifest_tree_written = value
 
 
 def _tree_digest(element: Any) -> bytes:

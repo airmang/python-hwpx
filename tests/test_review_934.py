@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The cases the owner's review of #934 found, each as it was reported."""
+
+from __future__ import annotations
+
+import io
+import time
+import warnings
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from lxml import etree
+
+from hwpx import HwpxDocument, _write_guard
+from hwpx.oxml._line_caches import cache_elements
+
+HANCOM = Path(__file__).parent / "fixtures" / "hancom_saved"
+FORM = HANCOM / "formfit_glyph_cells.hwpx"
+HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+
+
+class Refused(BaseException):
+    pass
+
+
+def _refusing(name: str) -> None:
+    raise Refused(name)
+
+
+@contextmanager
+def _refused_after_its_last_step() -> Any:
+    _write_guard._refuse_after = _refusing
+    try:
+        with pytest.raises(Refused):
+            yield
+    finally:
+        _write_guard._refuse_after = None
+
+
+def _section_bytes(doc: HwpxDocument) -> bytes:
+    return etree.tostring(doc.oxml.sections[0].element)
+
+
+def test_what_an_argument_wrote_while_it_was_read_stays_when_the_call_is_refused() -> None:
+    doc = HwpxDocument.new()
+    paragraph = doc.add_paragraph("원래 글")
+    node = next(paragraph.element.iter(f"{HP}t"))
+    runs = len(paragraph.runs)
+
+    class Widths:
+        def __iter__(self) -> Any:
+            node.text = "콜백이 쓴 글"
+            yield -1
+
+    with pytest.raises(Exception) as refused:
+        paragraph.add_run("\t", tab_widths=Widths())
+    assert getattr(refused.value, "code", None) == "paragraph-tab-widths"
+    assert node.text == "콜백이 쓴 글"
+    assert len(paragraph.runs) == runs
+
+
+@pytest.mark.parametrize("extra", ["comment", "element"])
+def test_a_refusal_puts_korean_comments_and_names_back_as_they_were(extra: str) -> None:
+    doc = HwpxDocument.open(FORM)
+    paragraph = doc.paragraphs[0]
+    if extra == "comment":
+        paragraph.element.append(etree.Comment("검토 메모"))
+    else:
+        etree.SubElement(paragraph.element, "{urn:x}확장").text = "값"
+    before = _section_bytes(doc)
+
+    with pytest.raises(TypeError):
+        paragraph.add_run("x", attributes={"bad": 1})
+
+    assert _section_bytes(doc) == before
+
+
+def test_a_manifest_edited_on_its_tree_is_saved() -> None:
+    doc = HwpxDocument.open(FORM)
+    next(doc.oxml.manifest.iter("{*}title")).text = "새 문서명"
+
+    again = HwpxDocument.open(io.BytesIO(doc.to_bytes()))
+
+    assert next(again.oxml.manifest.iter("{*}title")).text == "새 문서명"
+
+
+def test_a_header_reordered_on_its_tree_is_checked_before_the_save() -> None:
+    doc = HwpxDocument.open(FORM)
+    shapes = next(doc.oxml.headers[0].element.iter("{*}charProperties"))
+    first, second = (next(node for node in shapes if node.get("id") == ident) for ident in ("0", "1"))
+    shapes.remove(second)
+    shapes.insert(list(shapes).index(first), second)
+
+    with pytest.warns(UserWarning, match="header-definition-ids-not-places|where Hancom reads"):
+        doc.to_bytes()
+
+
+@pytest.mark.parametrize("on", ["section", "document"])
+def test_a_refused_clear_layout_cache_puts_the_caches_back(on: str) -> None:
+    doc = HwpxDocument.open(FORM)
+    section = doc.oxml.sections[0]
+    before = _section_bytes(doc)
+    assert len(cache_elements(section.element)) == 73
+
+    with _refused_after_its_last_step():
+        (section if on == "section" else doc.oxml).clear_layout_cache()
+
+    assert _section_bytes(doc) == before
+    assert not section.dirty
+
+
+def test_a_refused_add_paragraph_on_a_long_body_takes_off_only_the_new_paragraph() -> None:
+    doc = HwpxDocument.new()
+    for index in range(50):
+        doc.add_paragraph(f"문단 {index}")
+    before = _section_bytes(doc)
+
+    with _refused_after_its_last_step():
+        doc.add_paragraph("거부됨")
+
+    assert _section_bytes(doc) == before
+
+
+def _appending(count: int) -> float:
+    doc = HwpxDocument.new()
+    for index in range(count):
+        doc.add_paragraph(f"p{index}")
+    started = time.perf_counter()
+    for _ in range(100):
+        doc.add_paragraph("new")
+    return time.perf_counter() - started
+
+
+def test_adding_a_paragraph_costs_no_more_on_a_long_body() -> None:
+    short, long = min(_appending(100) for _ in range(2)), min(_appending(5000) for _ in range(2))
+    assert long < short * 3 + 0.05, (short, long)  # was ~25x before the review: the whole body was listed
+
+
+def _cached_texts(doc: HwpxDocument) -> int:
+    saved = HwpxDocument.open(io.BytesIO(doc.to_bytes()))
+    return sum(len(cache_elements(section.element)) for section in saved.oxml.sections)
+
+
+def test_columns_given_other_widths_take_the_body_caches() -> None:
+    doc = HwpxDocument.open(HANCOM / "columns_unequal_widths_written_as_shares.hwpx")
+    before = _cached_texts(doc)
+    sizes = list(doc.oxml.sections[0].element.iter(f"{HP}colSz"))
+    sizes[0].set("width", "4000")
+    sizes[1].set("width", "27997")
+
+    assert before > 0
+    assert _cached_texts(doc) == 0
+
+
+def test_a_cell_turned_vertical_loses_its_caches() -> None:
+    doc = HwpxDocument.open(FORM)
+    cells = list(doc.oxml.sections[0].element.iter(f"{HP}tc"))
+    place, cell = next((index, cell) for index, cell in enumerate(cells) if cell.find(f".//{HP}linesegarray") is not None)
+    cell.find(f"{HP}subList").set("textDirection", "VERTICAL")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        saved = HwpxDocument.open(io.BytesIO(doc.to_bytes()))
+
+    assert cache_elements(list(saved.oxml.sections[0].element.iter(f"{HP}tc"))[place]) == []

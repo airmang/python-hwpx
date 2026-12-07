@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import os
 import sys
 from contextvars import ContextVar
 from typing import Any, Callable
@@ -31,7 +32,7 @@ from typing import Any, Callable
 from ._checkpoint import CallMark
 from .oxml._document_primitives import SameElement
 
-__all__ = ["NARROWS", "READS", "REACHES", "WRITES", "class_of", "install", "is_guarded"]
+__all__ = ["APPENDS", "NARROWS", "READS", "REACHES", "WRITES", "class_of", "install", "is_guarded"]
 
 #: The marks of the guarded calls running now, outermost first.
 _RUNNING: ContextVar[tuple[CallMark, ...]] = ContextVar("hwpx_write_guard", default=())
@@ -190,9 +191,85 @@ def _from_hwpx(module: Any) -> bool:
     return isinstance(module, str) and (module == "hwpx" or module.startswith("hwpx."))
 
 
+#: Value types whose methods run no code of the caller's while a call reads them.
+_PLAIN = (str, bytes, bytearray, int, float, complex, bool, type(None), range, slice)
+_CONTAINERS = (list, tuple, dict, set, frozenset)
+
+
+def _runs_callers_code(values: Any, depth: int = 0) -> bool:
+    """Whether reading *values* can run code of the caller's: a function, a generator, or an object of
+    a class from outside hwpx (a custom iterable, a ``__str__``), at any depth of the plain containers."""
+
+    for value in values:
+        if isinstance(value, _PLAIN):
+            continue
+        kind = type(value)
+        if kind in _CONTAINERS:
+            items = list(dict.items(value)) if kind is dict else kind.__iter__(value)
+            flat = (part for item in items for part in (item if kind is dict else (item,)))
+            if depth < 4 and _runs_callers_code(flat, depth + 1):
+                return True
+            continue
+        module = getattr(kind, "__module__", "") or ""
+        if _from_hwpx(module) or module in _STDLIB_VALUE_MODULES:
+            continue
+        return True
+    return False
+
+
+_STDLIB_VALUE_MODULES = frozenset({"pathlib", "decimal", "fractions", "datetime", "enum", "uuid", "lxml.etree"})
+
+
+def _caller_frames() -> Callable[[Any], bool]:
+    import sysconfig
+
+    roots = tuple({sysconfig.get_paths()[key] for key in ("stdlib", "platstdlib")})
+    own = os.path.dirname(os.path.abspath(__file__))
+
+    def is_callers(frame: Any) -> bool:
+        filename = frame.f_code.co_filename
+        if filename.startswith(own) or filename.startswith(roots) or filename.startswith("<frozen"):
+            return False
+        return not _from_hwpx(frame.f_globals.get("__name__"))
+
+    return is_callers
+
+
+_IS_CALLERS: Callable[[Any], bool] | None = None
+
+
+def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None]:
+    """While the call runs, mark again what *marks* reach each time code of the caller's returns into
+    hwpx (``sys.setprofile``): what it did to the document stays when the call is refused. Returns what
+    stops watching."""
+
+    global _IS_CALLERS
+    if _IS_CALLERS is None:
+        _IS_CALLERS = _caller_frames()
+    is_callers = _IS_CALLERS
+    before = sys.getprofile()
+
+    def watch(frame: Any, event: str, arg: Any) -> None:
+        if before is not None:
+            before(frame, event, arg)
+        if event == "return" and is_callers(frame):
+            back = frame.f_back
+            if back is not None and not is_callers(back):
+                for mark in marks:
+                    mark.retake()
+
+    sys.setprofile(watch)
+
+    def stop() -> None:
+        sys.setprofile(before)
+
+    return stop
+
+
 def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
     reaches = REACHES.get(name)
     narrow = NARROWS.get(name)
+    appends = APPENDS.get(name)
 
     @functools.wraps(func)
     def rolls_back(*args: Any, **kwargs: Any) -> Any:
@@ -202,6 +279,9 @@ def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
         # a call the caller's own code makes while another runs (an argument read, a warning hook) is the
         # caller's edit, not part of the call it runs inside: it is marked as a call of its own
         foreign = not outermost and not _from_hwpx(sys._getframe(1).f_globals.get("__name__"))
+        appended = appends(args, kwargs) if appends is not None and args else None
+        if appended is not None and next(iter(appended), None) is not None:
+            mark.tail(appended)  # before anything marks the section's paragraphs one level
         cells = narrow(args, kwargs) if narrow is not None and args else None
         if cells is None:
             _mark_objects(mark, args, state=outermost or foreign)
@@ -214,14 +294,28 @@ def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
         if reaches is not None:
             reaches(mark, args, kwargs)
         token = _RUNNING.set((*running, mark))
+        # an argument that runs the caller's code while the call reads it may edit the document itself
+        stop = (
+            _watching_the_callers_code((*running, mark))
+            if _runs_callers_code(args[1:] if args else ()) or _runs_callers_code(kwargs.values())
+            else None
+        )
         try:
             result = func(*args, **kwargs)
+            if stop is not None:  # the call ran: nothing of the caller's runs inside it any more
+                stop()
+                stop = None
             if outermost and _refuse_after is not None:
                 _refuse_after(name)
         except BaseException:
+            if stop is not None:
+                stop()
+                stop = None
             mark.restore()
             raise
         finally:
+            if stop is not None:
+                stop()
             _RUNNING.reset(token)
         if foreign:
             running[0].rebase(mark)
@@ -607,7 +701,12 @@ def _section_settings(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) 
             if not hasattr(section.element, "getparent"):  # an xml.etree tree: marked whole
                 mark.deep(section.element)
                 continue
-            for settings in section.element.iterfind(f"{HP}p/{HP}run/{HP}secPr"):
+            # Hancom keeps them in the first paragraph; a section that has them elsewhere is looked through
+            first = section.element.find(f"{HP}p")
+            found = [] if first is None else first.findall(f"{HP}run/{HP}secPr")
+            if not found:
+                found = section.element.findall(f"{HP}p/{HP}run/{HP}secPr")
+            for settings in found:
                 paragraph = settings.getparent().getparent()
                 for run in paragraph.iterfind(f"{HP}run"):
                     if run.find(f"{HP}secPr") is not None or run.find(f"{HP}ctrl") is not None:
@@ -667,6 +766,26 @@ def _headers(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
     for root in mark.documents:
         for header in getattr(root, "_headers", ()):
             mark.deep(header.element)
+
+
+def _layout_caches(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+    """Each paragraph holding a line cache under the receiver (a section, or every section of a document),
+    one level: what clearing the caches takes out."""
+
+    from .oxml._line_caches import cache_elements
+
+    receiver = args[0] if args else None
+    element = getattr(receiver, "element", None)
+    if element is not None and hasattr(element, "getparent") and not hasattr(receiver, "sections"):
+        roots = [element]
+    else:
+        roots = [section.element for root in mark.documents for section in getattr(root, "_sections", ())]
+    for root in roots:
+        if not hasattr(root, "getparent"):
+            mark.deep(root)
+            continue
+        for cache in cache_elements(root):
+            mark.shallow(cache.getparent())
 
 
 def _everything(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
@@ -729,7 +848,36 @@ _MOVES = ("copy_to", "move_to", "copy_after")
 
 #: "key.member" -> what the call reaches past the objects it is made on or handed (see
 #: :class:`~hwpx._checkpoint.CallMark`): a function ``(mark, args, kwargs)`` that marks it.
+def _appended_section(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
+    """The section element an ``add_paragraph`` appends to (``None``: not known before the call, which
+    then marks as usual)."""
+
+    receiver = args[0]
+    if hasattr(receiver, "_add_paragraph") and hasattr(receiver, "part_name"):  # a section
+        return receiver.element
+    root = getattr(receiver, "_root", receiver)
+    target = getattr(root, "_target_section", None)
+    if target is None:
+        return None
+    try:
+        section = target(kwargs.get("section"))
+    except Exception:  # the call refuses it itself, before writing
+        return None
+    element = getattr(section, "element", None)
+    return element if hasattr(element, "getparent") else None
+
+
+#: Calls that only add paragraphs after a section's last: its paragraphs are marked by their count.
+APPENDS: dict[str, Callable[[tuple[Any, ...], dict[str, Any]], Any]] = {
+    "root.add_paragraph": _appended_section,
+    "model.Document.add_paragraph": _appended_section,
+    "model.Section.add_paragraph": _appended_section,
+}
+
+
 REACHES: dict[str, _Reach] = {
+    "model.Section.clear_layout_cache": _layout_caches,
+    "model.Document.clear_layout_cache": _layout_caches,
     **{f"namespaces.page.{name}": _section_settings for name in WRITES["namespaces.page"]},
     **{f"model.SectionProperties.{name}": _section_settings for name in WRITES["model.SectionProperties"]},
     "namespaces.tracking.accept": _tracked_changes,

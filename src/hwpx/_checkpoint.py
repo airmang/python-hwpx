@@ -246,6 +246,25 @@ class ShallowMark:
         _put_children(node, self._children)
 
 
+class TailMark:
+    """An element's last child now: put back by taking off what was added after it. Only for a call that
+    adds at the end and changes no child it finds, on an element that holds children; one that does more
+    is marked with a :class:`ShallowMark` (``tests/test_refusal_rolls_back.py`` holds each to it). It
+    neither counts nor lists the children (lxml counts by walking them all)."""
+
+    __slots__ = ("_node", "_last")
+
+    def __init__(self, node: Any) -> None:
+        self._node = node
+        self._last = node[-1]
+
+    def restore(self) -> None:
+        last = self._last
+        assert last.getparent() is self._node, "added after the end only"
+        for child in list(last.itersiblings()):
+            self._node.remove(child)
+
+
 def _put_children(node: Any, children: list[Any]) -> None:
     current = list(node)
     if len(current) != len(children) or any(a is not b for a, b in zip(current, children)):
@@ -290,7 +309,7 @@ class SubtreeMark:
             self._fallback = TreeMark(root)
             return
         self._nodes = list(root.iter())
-        self._data = etree.tostring(root, with_tail=False)
+        self._data = etree.tostring(root, with_tail=False, encoding="UTF-8")  # a comment or a name keeps its letters
 
     def restore(self) -> None:
         if self._fallback is not None:
@@ -436,6 +455,17 @@ class CallMark:
         self._objects.add(key)
         self._marks.append(StateMark(obj))
 
+    def tail(self, element: Any) -> None:
+        """*element*'s children as far as the call only adds after them (:class:`TailMark`); it is not
+        marked :meth:`shallow` afterwards. For a call that appends to a long list (a section's
+        paragraphs): it costs nothing for the length of the list."""
+
+        key = id(element)
+        if key in self._shallow:
+            return
+        self._shallow.add(key)
+        self._marks.append(TailMark(element))
+
     def shallow(self, element: Any) -> None:
         key = id(element)
         if key in self._shallow:
@@ -484,6 +514,14 @@ class CallMark:
             if all(known is not root for known in self._documents):
                 self._documents.append(root)
 
+    def retake(self) -> None:
+        """Mark everything this call marked again, as it is now: the caller's own code just ran inside
+        the call (an argument read, a hook) and may have edited the document straight on its elements.
+        That edit is not this call's to undo when it is refused."""
+
+        fresh = [_mark_again(mark) for mark in self._marks]
+        self._marks = [mark for mark in fresh if mark is not None]
+
     def restore(self) -> None:
         for mark in reversed(self._marks):
             mark.restore()
@@ -506,6 +544,8 @@ def _mark_again(mark: Any) -> Any:
         return TreeMark(mark._nodes[0][0])
     if isinstance(mark, StateMark):
         return StateMark(mark._obj)
+    if isinstance(mark, TailMark):
+        return TailMark(mark._node)
     if isinstance(mark, _PackageMark):
         return _PackageMark(mark._package, mark._package._snapshot_state())
     return None

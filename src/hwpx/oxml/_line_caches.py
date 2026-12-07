@@ -627,7 +627,9 @@ class TrackedCaches:
 #: the header definitions a paragraph names (an ``id`` attribute on each)
 _DEFINITIONS = frozenset({"charPr", "paraPr", "style"})
 #: what sets the page a section's body (and its headers, footers and notes) is laid out on
-_PAGE = frozenset({"pagePr", "margin", "colPr"})
+_PAGE = frozenset({"pagePr", "margin", "colPr", "colSz"})
+#: a text list's attributes that change how its lines run (a cell or text box turned vertical, wrapping)
+_FLOW = ("textDirection", "lineWrap")
 
 
 def _page_settings(section: Any) -> list[bytes]:
@@ -640,6 +642,8 @@ def _page_settings(section: Any) -> list[bytes]:
             for held in run:
                 if _local(held) not in ("secPr", "ctrl"):
                     continue
+                if _local(held) == "secPr":
+                    found.append(repr([(name, held.get(name)) for name in _FLOW]).encode())
                 for node in held:
                     if _local(node) in _PAGE:
                         found.append(_attributes(node))
@@ -759,14 +763,15 @@ class LayoutContext:
         node = paragraph.getparent()
         while node is not None:
             if _local(node) == "subList":
+                flow = repr([(name, node.get(name)) for name in _FLOW]).encode()
                 holder = node.getparent()
                 if holder is not None and _local(holder) == "tc":
                     row = holder.getparent()
                     table = None if row is None else row.getparent()
-                    return b"cell" + _widths(holder, *_CELL) + (b"" if table is None else _widths(table, *_TABLE))
+                    return b"cell" + flow + _widths(holder, *_CELL) + (b"" if table is None else _widths(table, *_TABLE))
                 if holder is not None and _local(holder) == "drawText":
                     shape = holder.getparent()
-                    return b"shape" + _widths(holder, *_TEXT_BOX) + (b"" if shape is None else _widths(shape, *_SHAPE))
+                    return b"shape" + flow + _widths(holder, *_TEXT_BOX) + (b"" if shape is None else _widths(shape, *_SHAPE))
                 # a header, footer or note: laid out on the page
             node = node.getparent()
         return b"page" + self._page

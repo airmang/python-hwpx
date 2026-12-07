@@ -99,10 +99,10 @@ def test_a_cache_that_still_fits_is_left_alone_and_a_hand_edit_is_an_edit() -> N
     assert target.element.find(f"{HP}linesegarray") is not None
     t = target.element.find(f"{HP}run/{HP}t")
     etree.SubElement(t, f"{HP}lineBreak").tail = "덧"  # by hand, section not marked changed
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with pytest.warns(UserWarning, match=r"stale-line-cache-dropped"):
         saved = reopened.to_bytes()
-    # the save finds the edit (7.3): it is written, and the cache read with the paragraph before it goes
+    # the save finds the edit (7.3) before its checks: the cache the line break outgrew is dropped with
+    # the warning a section marked changed gets, and the edit is written
     assert target.element.find(f"{HP}linesegarray") is None
     assert "덧" in HwpxDocument.open(io.BytesIO(saved)).paragraphs[[p.text for p in reopened.paragraphs].index(target.text)].text
 
