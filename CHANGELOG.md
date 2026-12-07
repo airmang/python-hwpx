@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-07
+
 ### 더함
 
 - `hwpx.opc.security.ArchiveReader`: 바깥에서 온 ZIP을 한 예산으로 읽는 리더. 열 때 `guard_zip_file`을 한 번 하고,
@@ -30,6 +32,8 @@
 
 ### 바꿈
 
+- 크기: `hwpx.opc`가 12% 늘었다(바깥 ZIP을 한 예산으로 읽는 `ArchiveReader`). 최상위는 6% 늘었다(바이트 보존 편집기가 함께 쓰는
+  XML 글자 층, 다른 문서를 들여오다 거부되면 되돌리는 체크포인트). `import hwpx`가 싣는 모듈은 95개에서 96개가 됐다. 전체 소스는 1.8% 늘었다.
 - 호출자가 개수를 주는 복사 편집(`insert_paragraph_by_clone`, `insert_row_by_clone`, `insert_column_by_clone`,
   `insert_block_by_clone`, `clone_table`)이 복사하기 전에 결과 크기를 잰다. 표가 1,000,000칸을 넘거나 구역 파트가 리더가
   여는 크기(128 MiB)를 넘으면 그 op를 `document-copy-count-too-large`로 거부한다. 전에는 복사본을 다 만든 뒤에야 표를 거부하거나
