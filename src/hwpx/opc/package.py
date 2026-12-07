@@ -1930,10 +1930,10 @@ class HwpxPackage:
         tree and ``version.xml`` are trees a change may edit in place: their elements are marked
         (:class:`~hwpx._checkpoint.TreeMark`), and put back on the same elements (#926)."""
 
-        from .._checkpoint import StateMark, TreeMark
+        from .._checkpoint import StateMark, SubtreeMark, TreeMark
 
         trees = tuple(
-            TreeMark(tree)
+            SubtreeMark(tree) if hasattr(tree, "getparent") else TreeMark(tree)
             for tree in (self._manifest_tree, getattr(self._version, "_element", None))
             if tree is not None
         )

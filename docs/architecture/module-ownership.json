@@ -844,6 +844,12 @@
       "rationale": "The one rule for a change that is refused: every edit that brings another document's content in (append_document, insert_document, cross-document paragraph copy, range copy and move, object copy and move) takes a checkpoint of the documents it changes and puts it back when anything is raised. XML trees go back onto their own elements, so elements a caller holds stay the document's. Each step used to undo (or not undo) its own work, and a refusal left the work of the steps before it. Document-model behavior only: no workflow, genre or agent policy."
     },
     {
+      "path": "src/hwpx/_write_guard.py",
+      "disposition": "core",
+      "approvedBy": "owner-approved structural defect-class work (2026-12-07)",
+      "rationale": "The same rule for every public call that writes: each method and settable property of the contract that changes the document is wrapped once, marks what the call can reach, and puts it back when the call is refused anywhere, so no entry point keeps the rule by hand. Which calls write and what each reaches is listed beside it and held to the public surface lock. Document-model behavior only: no workflow, genre or agent policy."
+    },
+    {
       "path": "src/hwpx/_xml_text.py",
       "disposition": "core",
       "approvedBy": "owner-approved structural defect-class work (2026-12-07)",

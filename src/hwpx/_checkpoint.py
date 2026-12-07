@@ -96,10 +96,11 @@ class StateMark:
     """An object's attributes as they are now, with the items of each list, dict, set (and the state of
     each random source) it holds: :meth:`restore` puts them back, in the same containers."""
 
-    __slots__ = ("_obj", "_attrs", "_slots", "_contents")
+    __slots__ = ("_obj", "_cls", "_attrs", "_slots", "_contents")
 
     def __init__(self, obj: Any) -> None:
         self._obj = obj
+        self._cls = type(obj)  # a memo folded into its field becomes a field memo
         self._attrs = dict(getattr(obj, "__dict__", {}))
         self._slots = {name: getattr(obj, name) for name in _slot_names(obj)}
         self._contents = [
@@ -107,6 +108,8 @@ class StateMark:
         ]
 
     def restore(self) -> None:
+        if type(self._obj) is not self._cls:
+            self._obj.__class__ = self._cls
         for value, contents in self._contents:
             if contents is not None:
                 _refill(value, contents)
@@ -200,3 +203,320 @@ def all_or_nothing(*docs: Any) -> Iterator[None]:
         for checkpoint in checkpoints:
             checkpoint.restore()
         raise
+
+
+# -- a public call that writes: the same rule, at the cost of what the call can reach -----------------
+#
+# A Checkpoint marks every element of the document, which is what a merge needs and far more than a
+# call on one paragraph or one cell does: marking a document of 60,000 elements costs about a fifth of
+# a second, and setting a run's text twenty microseconds. A guarded public call (:func:`guarded_call`)
+# marks what it can reach instead: the document's own state and package as a Checkpoint does, the
+# root of every part with the lists the header keeps its definitions in (one level each), each object
+# it was handed down to its last element (:class:`SubtreeMark`), and the elements above each of those
+# (one level each). What a call reaches beyond that is named for it where it is guarded
+# (:mod:`hwpx._write_guard`), and ``tests/test_refusal_rolls_back.py`` refuses every guarded call
+# after its last step to find what is not.
+
+
+class ShallowMark:
+    """One element as it is now -- tag, attributes, text, tail and which children it holds, in order --
+    but not what is inside those children."""
+
+    __slots__ = ("_node", "_tag", "_attrib", "_text", "_tail", "_children")
+
+    def __init__(self, node: Any) -> None:
+        self._node = node
+        self._tag = node.tag
+        self._attrib = dict(node.attrib) if isinstance(node.tag, str) else None
+        self._text = node.text
+        self._tail = node.tail
+        self._children = list(node)
+
+    def restore(self) -> None:
+        node = self._node
+        if node.tag != self._tag:
+            node.tag = self._tag
+        if self._attrib is not None and dict(node.attrib) != self._attrib:
+            node.attrib.clear()
+            node.attrib.update(self._attrib)
+        if node.text != self._text:
+            node.text = self._text
+        if node.tail != self._tail:
+            node.tail = self._tail
+        _put_children(node, self._children)
+
+
+def _put_children(node: Any, children: list[Any]) -> None:
+    current = list(node)
+    if len(current) != len(children) or any(a is not b for a, b in zip(current, children)):
+        for child in current:
+            node.remove(child)
+        node.extend(children)
+
+
+_SUBTREE_PARSER: Any = None
+
+
+def _subtree_parser() -> Any:
+    global _SUBTREE_PARSER
+    if _SUBTREE_PARSER is None:
+        from lxml import etree
+
+        # what the marked bytes were written from: a tree, parsed already -- nothing to fetch or expand
+        _SUBTREE_PARSER = etree.XMLParser(
+            resolve_entities=False, no_network=True, huge_tree=True, remove_blank_text=False,
+            strip_cdata=False, remove_comments=False, remove_pis=False,
+        )
+    return _SUBTREE_PARSER
+
+
+class SubtreeMark:
+    """Every element under *root* (itself included) as it is now, like :class:`TreeMark`, kept as the
+    list of the elements and the bytes the subtree serialises to: both are made in C, at about a fifth of
+    the cost of :class:`TreeMark`. :meth:`restore` reads the bytes back and puts each element back as the
+    element at its place in them says. An lxml tree only; one holding an entity reference is marked
+    with a :class:`TreeMark`."""
+
+    __slots__ = ("_nodes", "_data", "_tail", "_fallback")
+
+    def __init__(self, root: Any) -> None:
+        from lxml import etree
+
+        self._fallback: TreeMark | None = None
+        self._nodes: list[Any] = []
+        self._data = b""
+        self._tail = root.tail
+        if next(root.iter(etree.Entity), None) is not None:
+            self._fallback = TreeMark(root)
+            return
+        self._nodes = list(root.iter())
+        self._data = etree.tostring(root, with_tail=False)
+
+    def restore(self) -> None:
+        if self._fallback is not None:
+            self._fallback.restore()
+            return
+        from lxml import etree
+
+        old_root = etree.fromstring(self._data, _subtree_parser())
+        olds = list(old_root.iter())
+        nodes = self._nodes
+        assert len(olds) == len(nodes), "a serialised subtree reads back to the same nodes"
+        place = {id(old): index for index, old in enumerate(olds)}
+        for index, (node, old) in enumerate(zip(nodes, olds)):
+            if isinstance(old.tag, str):
+                if node.tag != old.tag:
+                    node.tag = old.tag
+                attrib = dict(old.attrib)
+                if dict(node.attrib) != attrib:
+                    node.attrib.clear()
+                    node.attrib.update(attrib)
+            if node.text != old.text:
+                node.text = old.text
+            tail = self._tail if index == 0 else old.tail
+            if node.tail != tail:
+                node.tail = tail
+            _put_children(node, [nodes[place[id(child)]] for child in old])
+
+
+def _is_lxml(node: Any) -> bool:
+    return hasattr(node, "getparent")
+
+
+#: Every XML document made in this process and still alive (:func:`remember_document`), so that the
+#: document an element is in can be found from the element (:func:`_owner_document`).
+_LIVE_DOCUMENTS: "weakref.WeakSet[Any]" = weakref.WeakSet()
+_DOCUMENT_OF_ROOT: dict[int, Any] = {}
+
+
+def remember_document(document: Any) -> None:
+    """Note an XML document of a :class:`~hwpx.document.HwpxDocument` (it does so when it is made)."""
+
+    _LIVE_DOCUMENTS.add(document)
+
+
+def _part_roots(document: Any) -> list[Any]:
+    # ``_element`` and not the ``element`` property: this runs for every guarded call, over every live
+    # document, so it calls nothing of the parts.
+    return [getattr(part, "_element", None) for part in _parts(document)]
+
+
+def _owner_document(element: Any) -> Any:
+    """The XML document (``HwpxOxmlDocument``) whose part *element* is in, or ``None``."""
+
+    root = element.getroottree().getroot()
+    held = _DOCUMENT_OF_ROOT.get(id(root))
+    document = held() if held is not None else None
+    if document is not None and any(part is root for part in _part_roots(document)):
+        return document
+    for document in list(_LIVE_DOCUMENTS):
+        if any(part is root for part in _part_roots(document)):
+            _DOCUMENT_OF_ROOT[id(root)] = weakref.ref(document)
+            return document
+    _DOCUMENT_OF_ROOT.pop(id(root), None)
+    return None
+
+
+class CallMark:
+    """What one guarded call can reach, as it is when the call starts. Marks are kept in the order they
+    are taken and put back last first, so an element marked twice ends as it was the first time."""
+
+    __slots__ = ("_marks", "_deep", "_shallow", "_documents", "_packages", "_objects")
+
+    def __init__(self) -> None:
+        self._objects: set[int] = set()
+        self._marks: list[Any] = []
+        self._deep: set[int] = set()
+        self._shallow: set[int] = set()
+        self._documents: list[Any] = []
+        self._packages: list[Any] = []
+
+    @property
+    def documents(self) -> tuple[Any, ...]:
+        """The XML documents marked so far."""
+
+        return tuple(self._documents)
+
+    # what is marked ------------------------------------------------------------------------------
+    def document(self, root: Any, facade: Any = None, *, state: bool = True) -> None:
+        """The XML document *root* (and its facade): with *state*, its own state, its parts' state, its id
+        source and its package; always the root of each part, one level down, and the lists of the
+        header."""
+
+        if root is None or any(known is root for known in self._documents):
+            return
+        self._documents.append(root)
+        marks = self._marks
+        if state:
+            if facade is None:
+                held = getattr(root, "_facade", None)
+                facade = held() if held is not None else None
+            if facade is not None:
+                marks.append(StateMark(facade))
+                doc_ids = getattr(facade, "_id_source", None)
+                if doc_ids is not None and doc_ids is not getattr(root, "_id_source", None):
+                    marks.append(StateMark(doc_ids))
+            marks.append(StateMark(root))
+            ids = getattr(root, "_id_source", None)
+            if ids is not None:
+                marks.append(StateMark(ids))
+            package = getattr(getattr(root, "_manifest_source", None), "__self__", None)
+            if package is None and facade is not None:
+                package = getattr(facade, "_package", None)
+            snapshot = getattr(package, "_snapshot_state", None)
+            if snapshot is not None and all(known is not package for known in self._packages):
+                self._packages.append(package)
+                marks.append(_PackageMark(package, snapshot()))
+        for part in _parts(root):
+            if state:
+                marks.append(StateMark(part))
+                tracked = getattr(part, "_tracked_caches", None)
+                if tracked is not None:
+                    marks.append(StateMark(tracked))
+            element = getattr(part, "element", None)
+            if element is None:
+                continue
+            self.shallow(element)
+        for header in getattr(root, "_headers", ()) or ():
+            for child in header.element:
+                self.shallow(child)
+                for grandchild in child:  # hh:refList's lists (fontfaces, charProperties ...)
+                    self.shallow(grandchild)
+                    if isinstance(grandchild.tag, str) and grandchild.tag.endswith("}fontfaces"):
+                        for fontface in grandchild:
+                            self.shallow(fontface)
+
+    def state(self, obj: Any) -> None:
+        """The attributes of an object the call is made on or handed (a memo that a call folds into its
+        field holds the field's element afterwards)."""
+
+        key = id(obj)
+        if key in self._objects:
+            return
+        self._objects.add(key)
+        self._marks.append(StateMark(obj))
+
+    def shallow(self, element: Any) -> None:
+        key = id(element)
+        if key in self._shallow:
+            return
+        self._shallow.add(key)
+        self._marks.append(ShallowMark(element))
+
+    def deep(self, element: Any) -> None:
+        """*element* and everything in it, and each element above it one level."""
+
+        key = id(element)
+        if key in self._deep:
+            return
+        lxml = _is_lxml(element)
+        if lxml:
+            for above in element.iterancestors():
+                if id(above) in self._deep:
+                    break
+            else:
+                above = None
+            if above is None:
+                self._marks.append(SubtreeMark(element))
+            for parent in element.iterancestors():
+                self.shallow(parent)
+        else:
+            self._marks.append(TreeMark(element))
+        self._deep.add(key)
+
+    def adopt(self, inner: "CallMark") -> None:
+        """Take on the marks of a call made inside this one, which ran without error: when this call is
+        refused, what that call changed is put back too (to how it was when that call started)."""
+
+        self._marks.extend(inner._marks)
+        for root in inner._documents:
+            if all(known is not root for known in self._documents):
+                self._documents.append(root)
+
+    def rebase(self, inner: "CallMark") -> None:
+        """Take what a call made inside this one by the caller's own code reached (an argument that edits
+        the document while it is read, a warning hook) as it is now that the call ran, ahead of every
+        other mark: when this call is refused, that edit stays, since it is not this call's to undo."""
+
+        fresh = [_mark_again(mark) for mark in inner._marks]
+        self._marks[:0] = [mark for mark in fresh if mark is not None]
+        for root in inner._documents:
+            if all(known is not root for known in self._documents):
+                self._documents.append(root)
+
+    def restore(self) -> None:
+        for mark in reversed(self._marks):
+            mark.restore()
+        for root in self._documents:
+            clear = getattr(root, "invalidate_char_property_cache", None)
+            if clear is not None:
+                clear()
+
+
+def _mark_again(mark: Any) -> Any:
+    """A new mark of what *mark* marked, as it is now."""
+
+    if isinstance(mark, ShallowMark):
+        return ShallowMark(mark._node)
+    if isinstance(mark, SubtreeMark):
+        if mark._fallback is not None:
+            return TreeMark(mark._fallback._nodes[0][0])
+        return SubtreeMark(mark._nodes[0])
+    if isinstance(mark, TreeMark):
+        return TreeMark(mark._nodes[0][0])
+    if isinstance(mark, StateMark):
+        return StateMark(mark._obj)
+    if isinstance(mark, _PackageMark):
+        return _PackageMark(mark._package, mark._package._snapshot_state())
+    return None
+
+
+class _PackageMark:
+    __slots__ = ("_package", "_state")
+
+    def __init__(self, package: Any, state: Any) -> None:
+        self._package = package
+        self._state = state
+
+    def restore(self) -> None:
+        self._package._restore_state(self._state)
