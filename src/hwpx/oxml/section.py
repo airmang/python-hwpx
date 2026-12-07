@@ -899,9 +899,14 @@ class HwpxOxmlSection:
         """
 
         tracked = self._tracked_caches
-        if tracked is None or (not self._dirty and not force):
+        if tracked is None:
             return 0
-        return tracked.judge_all(self._element, about_to_rebuild=rebuilding, rebuilt=rebuilt)
+        from ._line_caches import layout_context_of
+
+        context = layout_context_of(self, tracked)
+        if not self._dirty and not force and (context is None or tracked.lays_out_alike(context, self._element)):
+            return 0
+        return tracked.judge_all(self._element, about_to_rebuild=rebuilding, rebuilt=rebuilt, context=context)
 
     def _remember_source(self, source_xml: bytes) -> None:
         """Note the part's bytes and its line caches as read, before anything edits the tree.
