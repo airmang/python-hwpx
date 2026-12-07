@@ -973,6 +973,16 @@ def copy_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, to: Any, of
     """``paragraph.copy_range``."""
 
     start, end, offset = _range_args(paragraph, start, end, to, offset)
+    if paragraph.section.document is to.section.document:
+        return _copy_range(paragraph, start, end, to, offset)
+    from .._checkpoint import all_or_nothing
+
+    # into another document: a refusal at any step leaves that document as it was before the call (#926)
+    with all_or_nothing(to.section.document):
+        return _copy_range(paragraph, start, end, to, offset)
+
+
+def _copy_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, to: Any, offset: Any) -> tuple[int, int]:
     units = list(_units(paragraph.element))
     held = _held(units, start, end)
     _refuse_place(paragraph, start, end, to, offset, held, copying=True)
@@ -1008,8 +1018,12 @@ def move_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, to: Any, of
     if to.element is paragraph.element and offset in (start, end):
         return (start, end)  # it lands where it is
     if paragraph.section.document is not to.section.document:
-        position = copy_range(paragraph, start, end, to, offset)
-        delete_range(paragraph, start, end, "remove")
+        from .._checkpoint import all_or_nothing
+
+        # both documents change: a refusal at any step leaves each as it was before the call (#926)
+        with all_or_nothing(to.section.document, paragraph.section.document):
+            position = _copy_range(paragraph, start, end, to, offset)
+            delete_range(paragraph, start, end, "remove")
         return position
     runs_before = _runs(paragraph.element)
     first_attrib = dict(runs_before[0].attrib) if runs_before else {}

@@ -1926,8 +1926,17 @@ class HwpxPackage:
     def _snapshot_state(self) -> tuple[Any, ...]:
         """What a save or a validation may change in this package, for :meth:`_restore_state`.
 
-        The part payloads are bytes, so a copy of the mapping keeps them as they are now."""
+        The part payloads are bytes, so a copy of the mapping keeps them as they are now. The manifest
+        tree and ``version.xml`` are trees a change may edit in place: their elements are marked
+        (:class:`~hwpx._checkpoint.TreeMark`), and put back on the same elements (#926)."""
 
+        from .._checkpoint import StateMark, TreeMark
+
+        trees = tuple(
+            TreeMark(tree)
+            for tree in (self._manifest_tree, getattr(self._version, "_element", None))
+            if tree is not None
+        )
         return (
             dict(self._files),
             list(self._zip_order),
@@ -1940,6 +1949,8 @@ class HwpxPackage:
             self._verified_archive_report,
             self._last_built_archive,
             getattr(self, "_zip_records_outcome", None),
+            trees,
+            StateMark(self._version) if self._version is not None else None,
         )
 
     def _restore_state(self, state: tuple[Any, ...]) -> None:
@@ -1958,7 +1969,13 @@ class HwpxPackage:
             self._verified_archive_report,
             self._last_built_archive,
             self._zip_records_outcome,
+            trees,
+            version_state,
         ) = state
+        for tree in trees:
+            tree.restore()
+        if version_state is not None:
+            version_state.restore()
         changed = (
             self._files != files
             or self._zip_order != zip_order
