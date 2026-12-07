@@ -238,3 +238,52 @@ def test_a_manifest_edit_made_before_the_metadata_is_written_is_saved_with_it() 
     again = HwpxDocument.open(out.getvalue())
     assert next(again.oxml.manifest.iter("{*}title")).get(lang) == "ko"
     assert again.parts.metadata.creator == "검토자"
+
+
+# -- the third round -------------------------------------------------------------------------------
+
+
+def test_a_run_the_argument_adds_stays_and_the_refused_tab_goes() -> None:
+    import copy
+
+    doc, paragraph, _node, runs = _paragraph_with_text()
+
+    class Width(int):
+        def __str__(self) -> str:
+            original = next(run for run in paragraph.element.findall(f"{HP}run") if run.find(f"{HP}t") is not None)
+            extra = copy.deepcopy(original)
+            next(extra.iter(f"{HP}t")).text = "콜백 글"
+            paragraph.element.append(extra)
+            raise ValueError("no width")
+
+    with pytest.raises(ValueError):
+        paragraph.add_run("\t", tab_widths=[Width(400)])
+
+    out = io.BytesIO()
+    doc.save(out)
+    again = HwpxDocument.open(out.getvalue()).paragraphs[-1]
+    assert again.text == "원래 글콜백 글"
+    assert len(again.runs) == runs + 1
+
+
+@pytest.mark.parametrize("profiled", [False, True])
+def test_a_refused_call_saves_the_same_with_or_without_a_profiler(profiled: bool) -> None:
+    import cProfile
+
+    doc, paragraph, node, runs = _paragraph_with_text()
+
+    class Widths(list):  # type: ignore[type-arg]
+        def __iter__(self) -> Any:
+            node.text = "콜백 글"
+            return iter([-1])
+
+    def edit() -> Any:
+        return paragraph.add_run("\t", tab_widths=Widths([-1]))
+
+    with pytest.raises(Exception) as refused:
+        cProfile.Profile().runcall(edit) if profiled else edit()
+
+    assert getattr(refused.value, "code", None) == "paragraph-tab-widths"
+    assert _write_guard._RUNNING.get() == ()
+    again = HwpxDocument.open(io.BytesIO(doc.to_bytes())).paragraphs[-1]
+    assert (again.text, len(again.runs)) == ("콜백 글", runs)

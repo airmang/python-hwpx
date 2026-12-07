@@ -568,11 +568,46 @@ def changes_between(before: dict[int, tuple[Any, tuple[Any, ...]]]) -> list[tupl
             for name, old, new in zip(_FIELDS, was, now):
                 if name == "children":
                     if len(old) != len(new) or any(a is not b for a, b in zip(old, new)):
-                        changed[name] = new
+                        changed[name] = _children_moved(old, new)
                 elif old != new:
                     changed[name] = new
             found.append((node, changed))
     return found
+
+
+def _children_moved(old: list[Any], new: list[Any]) -> tuple[list[Any], list[tuple[Any, list[Any]]]]:
+    """What happened to a list of children: the ones taken out, and each one put in (or moved) with the
+    children before it in the new list, nearest first, to find its place again."""
+
+    kept = {id(child) for child in old}
+    placed: dict[int, int] = {}
+    # a child that stayed but moved counts as taken out and put in again
+    stayed = [child for child in new if id(child) in kept]
+    order = [child for child in old if any(child is other for other in stayed)]
+    moved = {id(a) for a, b in zip(stayed, order) if a is not b}
+    taken = [child for child in old if id(child) not in {id(c) for c in new} or id(child) in moved]
+    put = []
+    for index, child in enumerate(new):
+        placed[id(child)] = index
+        if id(child) not in kept or id(child) in moved:
+            put.append((child, list(reversed(new[:index]))))
+    return taken, put
+
+
+def _move_children(node: Any, moved: tuple[list[Any], list[tuple[Any, list[Any]]]]) -> None:
+    """Do again to *node*'s children, as they are after a refusal, what the caller's own code did: take
+    out what it took out, and put each child it put in after the nearest child before it that is there."""
+
+    taken, put = moved
+    for child in taken:
+        if child.getparent() is node:
+            node.remove(child)
+    for child, before in put:
+        anchor = next((other for other in before if other.getparent() is node and other is not child), None)
+        if anchor is None:
+            node.insert(0, child)
+        else:
+            anchor.addnext(child)
 
 
 def _put_back(node: Any, changed: dict[str, Any]) -> None:
@@ -584,7 +619,7 @@ def _put_back(node: Any, changed: dict[str, Any]) -> None:
     if "text" in changed:
         node.text = changed["text"]
     if "children" in changed:
-        _put_children(node, changed["children"])
+        _move_children(node, changed["children"])
     if "tail" in changed:
         node.tail = changed["tail"]
 

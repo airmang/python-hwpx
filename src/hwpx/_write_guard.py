@@ -243,43 +243,62 @@ _IS_CALLERS: Callable[[Any], bool] | None = None
 
 def _watching_the_callers_code(marks: tuple[CallMark, ...]) -> Callable[[], None] | None:
     """While the call runs, note what code of the caller's that runs inside it (an argument read, a hook)
-    changes in what *marks* reach (``sys.setprofile``): each time it is entered from hwpx the elements are
-    read, and each time it returns to hwpx what changed in them is kept (:meth:`CallMark.keep`), so a
-    refusal puts it back after the rest. Returns what stops watching; ``None`` (nothing watched, the
-    call rolls back whole) under a profiler this cannot run beside (``cProfile``'s is no Python callable).
-    """
+    changes in what *marks* reach: each time it is entered from hwpx the elements are read, and each time
+    it returns to hwpx what changed in them is kept (:meth:`CallMark.keep`), so a refusal puts it back
+    after the rest. It watches with ``sys.setprofile``; where a profiler that is no Python function holds
+    that (``cProfile``), with ``sys.settrace``, so a profiled call saves what an unprofiled one does.
+    Returns what stops watching; ``None`` (nothing watched, the call rolls back whole) only when both
+    are held by such tools."""
 
     global _IS_CALLERS
     if _IS_CALLERS is None:
         _IS_CALLERS = _caller_frames()
     is_callers = _IS_CALLERS
-    before = sys.getprofile()
-    if before is not None and not (inspect.isfunction(before) or inspect.ismethod(before)):
-        return None
     entered: list[dict[int, Any]] = []
 
-    def watch(frame: Any, event: str, arg: Any) -> None:
-        if before is not None:
-            before(frame, event, arg)
-        if event not in ("call", "return") or not is_callers(frame):
-            return
+    def caller_entered(frame: Any) -> bool:
+        if not is_callers(frame):
+            return False
         back = frame.f_back
-        if back is None or is_callers(back):
-            return
-        if event == "call":  # entered from hwpx (a generator resumed too)
-            entered.append({id(node): (node, node_state(node)) for mark in marks for node in mark.nodes()})
-        elif entered:
+        return back is not None and not is_callers(back)
+
+    def on_enter() -> None:  # entered from hwpx (a generator resumed too)
+        entered.append({id(node): (node, node_state(node)) for mark in marks for node in mark.nodes()})
+
+    def on_leave() -> None:
+        if entered:
             changes = changes_between(entered.pop())
             if changes:
                 for mark in marks:
                     mark.keep(changes)
 
-    sys.setprofile(watch)
+    profiling = sys.getprofile()
+    if profiling is None or inspect.isfunction(profiling) or inspect.ismethod(profiling):
 
-    def stop() -> None:
-        sys.setprofile(before)
+        def profile(frame: Any, event: str, arg: Any) -> None:
+            if profiling is not None:
+                profiling(frame, event, arg)
+            if event in ("call", "return") and caller_entered(frame):
+                on_enter() if event == "call" else on_leave()
 
-    return stop
+        sys.setprofile(profile)
+        return lambda: sys.setprofile(profiling)
+    if sys.gettrace() is not None:
+        return None
+
+    def leaving(frame: Any, event: str, arg: Any) -> Any:
+        if event == "return":
+            on_leave()
+        return leaving
+
+    def trace(frame: Any, event: str, arg: Any) -> Any:
+        if event == "call" and caller_entered(frame):
+            on_enter()
+            return leaving  # a local trace: it is told when this frame returns
+        return None
+
+    sys.settrace(trace)
+    return lambda: sys.settrace(None)
 
 
 def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
