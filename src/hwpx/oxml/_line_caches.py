@@ -40,8 +40,17 @@ _CACHE_BYTES_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
-#: A watched cache element, the digest of the content its paragraph had with it, and the cache as it was.
-_Watched = tuple[Any, bytes, bytes]
+class _Watched(tuple):  # type: ignore[type-arg]
+    """A watched cache element, the digest of the content its paragraph had with it, and the cache as it
+    was; :attr:`around` is the digest of what the paragraph was laid out with besides
+    (:class:`LayoutContext`; ``None``: not known, and only the content is judged)."""
+
+    around: "bytes | None"
+
+    def __new__(cls, cache: Any, digest: bytes, was: bytes, around: "bytes | None" = None) -> "_Watched":
+        made = super().__new__(cls, (cache, digest, was))
+        made.around = around
+        return made
 #: What a block is, as far as any digest or cache comparison inside it can tell (:func:`_block_state`).
 _State = tuple[bytes, Any, tuple[Any, ...]]
 #: A child of the section's root that holds caches, its state when every cache in it was last judged (``None``:
@@ -232,8 +241,10 @@ def _states_decide() -> bool:
     return _STATES_DECIDE
 
 
-def _as_it_is(cache: Any) -> _Watched:
-    return cache, _content_digest(cache.getparent()), LET.tostring(cache, with_tail=False)
+def _as_it_is(cache: Any, context: "LayoutContext | None") -> _Watched:
+    paragraph = cache.getparent()
+    around = None if context is None else context.of(paragraph)
+    return _Watched(cache, _content_digest(paragraph), LET.tostring(cache, with_tail=False), around)
 
 
 def _block_of(root: Any, element: Any) -> Any:
@@ -290,6 +301,13 @@ class TrackedCaches:
         self._judges = True
         #: the part's caches parsed again, while a judgement needs them
         self._originals: list[Any] | None = None
+        #: what the paragraphs were laid out with: at the last judgement, and as the part was read
+        #: (from the headers as read, :meth:`judge_all`'s *headers_as_read*, and the part parsed again)
+        self._context: LayoutContext | None = None
+        self._headers_as_read: list[Any] | None = None
+        self._read_context: LayoutContext | None = None
+        #: the definitions the caches' paragraphs named as read, for a section never judged
+        self._named_as_read: LayoutContext | None = None
 
     # -- the part as read ------------------------------------------------------------------------
 
@@ -310,10 +328,13 @@ class TrackedCaches:
             self._stop()
             return None
         try:
-            for block in parse_xml(source):
+            parsed = parse_xml(source)
+            for block in parsed:
                 caches = cache_elements(block)
                 if caches:
                     blocks.append((block, caches))
+            if self._headers_as_read is not None and self._read_context is None:
+                self._read_context = LayoutContext(self._headers_as_read, parsed)
         except Exception:  # the part was read once already; without it nothing is judged
             self._stop()
             return None
@@ -338,19 +359,21 @@ class TrackedCaches:
             place += len(caches)
         return found
 
-    def _expected(self, cache: Any) -> tuple[bytes, bytes] | None:
-        """What *cache* is watched with: its paragraph's content digest and the cache's bytes."""
+    def _expected(self, cache: Any) -> tuple[bytes, bytes, bytes | None] | None:
+        """What *cache* is watched with: its paragraph's content digest, the cache's bytes and the digest
+        of what the paragraph was laid out with besides."""
 
         watched = _entry(self._watched, cache)
         if watched is not None:
-            return watched[1], watched[2]
+            return watched[1], watched[2], getattr(watched, "around", None)
         as_read = _entry(self._as_read, cache)
         if as_read is None:
             return None
         if self._originals is None and self._parse_part() is None:
             return None
         assert self._originals is not None
-        return _as_it_is(self._originals[as_read[1]])[1:]
+        held = _as_it_is(self._originals[as_read[1]], self._read_context)
+        return held[1], held[2], held.around
 
     def _let_the_part_go(self, as_read: dict[int, tuple[Any, int]], watched: dict[int, _Watched]) -> None:
         """After the part was parsed a second time: watch everything still *as_read* with what the part
@@ -358,7 +381,8 @@ class TrackedCaches:
 
         if self._originals is not None and self._judges:
             for cache, place in as_read.values():
-                watched[id(cache)] = (cache, *_as_it_is(self._originals[place])[1:])
+                held = _as_it_is(self._originals[place], self._read_context)
+                watched[id(cache)] = _Watched(cache, held[1], held[2], held.around)
             as_read.clear()
         self._originals = None
         if not as_read:
@@ -366,31 +390,66 @@ class TrackedCaches:
 
     # -- the rule --------------------------------------------------------------------------------
 
-    def _judge(self, caches: list[Any], watched: dict[int, _Watched], as_read: dict[int, tuple[Any, int]]) -> int:
-        """Drop each of *caches* whose paragraph no longer has the content it was watched with, and put
-        the others into *watched* with the content their paragraph has now (none of them stays in
-        *as_read*). Returns how many went."""
+    def _judge(
+        self,
+        caches: list[Any],
+        watched: dict[int, _Watched],
+        as_read: dict[int, tuple[Any, int]],
+        context: "LayoutContext | None" = None,
+    ) -> int:
+        """Drop each of *caches* whose paragraph no longer has the content, or is no longer laid out with
+        what (*context*), it was watched with, and put the others into *watched* with what their
+        paragraph has now (none of them stays in *as_read*). Returns how many went."""
 
         removed = 0
         for cache in caches:
             paragraph = cache.getparent()
             digest = _content_digest(paragraph)
             now = LET.tostring(cache, with_tail=False)
+            around = None if context is None else context.of(paragraph)
             expected = self._expected(cache)
             if not self._judges:  # the part did not line up: nothing was to be judged
                 return 0
             as_read.pop(id(cache), None)
-            if expected is not None and expected[0] != digest and expected[1] == now:
-                paragraph.remove(cache)  # the content changed under the cache it was read with
+            if (
+                expected is not None
+                and expected[1] == now
+                and (expected[0] != digest or (expected[2] is not None and around is not None and expected[2] != around))
+            ):
+                paragraph.remove(cache)  # what the cache was computed for changed under it
                 watched.pop(id(cache), None)
                 removed += 1
             else:
-                watched[id(cache)] = (cache, digest, now)
+                watched[id(cache)] = _Watched(cache, digest, now, around)
         return removed
 
     # -- judgements ------------------------------------------------------------------------------
 
-    def judge_all(self, root: Any, *, about_to_rebuild: Any = None, rebuilt: Any = None) -> int:
+    def lays_out_alike(self, context: "LayoutContext", root: Any) -> bool:
+        """Whether the header definitions *root*'s cached paragraphs name are in *context* as they were
+        when the caches were last judged (or, never judged, read). A section whose part did not change
+        keeps every cache when they are."""
+
+        if self._judged_once:
+            return context.keeps_definitions(self._context)
+        if self._headers_as_read is None:
+            return False
+        if self._named_as_read is None:  # the part is as read: its paragraphs name what they did then
+            named = LayoutContext(self._headers_as_read, LET.Element("none"))
+            for cache in cache_elements(root):
+                named.of(cache.getparent())
+            self._named_as_read = named
+        return context.keeps_definitions(self._named_as_read)
+
+    def judge_all(
+        self,
+        root: Any,
+        *,
+        about_to_rebuild: Any = None,
+        rebuilt: Any = None,
+        context: "LayoutContext | None" = None,
+        headers_as_read: list[Any] | None = None,
+    ) -> int:
         """Drop from *root* each watched cache whose paragraph no longer has the content it came with.
 
         Returns how many were dropped. What is watched from here on: every cache now in the tree,
@@ -404,17 +463,34 @@ class TrackedCaches:
         since the last judgement: every other block is what it was then, and one whose caches all stayed
         then keeps them with their entries without its state being taken again -- the answer and what is
         watched are those of a judgement that takes it.
+
+        *context* is what the section's paragraphs are laid out with now (:class:`LayoutContext`), and
+        *headers_as_read* the header parts as the document was read: with them a cache also goes when its
+        paragraph's definitions or box changed. When something an earlier judgement knew changed, no block
+        is taken as unchanged by its bytes alone.
         """
 
         if not self._judges:
             return 0
+        if headers_as_read is not None and self._headers_as_read is None:
+            self._headers_as_read = headers_as_read
         first = not self._judged_once
         as_read_blocks = self._part_blocks() if first else {}
         if as_read_blocks is None:
             return 0
         self._judged_once = True
+        if context is not None:
+            if first and self._read_context is not None and self._originals is not None:
+                for cache in self._originals:  # what the paragraphs read named, for keeps() to compare
+                    self._read_context.of(cache.getparent())
+            # a block the same in every byte holds paragraphs laid out with something else
+            steady = context.keeps(self._read_context if first else self._context)
+            if not steady:
+                as_read_blocks = {}
+        else:
+            steady = self._context is None
         rebuilding = _block_of(root, about_to_rebuild) if about_to_rebuild is not None else None
-        changed = _block_of(root, rebuilt) if rebuilt is not None and not first else None
+        changed = _block_of(root, rebuilt) if rebuilt is not None and not first and steady else None
         removed = 0
         watched: dict[int, _Watched] = {}
         as_read: dict[int, tuple[Any, int]] = {}
@@ -423,7 +499,9 @@ class TrackedCaches:
         for block in root:
             if changed is not None and block is not changed and self._kept_as_it_was(block, watched, as_read, blocks, bare):
                 continue
-            gone = self._judge_block(block, block is rebuilding, as_read_blocks, watched, as_read, blocks, bare)
+            gone = self._judge_block(
+                block, block is rebuilding, as_read_blocks, watched, as_read, blocks, bare, context, steady
+            )
             if gone is None:
                 return 0
             removed += gone
@@ -433,6 +511,7 @@ class TrackedCaches:
         if not as_read:
             self._source_xml = None
         self._watched, self._as_read, self._blocks, self._bare = watched, as_read, blocks, bare
+        self._context = context
         return removed
 
     def _kept_as_it_was(
@@ -477,6 +556,8 @@ class TrackedCaches:
         as_read: dict[int, tuple[Any, int]],
         blocks: dict[int, _Block],
         bare: dict[int, Any],
+        context: "LayoutContext | None" = None,
+        steady: bool = True,
     ) -> int | None:
         """Judge the caches in *block* into *watched*, *as_read* and *blocks*. Returns how many went
         (``None``: the part did not line up, and nothing is judged)."""
@@ -487,7 +568,7 @@ class TrackedCaches:
             return 0
         state = _block_state(block, caches, _whole_bytes(block))
         was = _entry(self._blocks, block)
-        if _states_decide() and (
+        if steady and _states_decide() and (
             (
                 was is not None
                 and was[1] == state
@@ -509,11 +590,11 @@ class TrackedCaches:
                     if unread is not None:
                         as_read[id(cache)] = unread
                         continue
-                    entry = _as_it_is(cache)  # as read, and the block is what it was read as
+                    entry = _as_it_is(cache, context)  # as read, and the block is what it was read as
                 watched[id(cache)] = entry
             blocks[id(block)] = (block, state, tuple(caches))
             return 0
-        gone = self._judge(caches, watched, as_read)
+        gone = self._judge(caches, watched, as_read, context)
         if not self._judges:
             return None
         # With a cache gone the block is no longer in the state taken above, and the digests of the
@@ -538,3 +619,200 @@ class TrackedCaches:
         if source is None or places != list(range(places[0], places[0] + len(source[1]))):
             return False
         return _block_state(source[0], source[1], _whole_bytes(source[0])) == state
+
+
+
+# -- what a paragraph's lines depend on besides its own content ---------------------------------------
+
+#: the header definitions a paragraph names (an ``id`` attribute on each)
+_DEFINITIONS = frozenset({"charPr", "paraPr", "style"})
+#: what sets the page a section's body (and its headers, footers and notes) is laid out on
+_PAGE = frozenset({"pagePr", "margin", "colPr", "colSz"})
+#: a text list's attributes that change how its lines run (a cell or text box turned vertical, wrapping)
+_FLOW = ("textDirection", "lineWrap")
+
+
+def _page_settings(section: Any) -> list[bytes]:
+    """The page and columns of *section*: what its body paragraphs' runs hold directly (``hp:secPr`` with
+    its ``hp:pagePr`` and margins, ``hp:ctrl`` with ``hp:colPr``), without walking every paragraph."""
+
+    found = []
+    for paragraph in section:
+        for run in paragraph:
+            for held in run:
+                if _local(held) not in ("secPr", "ctrl"):
+                    continue
+                if _local(held) == "secPr":
+                    found.append(repr([(name, held.get(name)) for name in _FLOW]).encode())
+                for node in held:
+                    if _local(node) in _PAGE:
+                        found.append(_attributes(node))
+                        found.extend(_attributes(inner) for inner in node if _local(inner) in _PAGE)
+    return found
+
+
+def _short(data: bytes) -> bytes:
+    return hashlib.blake2b(data, digest_size=12).digest()
+
+
+def _definition(node: Any) -> bytes:
+    """A digest of a header definition: the names, attributes and text of everything in it (a walk, not a
+    serialisation, which would copy the header's namespace declarations onto each)."""
+
+    return _short(repr([(child.tag, child.attrib.items(), child.text) for child in node.iter()]).encode())
+
+
+def _attributes(node: Any) -> bytes:
+    return _local(node).encode() + repr(sorted(node.attrib.items())).encode()
+
+
+def _widths(holder: Any, own: tuple[str, ...], children: dict[str, tuple[str, ...]]) -> bytes:
+    """The attributes *own* of *holder* and, of its children named in *children*, the attributes given
+    for each: what sets the width a box lays its lines out in. A height, a border or a fill changes
+    no line break; a row put in or a cell grown taller leaves the caches of the other cells."""
+
+    found = [(name, holder.get(name)) for name in own]
+    for child in holder:
+        names = children.get(_local(child))
+        if names:
+            found.extend((f"{_local(child)}.{name}", child.get(name)) for name in names)
+    return repr(found).encode()
+
+
+#: a box's own attributes, and its children's, that set the width its lines are laid out in
+_Box = tuple[tuple[str, ...], dict[str, tuple[str, ...]]]
+_SIDES: tuple[str, ...] = ("left", "right")
+_CELL: _Box = (("hasMargin",), {"cellSz": ("width",), "cellMargin": _SIDES})
+_TABLE: _Box = ((), {"inMargin": _SIDES})
+_TEXT_BOX: _Box = (("lastWidth",), {"textMargin": _SIDES})
+_SHAPE: _Box = ((), {"sz": ("width",), "curSz": ("width",)})
+
+
+class LayoutContext:
+    """What Hancom lays a paragraph's lines out with that is not in the paragraph's own bytes: the
+    header definitions it names (its paragraph shape, its style, its runs' character shapes with the
+    fonts they name) and the box it sits in (a cell's size and margins with its table's, a text box's
+    shape, else the section's page and columns).
+
+    A line cache is computed against all of that, so it goes, like one on changed content, when any of
+    it differs from what the cache was computed with. :meth:`of` is that for one paragraph, as a digest.
+    A definition is digested when a paragraph first names it, and :meth:`keeps` compares, with an earlier
+    context, the definitions that one digested (those its caches were judged with): a definition no
+    cache depended on, or one added since, changes nothing. Comparing digests them here too, so what a
+    context knows carries over to the next."""
+
+    __slots__ = ("_nodes", "_fonts", "_known", "_page")
+
+    def __init__(self, headers: list[Any], section: Any) -> None:
+        nodes: dict[tuple[str, str], Any] = {}
+        fonts: dict[str, Any] = {}
+        for header in headers:
+            for listed in header:  # hh:refList, and in it one list of each kind
+                for kind in listed if _local(listed) == "refList" else ():
+                    for node in kind:
+                        name = _local(node)
+                        if name in _DEFINITIONS and node.get("id") is not None:
+                            nodes.setdefault((name, str(node.get("id"))), node)
+                        elif name == "fontface":
+                            lang = str(node.get("lang", "")).lower()
+                            for font in node:
+                                if _local(font) == "font" and font.get("id") is not None:
+                                    fonts.setdefault(f"{lang}:{font.get('id')}", font)
+        self._nodes = nodes
+        self._fonts = fonts
+        self._known: dict[tuple[str, str], bytes] = {}
+        self._page = _short(b"|".join(_page_settings(section)))
+
+    def keeps_definitions(self, earlier: "LayoutContext | None") -> bool:
+        """Whether every header definition *earlier* digested is the same here (the box left aside)."""
+
+        if earlier is None:
+            return False
+        return all(self._named(*key) == value for key, value in list(earlier._known.items()))
+
+    def keeps(self, earlier: "LayoutContext | None") -> bool:
+        """Whether every paragraph *earlier* gave a context for has the same one here, in its box."""
+
+        return earlier is not None and earlier._page == self._page and self.keeps_definitions(earlier)
+
+    def _named(self, kind: str, ident: Any) -> bytes:
+        if ident is None:
+            return b"-"
+        key = (kind, str(ident))
+        found = self._known.get(key)
+        if found is None:
+            node = self._nodes.get(key)
+            found = b"?" if node is None else _definition(node)
+            if node is not None and kind == "charPr":  # laid out with the fonts it names as they are
+                named = next((child for child in node if _local(child) == "fontRef"), None)
+                if named is not None:
+                    used = (self._fonts.get(f"{lang}:{ident}") for lang, ident in sorted(named.attrib.items()))
+                    found = _short(found + b"".join(b"?" if font is None else _definition(font) for font in used))
+            self._known[key] = found
+        return found
+
+    def of(self, paragraph: Any) -> bytes:
+        """The digest of what *paragraph*'s lines are laid out with outside its own bytes."""
+
+        parts = [self._named("paraPr", paragraph.get("paraPrIDRef")), self._named("style", paragraph.get("styleIDRef"))]
+        parts.extend(self._named("charPr", run.get("charPrIDRef")) for run in paragraph if _local(run) == "run")
+        parts.append(self._box(paragraph))
+        return _short(b"|".join(parts))
+
+    def _box(self, paragraph: Any) -> bytes:
+        node = paragraph.getparent()
+        while node is not None:
+            if _local(node) == "subList":
+                flow = repr([(name, node.get(name)) for name in _FLOW]).encode()
+                holder = node.getparent()
+                if holder is not None and _local(holder) == "tc":
+                    row = holder.getparent()
+                    table = None if row is None else row.getparent()
+                    return b"cell" + flow + _widths(holder, *_CELL) + (b"" if table is None else _widths(table, *_TABLE))
+                if holder is not None and _local(holder) == "drawText":
+                    shape = holder.getparent()
+                    return b"shape" + flow + _widths(holder, *_TEXT_BOX) + (b"" if shape is None else _widths(shape, *_SHAPE))
+                # a header, footer or note: laid out on the page
+            node = node.getparent()
+        return b"page" + self._page
+
+
+def layout_context_of(section: Any, tracked: TrackedCaches) -> LayoutContext | None:
+    """What *section*'s paragraphs are laid out with now; on the first call for *tracked*, it is also
+    handed the headers as the document was read (``None``, and nothing beyond content is judged, for a
+    section of no document or one whose headers are not lxml trees)."""
+
+    document = getattr(section, "_document", None)
+    headers = [getattr(header, "_element", None) for header in getattr(document, "_headers", None) or ()]
+    if not headers or not all(hasattr(header, "getparent") for header in headers):
+        return None
+    if tracked._headers_as_read is None:
+        tracked._headers_as_read = _headers_as_read(document) or _headers_now(headers)
+    return LayoutContext(headers, section._element)
+
+
+def _headers_now(headers: list[Any]) -> list[Any]:
+    """*headers* as they are now, for a document whose bytes as read are not at hand."""
+
+    return [LET.fromstring(LET.tostring(header)) for header in headers]
+
+
+def _headers_as_read(document: Any) -> list[Any] | None:
+    from ..opc.xml_utils import parse_xml
+
+    held = getattr(document, "_facade", None)
+    facade = held() if callable(held) else None
+    package = getattr(facade, "_package", None)
+    members = getattr(package, "_opened_members", None)
+    if not isinstance(members, dict):
+        return None
+    found = []
+    for header in getattr(document, "_headers", None) or ():
+        data = members.get(header.part_name)
+        if not isinstance(data, bytes):
+            return None
+        try:
+            found.append(parse_xml(data))
+        except Exception:  # unreadable as read: judged against the headers as they are now
+            return None
+    return found

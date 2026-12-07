@@ -8,6 +8,7 @@ import io
 from datetime import datetime
 import os
 import logging
+import weakref
 
 from os import PathLike
 from typing import (
@@ -33,6 +34,7 @@ from .opc.package import (
     structure_errors,
 )
 from .oxml.namespaces import register_owpml_namespaces
+from ._checkpoint import remember_document
 from .oxml._document_primitives import IdSource, keep_ids_clear_of
 from .oxml.table_sizes import new_table_width
 from .mutation_report import Fallback, Mode, MutationReport
@@ -112,6 +114,9 @@ class HwpxDocument(metaclass=_DocumentType):
     ):
         self._package = package
         self._root = root
+        # the guard of a public call made on one of the document's objects finds the document from it
+        root._facade = weakref.ref(self)  # type: ignore[attr-defined]  # set here, read by the guard
+        remember_document(root)
         # doc.package.save writes the package alone: it asks the document what it has not put in yet.
         _persistence.watch_package_saves(self)
         self._managed_resources = list(managed_resources)
@@ -1184,3 +1189,9 @@ class HwpxDocument(metaclass=_DocumentType):
 # The guide for 6.x names 7.0 renamed or removed on the model and value-type classes
 # (hwpx._removed_names): the classes all exist once this module has loaded.
 _install_removed_name_hints()
+
+
+# Every public call that writes puts the document back when it is refused (hwpx._write_guard).
+from ._write_guard import install as _install_write_guard  # noqa: E402
+
+_install_write_guard()

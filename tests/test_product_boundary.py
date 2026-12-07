@@ -379,7 +379,8 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # +1: the one layer the byte-preserving editors read and edit XML text through (_xml_text.py, 088 S3).
     # +1: the one table of what each *IDRef names (oxml/id_references.py, 088 S4).
     # +1: the one checkpoint a refused change puts back (_checkpoint.py, #926).
-    assert report["classifiedFiles"] == 192
+    # +1: the guard every public call that writes goes through (_write_guard.py).
+    assert report["classifiedFiles"] == 193
 
 
 def test_gitless_cli_reproduces_literal_dynamic_import_failure_without_mutating_source(

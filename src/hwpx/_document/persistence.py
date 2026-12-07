@@ -469,7 +469,7 @@ def _build_measured(
     )
     source_archive = getattr(package, "_source_archive", None)
     source_bytes = None if source_archive is None else source_archive.data
-    updates = doc._root.serialize()
+    updates = _serialize(doc)
     # The parts the document changed since the baseline: this save's own, and those a to_bytes() put
     # in the package without moving the baseline (it hands bytes back; it writes nothing).
     predeclared = set(updates) | set(getattr(package, "_declared_since_baseline", None) or ())
@@ -680,7 +680,9 @@ def save(
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
+    baselines = _save_baselines(doc)
     try:
+        _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
         _warn_about_tables_cut_at_page_end(doc)
         _check_what_hancom_reads_differently(doc)
@@ -725,6 +727,7 @@ def save(
         # Refused (the gate, the grade, the target, the stream...): nothing was written, so the package
         # holds the parts it held before the call (#902).
         _restore_package_state(doc, state)
+        _restore_save_baselines(baselines)
         raise
     _mark_save_clean(doc)
     if hwp5 is not None:
@@ -855,7 +858,9 @@ def to_bytes(
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
+    baselines = _save_baselines(doc)
     try:
+        _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
         _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, _open_safety = _build_measured(doc, reset_dirty=False)
@@ -863,6 +868,7 @@ def to_bytes(
         data = _hwp5_bytes(archive_bytes) if format == "hwp" else archive_bytes
     except BaseException:
         _restore_package_state(doc, state)  # refused: the package holds what it held before the call
+        _restore_save_baselines(baselines)
         raise
     # Bytes handed back are not a save: the preservation baseline stays the file last opened or saved,
     # so the next save's receipt still names what changed since then (through 7.0.3 it moved here).
@@ -901,7 +907,7 @@ def _to_bytes_raw(
     When ``reset_dirty`` is ``False``, the document remains marked as
     modified after the archive snapshot is generated.
     """
-    updates = doc._root.serialize()
+    updates = _serialize(doc)
     if updates:
         for part_name, payload in updates.items():
             _set_serialized_part(doc._package, part_name, payload)
@@ -924,16 +930,39 @@ def _to_bytes_raw(
 def _to_bytes_for_validation(doc: "HwpxDocument") -> bytes:
     """Serialize current state for document validation without handing bytes to callers."""
 
-    updates = doc._root.serialize()
+    # taken before the serialization, which may write an edited manifest tree into the package
     state = _package_state(doc)
+    baselines = _save_baselines(doc)
     try:
+        updates = _serialize(doc)
         return doc._package._save_bytes_unchecked(
             updates,
             _unchecked_token=_UNCHECKED_SAVE_TOKEN,
         )
     finally:
-        # A validation reads the document: the package keeps the parts it held (#902).
+        # A validation reads the document: the package keeps the parts it held (#902), and what a
+        # save compares the trees with stays as it was, so the next save still finds the edits.
         _restore_package_state(doc, state)
+        _restore_save_baselines(baselines)
+
+
+def _save_baselines(doc: "HwpxDocument") -> list[tuple[Any, str, Any]]:
+    """What a save compares the trees with (:func:`_mark_changed_parts`): the digest of each part as
+    last written, and of the manifest tree, as they are now."""
+
+    from .._checkpoint import _parts
+
+    held: list[tuple[Any, str, Any]] = [(part, "_written_tree", getattr(part, "_written_tree", None)) for part in _parts(doc._root)]
+    held.append((doc._package, "_manifest_tree_written", getattr(doc._package, "_manifest_tree_written", None)))
+    return held
+
+
+def _restore_save_baselines(held: list[tuple[Any, str, Any]]) -> None:
+    for owner, name, value in held:
+        try:
+            setattr(owner, name, value)
+        except AttributeError:  # an object that takes no such attribute
+            pass
 
 
 def _package_state(doc: "HwpxDocument") -> Any:
@@ -982,3 +1011,65 @@ def _mark_save_clean(doc: "HwpxDocument", *, published: bool = True, declared: "
     adopt = getattr(package, "_adopt_last_archive", None)
     if adopt is not None:
         adopt()
+
+
+def _serialize(doc: "HwpxDocument") -> dict[str, bytes]:
+    """``doc._root.serialize()``, after every part whose tree differs from what it was read (or last
+    written) as is marked changed: an edit through ``.element`` or any ``lxml`` element of a part is
+    saved like one through the API, which marks its part itself. It runs before the save's own
+    normalizations, so a part the caller left alone is still not written. What a low-level
+    ``package.set_part`` put in the package is not taken for an edit of the tree."""
+
+    _mark_changed_parts(doc._root, doc._package)
+    updates = doc._root.serialize()
+    from .._checkpoint import _parts
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    if getattr(doc._root, "_manifest_path", None) in updates:  # the tree as written: no edit of it pending
+        package = doc._package
+        tree = getattr(package, "_manifest_tree", None)
+        if tree is not None:
+            package._manifest_tree_written = _tree_digest(tree)
+    for part in _parts(doc._root):
+        element = getattr(part, "_element", None)
+        if getattr(part, "part_name", None) in updates and isinstance(element, etree._Element):
+            part._written_tree = _tree_digest(element)
+    return updates
+
+
+def _mark_changed_parts(root: Any, package: Any) -> None:
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    from .._checkpoint import _parts
+    from ..opc.xml_utils import parse_xml
+
+    opened = getattr(package, "_opened_members", None) or {}
+    # the manifest: the package writes its tree, with the metadata spliced in, when it was edited
+    edited = getattr(package, "_manifest_tree_edited", None)
+    if not getattr(root, "_manifest_dirty", False) and edited is not None and edited():
+        package._persist_manifest_tree()
+    for part in _parts(root):
+        element = getattr(part, "_element", None)
+        name = getattr(part, "part_name", None)
+        if part.dirty or not isinstance(element, etree._Element) or not name:
+            continue
+        written = getattr(part, "_written_tree", None)
+        if written is None:
+            data = opened.get(name)
+            if not isinstance(data, bytes):
+                if not package.has_part(name):
+                    continue
+                data = package.read(name)
+            try:
+                written = _tree_digest(parse_xml(data))
+            except (etree.XMLSyntaxError, ValueError, KeyError):  # bytes it cannot read: nothing to compare with
+                continue
+            part._written_tree = written
+        if written != _tree_digest(element):
+            part.mark_dirty()
+
+
+def _tree_digest(element: Any) -> bytes:
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    return hashlib.blake2b(etree.tostring(element), digest_size=16).digest()

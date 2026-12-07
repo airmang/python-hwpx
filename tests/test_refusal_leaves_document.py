@@ -44,14 +44,14 @@ def _counting(stop_at: int | None) -> tuple[Callable[..., Any], list[int]]:
     """A trace function counting calls into hwpx (the checkpoint's own left out); at *stop_at* it raises."""
 
     seen = [0]
-    checkpoint = str(SRC / "_checkpoint.py")
+    checkpoint = (str(SRC / "_checkpoint.py"), str(SRC / "_write_guard.py"))  # the guard's own calls too
     root = str(SRC)
 
     def trace(frame: Any, event: str, arg: Any) -> None:
         if event != "call":
             return None
         filename = frame.f_code.co_filename
-        if not filename.startswith(root) or filename == checkpoint:
+        if not filename.startswith(root) or filename in checkpoint:
             return None
         if frame.f_code.co_flags & _RESUMABLE:  # a generator's step: what it raises may not come out
             return None

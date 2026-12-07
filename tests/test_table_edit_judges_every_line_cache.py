@@ -137,7 +137,9 @@ def test_a_refused_edit_marks_the_section_edited_before_anything_can_stop_it() -
     with pytest.raises(ValueError):
         doc.tables[0].insert_rows(0)
 
-    assert doc.sections[0].dirty  # the judgement came first: the changed paragraph's cache went
+    # the refused call put back what it did; the edit made through .element before it is the caller's,
+    # and the save finds it whether or not anything marked the section edited
+    assert _text_node(paragraph).text == "changed"
     paragraph.element.set("id", was)
     assert HwpxDocument.open(doc.to_bytes()).paragraphs[0].text == "changed"
 
@@ -531,7 +533,10 @@ def test_where_the_states_would_not_decide_every_cache_is_digested_every_time(mo
 # -- 7.0.0's judgement, as it was --------------------------------------------------------------------
 #
 # Copied from src/hwpx/oxml/section.py at v7.0.0 (2e451dea) and frozen: the answers the present
-# judgement must give. ``_Reference`` stands where a section keeps its TrackedCaches.
+# judgement must give. ``_Reference`` stands where a section keeps its TrackedCaches. 7.3 added one
+# thing to the rule, kept here as plainly: a cache also goes when what its paragraph is laid out with
+# outside its own bytes (``LayoutContext``: the header definitions it names, its cell's or page's size)
+# differs from what it was judged (or read) with; and every save judges every section.
 
 _REFERENCE_CACHE_BYTES_RE = re.compile(
     rb"<(?P<ns>(?:[A-Za-z_][\w.-]*:)?)linesegarray\b(?:[^>]*?/>|[^>]*>.*?</(?P=ns)linesegarray>)",
@@ -559,30 +564,40 @@ def _reference_content_digest(paragraph: Any) -> bytes:
     return hashlib.blake2b(content, digest_size=16).digest()
 
 
-def _reference_track(caches: list[Any], source_root: Any) -> list[tuple[Any, bytes, bytes]] | None:
+def _reference_track(caches: list[Any], source_root: Any, context: Any = None) -> list[tuple[Any, ...]] | None:
     originals = _reference_cache_elements(source_root)
     if len(originals) != len(caches):
         return None
     return [
-        (cache, _reference_content_digest(original.getparent()), etree.tostring(original, with_tail=False))
+        (
+            cache,
+            _reference_content_digest(original.getparent()),
+            etree.tostring(original, with_tail=False),
+            None if context is None else context.of(original.getparent()),
+        )
         for cache, original in zip(caches, originals)
     ]
 
 
-def _reference_remove(root: Any, tracked: list[tuple[Any, bytes, bytes]]) -> tuple[int, list[tuple[Any, bytes, bytes]]]:
-    known = {id(cache): (digest, was) for cache, digest, was in tracked}
+def _reference_remove(root: Any, tracked: list[tuple[Any, ...]], context: Any = None) -> tuple[int, list[tuple[Any, ...]]]:
+    known = {id(cache): (digest, was, around) for cache, digest, was, around in tracked}
     removed = 0
-    following: list[tuple[Any, bytes, bytes]] = []
+    following: list[tuple[Any, ...]] = []
     for cache in _reference_cache_elements(root):
         paragraph = cache.getparent()
         digest = _reference_content_digest(paragraph)
         now = etree.tostring(cache, with_tail=False)
+        around = None if context is None else context.of(paragraph)
         expected = known.get(id(cache))
-        if expected is not None and expected[0] != digest and expected[1] == now:
+        if (
+            expected is not None
+            and expected[1] == now
+            and (expected[0] != digest or (expected[2] is not None and around is not None and expected[2] != around))
+        ):
             paragraph.remove(cache)
             removed += 1
         else:
-            following.append((cache, digest, now))
+            following.append((cache, digest, now, around))
     return removed, following
 
 
@@ -592,26 +607,49 @@ class _Reference:
         self.source_caches: list[Any] | None = caches
         self.tracked: list[tuple[Any, bytes, bytes]] | None = None
 
-    def judge_all(self, root: Any, *, about_to_rebuild: Any = None, rebuilt: Any = None) -> int:
+    _headers_as_read: Any = None
+
+    _last_context: Any = None
+
+    def lays_out_alike(self, context: Any, root: Any) -> bool:
+        # A section not marked edited is judged when a definition its cached paragraphs name changed
+        # since the last judgement (never judged: since the headers were read).
+        if self.tracked is not None:
+            return context.keeps_definitions(self._last_context)
+        if self._headers_as_read is None:
+            return self.source_xml is None
+        named = line_caches.LayoutContext(self._headers_as_read, etree.Element("none"))
+        for cache in _reference_cache_elements(root):
+            named.of(cache.getparent())
+        return context.keeps_definitions(named)
+
+    def judge_all(
+        self, root: Any, *, about_to_rebuild: Any = None, rebuilt: Any = None, context: Any = None
+    ) -> int:
         # 7.0.0 judged every cache every time: the hints of a structure edit change nothing here
         tracked = self.tracked
         if tracked is None:
             if self.source_xml is None or self.source_caches is None:
                 return 0
             try:
-                tracked = _reference_track(self.source_caches, parse_xml(self.source_xml))
+                source = parse_xml(self.source_xml)
+                read = None
+                if context is not None and self._headers_as_read is not None:
+                    read = line_caches.LayoutContext(self._headers_as_read, source)
+                tracked = _reference_track(self.source_caches, source, read)
             except Exception:
                 tracked = None
             self.source_xml = self.source_caches = None
             if tracked is None:
                 return 0
-        removed, self.tracked = _reference_remove(root, tracked)
+        removed, self.tracked = _reference_remove(root, tracked, context)
+        self._last_context = context
         return removed
 
     def watched(self, root: Any) -> Any:
         if self.tracked is None:
             return "not judged yet" if self.source_xml is not None else "judges nothing"
-        known = {id(cache): (digest, was) for cache, digest, was in self.tracked}
+        known = {id(cache): (digest, was) for cache, digest, was, _around in self.tracked}
         return len(known), [known.get(id(cache)) for cache in _reference_cache_elements(root)]
 
 

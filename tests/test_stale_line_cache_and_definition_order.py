@@ -88,17 +88,23 @@ def test_text_cut_short_by_hand_under_an_old_cache_has_it_dropped() -> None:
         doc.to_bytes()
 
 
-def test_a_cache_that_still_fits_and_an_unchanged_section_are_left_alone() -> None:
+def test_a_cache_that_still_fits_is_left_alone_and_a_hand_edit_is_an_edit() -> None:
     doc, paragraph = _cached()
     data = doc.to_bytes()
     reopened = HwpxDocument.open(io.BytesIO(data))
-    target = next(p for p in reopened.paragraphs if p.text == _TEXT)
-    t = target.element.find(f"{HP}run/{HP}t")
-    etree.SubElement(t, f"{HP}lineBreak").tail = "덧"  # by hand, section not marked changed
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        reopened.to_bytes()
+        assert reopened.to_bytes() == reopened.to_bytes()
+    target = next(p for p in reopened.paragraphs if p.text == _TEXT)
     assert target.element.find(f"{HP}linesegarray") is not None
+    t = target.element.find(f"{HP}run/{HP}t")
+    etree.SubElement(t, f"{HP}lineBreak").tail = "덧"  # by hand, section not marked changed
+    with pytest.warns(UserWarning, match=r"stale-line-cache-dropped"):
+        saved = reopened.to_bytes()
+    # the save finds the edit (7.3) before its checks: the cache the line break outgrew is dropped with
+    # the warning a section marked changed gets, and the edit is written
+    assert target.element.find(f"{HP}linesegarray") is None
+    assert "덧" in HwpxDocument.open(io.BytesIO(saved)).paragraphs[[p.text for p in reopened.paragraphs].index(target.text)].text
 
 
 def _shapes_moved_to_front() -> HwpxDocument:
