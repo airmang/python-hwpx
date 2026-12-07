@@ -680,6 +680,7 @@ def save(
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
+    baselines = _save_baselines(doc)
     try:
         _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
@@ -726,6 +727,7 @@ def save(
         # Refused (the gate, the grade, the target, the stream...): nothing was written, so the package
         # holds the parts it held before the call (#902).
         _restore_package_state(doc, state)
+        _restore_save_baselines(baselines)
         raise
     _mark_save_clean(doc)
     if hwp5 is not None:
@@ -856,6 +858,7 @@ def to_bytes(
     _refuse_unlinked_master_pages(doc)
     _refuse_unanchored_memos(doc)
     state = _package_state(doc)
+    baselines = _save_baselines(doc)
     try:
         _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
@@ -865,6 +868,7 @@ def to_bytes(
         data = _hwp5_bytes(archive_bytes) if format == "hwp" else archive_bytes
     except BaseException:
         _restore_package_state(doc, state)  # refused: the package holds what it held before the call
+        _restore_save_baselines(baselines)
         raise
     # Bytes handed back are not a save: the preservation baseline stays the file last opened or saved,
     # so the next save's receipt still names what changed since then (through 7.0.3 it moved here).
@@ -926,16 +930,39 @@ def _to_bytes_raw(
 def _to_bytes_for_validation(doc: "HwpxDocument") -> bytes:
     """Serialize current state for document validation without handing bytes to callers."""
 
-    updates = _serialize(doc)
+    # taken before the serialization, which may write an edited manifest tree into the package
     state = _package_state(doc)
+    baselines = _save_baselines(doc)
     try:
+        updates = _serialize(doc)
         return doc._package._save_bytes_unchecked(
             updates,
             _unchecked_token=_UNCHECKED_SAVE_TOKEN,
         )
     finally:
-        # A validation reads the document: the package keeps the parts it held (#902).
+        # A validation reads the document: the package keeps the parts it held (#902), and what a
+        # save compares the trees with stays as it was, so the next save still finds the edits.
         _restore_package_state(doc, state)
+        _restore_save_baselines(baselines)
+
+
+def _save_baselines(doc: "HwpxDocument") -> list[tuple[Any, str, Any]]:
+    """What a save compares the trees with (:func:`_mark_changed_parts`): the digest of each part as
+    last written, and of the manifest tree, as they are now."""
+
+    from .._checkpoint import _parts
+
+    held: list[tuple[Any, str, Any]] = [(part, "_written_tree", getattr(part, "_written_tree", None)) for part in _parts(doc._root)]
+    held.append((doc._package, "_manifest_tree_written", getattr(doc._package, "_manifest_tree_written", None)))
+    return held
+
+
+def _restore_save_baselines(held: list[tuple[Any, str, Any]]) -> None:
+    for owner, name, value in held:
+        try:
+            setattr(owner, name, value)
+        except AttributeError:  # an object that takes no such attribute
+            pass
 
 
 def _package_state(doc: "HwpxDocument") -> Any:

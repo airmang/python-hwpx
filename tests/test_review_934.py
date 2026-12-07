@@ -351,3 +351,45 @@ def test_a_refused_call_saves_the_same_under_a_python_tracer_too(hooks: str) -> 
     assert _write_guard._RUNNING.get() == ()
     again = HwpxDocument.open(io.BytesIO(doc.to_bytes())).paragraphs[-1]
     assert (again.text, len(again.runs)) == ("콜백 글", runs)
+
+
+# -- the fifth round -------------------------------------------------------------------------------
+
+
+def test_validate_leaves_the_package_as_it_was_and_the_title_edit_is_still_saved() -> None:
+    doc = HwpxDocument.open(io.BytesIO(HwpxDocument.new().to_bytes()))
+    package = doc.package
+    path = package.main_content.full_path
+    title = doc.oxml.manifest.find(".//{*}title")
+    assert title is not None
+    title.text = "검증 뒤에도 남는 제목"
+
+    before = package.read(path)
+    doc.validate()
+    assert package.read(path) == before  # a validation reads the document
+    assert title.text == "검증 뒤에도 남는 제목"
+
+    out = io.BytesIO()
+    doc.save(out)
+    again = HwpxDocument.open(out.getvalue())
+    saved = again.oxml.manifest.find(".//{*}title")
+    assert saved is not None and saved.text == "검증 뒤에도 남는 제목"
+
+
+def test_a_refused_save_leaves_a_title_edit_pending_for_the_next_save() -> None:
+    doc = HwpxDocument.open(io.BytesIO(HwpxDocument.new().to_bytes()))
+    package = doc.package
+    path = package.main_content.full_path
+    title = doc.oxml.manifest.find(".//{*}title")
+    assert title is not None
+    title.text = "거부 뒤에도 남는 제목"
+    before = package.read(path)
+
+    with pytest.raises(Exception):
+        doc.save(io.BytesIO(), mode="patch", fallback="error")  # a manifest rewrite is no patch
+    assert package.read(path) == before
+
+    out = io.BytesIO()
+    doc.save(out)
+    saved = HwpxDocument.open(out.getvalue()).oxml.manifest.find(".//{*}title")
+    assert saved is not None and saved.text == "거부 뒤에도 남는 제목"
