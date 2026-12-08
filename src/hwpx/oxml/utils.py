@@ -183,15 +183,23 @@ def coerce_xml_source(source: XmlSource) -> Tuple[etree._Element, etree._Element
 HANCOM_INLINE_TEXT_WIDTHS = {"tab": 8, "lineBreak": 1, "hyphen": 1, "nbSpace": 1, "fwSpace": 1}
 
 
-def hancom_text_length(text_element: etree._Element) -> int:
-    """Length of an ``hp:t`` in Hancom's text positions, inline elements included."""
+def _utf16_code_units(text: str) -> int:
+    """Length of *text* in UTF-16 code units (BMP = 1, supplementary = 2), matching Hancom ``textpos``."""
 
-    total = len(text_element.text or "")
+    if not text:
+        return 0
+    return len(text.encode("utf-16-le")) // 2
+
+
+def hancom_text_length(text_element: etree._Element) -> int:
+    """Length of an ``hp:t`` in Hancom's text positions (UTF-16 code units + inline controls)."""
+
+    total = _utf16_code_units(text_element.text or "")
     for child in text_element:
         if isinstance(child.tag, str):
             total += HANCOM_INLINE_TEXT_WIDTHS.get(tag_local_name(child.tag), 0)
-            total += len("".join(child.itertext()))
-        total += len(child.tail or "")
+            total += _utf16_code_units("".join(child.itertext()))
+        total += _utf16_code_units(child.tail or "")
     return total
 
 

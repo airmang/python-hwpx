@@ -16,7 +16,7 @@ from lxml import etree as LET  # type: ignore[reportMissingImports]
 from ..oxml.field_marks import FIELD_TYPE_CONTROL_IDS
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
 from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
-from ..oxml.utils import hancom_text_length, line_seg_past_text
+from ..oxml.utils import HANCOM_INLINE_TEXT_WIDTHS, hancom_text_length, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
 from ..opc.security import (
     ArchiveReader,
@@ -453,7 +453,8 @@ def _simple_paragraph_text_length(paragraph: ET.Element) -> int | None:
     """Length in Hancom's text positions, the unit of ``hp:lineseg@textpos``.
 
     An inline element of ``hp:t`` takes its Hancom width (a tab takes 8); a
-    run-level control counts one, as in :func:`_simple_paragraph_text`.
+    run-level control uses the same Hancom width table (a run-level ``hp:tab``
+    takes 8, lineBreak/hyphen/nbSpace take 1).
     """
     if _simple_paragraph_text(paragraph) is None:
         return None
@@ -462,8 +463,77 @@ def _simple_paragraph_text_length(paragraph: ET.Element) -> int | None:
         if _local_name(run).lower() != "run":
             continue
         for child in run:
-            total += hancom_text_length(child) if _local_name(child).lower() == "t" else 1
+            local = _local_name(child)
+            if local.lower() == "t":
+                total += hancom_text_length(child)
+            elif local.lower() == "tab":
+                total += HANCOM_INLINE_TEXT_WIDTHS["tab"]
+            else:
+                total += 1
     return total
+
+
+def _simple_paragraph_tail_from_textpos(paragraph: ET.Element, start_pos: int) -> str | None:
+    """Extract the visible text starting at Hancom ``textpos`` *start_pos*.
+
+    Walks runs and inline ``hp:t`` children in Hancom's coordinate space
+    (UTF-16 code units + 8-unit tabs) so inline ``<hp:tab/>`` and non-BMP
+    characters do not shift or skip tail slicing.
+    """
+    if start_pos < 0:
+        return None
+    pos = 0
+    pieces: list[str] = []
+
+    def _consume_str(chunk: str) -> None:
+        nonlocal pos
+        if not chunk:
+            return
+        chunk_units = len(chunk.encode("utf-16-le")) // 2
+        if pos >= start_pos:
+            pieces.append(chunk)
+            pos += chunk_units
+            return
+        if pos + chunk_units <= start_pos:
+            pos += chunk_units
+            return
+        for ch in chunk:
+            w = 2 if ord(ch) > 0xFFFF else 1
+            if pos >= start_pos:
+                pieces.append(ch)
+            pos += w
+
+    for child in paragraph:
+        child_name = _local_name(child).lower()
+        if child_name == "linesegarray":
+            continue
+        if child_name != "run":
+            return None
+        for run_child in child:
+            run_local = _local_name(run_child)
+            run_lower = run_local.lower()
+            if run_lower == "t":
+                _consume_str(run_child.text or "")
+                for inline in run_child:
+                    inline_local = _local_name(inline)
+                    w = HANCOM_INLINE_TEXT_WIDTHS.get(inline_local, 0)
+                    if w:
+                        if pos >= start_pos:
+                            pieces.append(" ")
+                        pos += w
+                    _consume_str("".join(inline.itertext()))
+                    _consume_str(inline.tail or "")
+            elif run_lower in {"tab", "linebreak", "hyphen", "nbspace"}:
+                w = HANCOM_INLINE_TEXT_WIDTHS["tab"] if run_lower == "tab" else 1
+                if pos >= start_pos:
+                    pieces.append(" ")
+                pos += w
+            else:
+                return None
+
+    if start_pos > pos:
+        return None
+    return "".join(pieces)
 
 
 #: 꼬리 폭 판정 마진 — 추정 폭이 줄 폭의 이 배수를 넘을 때만 증명으로 취급.
@@ -478,6 +548,7 @@ def _check_line_seg_tail_coverage(
     text: str,
     line_segs: list[ET.Element],
     narrowest: float = 1.0,
+    paragraph: ET.Element | None = None,
 ) -> None:
     """Catch caches that lack lines for text grown past the last cached line.
 
@@ -506,9 +577,16 @@ def _check_line_seg_tail_coverage(
     if last is None:
         return
     last_pos, horzsize, textheight = last
-    if horzsize <= 0 or textheight <= 0 or not 0 <= last_pos <= len(text):
+    if horzsize <= 0 or textheight <= 0:
         return
-    tail = text[last_pos:]
+    if paragraph is not None:
+        tail = _simple_paragraph_tail_from_textpos(paragraph, last_pos)
+        if tail is None:
+            return
+    else:
+        if not 0 <= last_pos <= len(text):
+            return
+        tail = text[last_pos:]
     if len(tail) < _STALE_TAIL_MIN_CHARS:
         return
     from hwpx.form_fit.measure import estimate_text_width
@@ -621,6 +699,7 @@ def _check_line_seg_text_positions(
                 _check_line_seg_tail_coverage(
                     issues, part_name, paragraph_index, text, line_segs,
                     paragraph_narrowest(paragraph, narrowed or {}),
+                    paragraph=paragraph,
                 )
 
 
