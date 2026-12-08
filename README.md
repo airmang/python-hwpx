@@ -161,7 +161,7 @@ Markdown·JSON 데이터로 바로 보고서를 만들고, 이름표로 양식 �
 [계획서 HWPX](https://raw.githubusercontent.com/airmang/python-hwpx-automation/main/examples/design_showcase/samples/annual_plan.hwpx)
 · [결과보고서 HWPX](https://raw.githubusercontent.com/airmang/python-hwpx-automation/main/examples/design_showcase/samples/results_report.hwpx)
 · [입력 데이터와 생성 코드](https://github.com/airmang/python-hwpx-automation/tree/main/examples/design_showcase)
-· [레이아웃·색상·글꼴 선택](https://github.com/airmang/python-hwpx-automation/blob/main/docs/design-presets.md)
+· [문서 스펙(`design`) 가이드](https://github.com/airmang/python-hwpx-automation/blob/main/docs/design-presets.md)
 
 <sub>디자인 프리셋은 아직 공개 배포판에 들어가지 않은 python-hwpx-automation 개발 기능입니다.</sub>
 
