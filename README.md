@@ -32,6 +32,25 @@ python-docx가 `.docx`를 다루듯, python-hwpx는 한/글 문서를 다룹니�
 - **공개 API는 고정했습니다.** 7.0에서 이름을 한 가지 규칙으로 정리했고, 다음 major 판까지 바꾸지 않습니다
   ([안정 API 표면](https://github.com/airmang/python-hwpx/blob/main/docs/stable-api.md)).
 
+## python-hwpx로 만든 문서
+
+월별 일정이 있는 추진계획서, 수치 비교와 집행 내역이 있는 결과보고서를 편집 가능한 HWPX로 만듭니다.
+아래 문서의 글자·표·도형은 python-hwpx 엔진으로 작성했습니다. 디자인 프리셋과 데이터 기반 생성은
+[python-hwpx-automation](https://github.com/airmang/python-hwpx-automation)이 담당합니다.
+
+<p align="center">
+  <a href="https://github.com/airmang/python-hwpx-automation/blob/83c9d1fd3c87c1c4da0efd088c6a7063b7795a7c/docs/assets/design-showcase.png"><img src="https://raw.githubusercontent.com/airmang/python-hwpx-automation/83c9d1fd3c87c1c4da0efd088c6a7063b7795a7c/docs/assets/design-showcase.png" width="980" alt="교무문서 표준화 추진계획의 개요와 월별 일정·예산, 운영성과 보고서의 실적 비교를 보여 주는 HWPX 세 쪽"></a>
+</p>
+<p align="center"><sub>가상 사업 자료로 만든 추진계획서 1·2쪽과 결과보고서 1쪽. rhwp 미리보기이며 함초롬 글꼴을 Noto CJK로 대체했습니다. 한컴오피스 직접 검증 결과는 아닙니다.</sub></p>
+
+[계획서 HWPX](https://raw.githubusercontent.com/airmang/python-hwpx-automation/1f396fe7a399f755bd841c9606d497dd123bf369/examples/design_showcase/samples/annual_plan.hwpx)
+· [결과보고서 HWPX](https://raw.githubusercontent.com/airmang/python-hwpx-automation/1f396fe7a399f755bd841c9606d497dd123bf369/examples/design_showcase/samples/results_report.hwpx)
+· [입력 데이터와 생성 코드](https://github.com/airmang/python-hwpx-automation/tree/1f396fe7a399f755bd841c9606d497dd123bf369/examples/design_showcase)
+· [레이아웃·색상·글꼴 선택](https://github.com/airmang/python-hwpx-automation/blob/1f396fe7a399f755bd841c9606d497dd123bf369/docs/design-presets.md)
+
+> 이 갤러리의 디자인 프리셋은 automation의 `feat/report-design-presets` 개발 브랜치 기능입니다.
+> 아직 공개 배포판에는 포함되지 않았으며, 생성 방법은 위 예제 안내에서 확인할 수 있습니다.
+
 ## 설치
 
 ```bash
