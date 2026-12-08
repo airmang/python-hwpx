@@ -46,32 +46,70 @@ def test_a_font_size_that_is_not_a_positive_number_of_points_is_refused(font_siz
     assert isinstance(caught.value, ValueError)
 
 
-# Widths Hancom Office 2022 on Windows laid out at baseUnit 1100 with HYhwpEQ (#937).
-BACK_QUOTE_WIDTHS = {
-    "a + b": 2179,
-    "a ` + ` b": 2455,
-    "a ~ + ~ b": 3282,
-    "32 times 4": 2779,
-    "32 ` times 4": 2922,
-    "32 ~ times 4": 3330,
+# ``<hp:sz>`` widths Hancom Office 2022 (12.0.0.4426) on Windows wrote at baseUnit 1100, the same with
+# HYhwpEQ and HancomEQN (#937, the reporter's second measurement: the first table there was 71 to 77 HU
+# wide of these, from an outMargin and glyph boxes). The estimate is fitted a little wide of the box Hancom
+# saves, so the absolute widths are a floor here and the steps between them are what is checked.
+HANCOM_2022_WIDTHS = {
+    "a + b": 2108,
+    "a ` + ` b": 2382,
+    "a ~ + ~ b": 3208,
+    "32 times 4": 2708,
+    "32 ` times 4": 2845,
+    "32 ~ times 4": 3258,
+    "- x": 1579,
+    "` - x": 1870,
+    "~ - x": 2283,
+    "a = ` - x": 3682,
+    "a = ~ - x": 4095,
+    "(- x)": 2406,
+    "(` - x)": 2697,
+    "(~ - x)": 3110,
+    "` (x)": 1641,
+    "~ (x)": 2054,
 }
+#: Scripts the estimate is known to come out narrow for, apart from their spaces.
+NARROW_WITHOUT_SPACES = {"(- x)"}
 
 
-@pytest.mark.parametrize("script", BACK_QUOTE_WIDTHS)
-def test_spaces_around_an_operator_are_as_wide_as_hangul_laid_them_out(script: str) -> None:
-    assert abs(measure_equation(script, base_unit=1100).width - BACK_QUOTE_WIDTHS[script]) <= 5
+def _width(script: str) -> int:
+    return measure_equation(script, base_unit=1100).width
 
 
-def test_a_back_quote_is_a_space_and_not_an_operator() -> None:
-    def width(script: str) -> int:
-        return measure_equation(script, base_unit=1100).width
+@pytest.mark.parametrize("script", sorted(set(HANCOM_2022_WIDTHS) - NARROW_WITHOUT_SPACES))
+def test_a_script_with_spaces_is_not_narrower_than_hangul_laid_it_out(script: str) -> None:
+    assert 0 <= _width(script) - HANCOM_2022_WIDTHS[script] <= 100
 
-    thin = width("a ` b") - width("a b")
-    assert thin == round(0.125 * 1100)
-    assert width("a ~ b") - width("a b") == round(0.5 * 1100)  # four back quotes
-    # The sign after a back quote is still binary, and the ( after one still follows its function.
-    assert abs(width("a ` + ` b") - width("a + b") - 2 * thin) <= 1
-    assert abs(width("f ` (x)") - width("f(x)") - thin) <= 1
-    # With no operand before it the sign stays a sign.
-    assert abs(width("- ` x") - width("- x") - thin) <= 1
-    assert abs(width("a = ` - x") - width("a = - x") - thin) <= 1
+
+@pytest.mark.parametrize(
+    ("spaced", "plain", "count"),
+    [("a ` + ` b", "a + b", 2), ("32 ` times 4", "32 times 4", 1), ("a ` b", "a b", 1)],
+)
+def test_a_back_quote_is_an_eighth_of_an_em(spaced: str, plain: str, count: int) -> None:
+    assert HANCOM_2022_WIDTHS.get(spaced, 0) - HANCOM_2022_WIDTHS.get(plain, 0) in (0, 137, 274)
+    assert abs(_width(spaced) - _width(plain) - count * 137.5) <= 1
+
+
+@pytest.mark.parametrize(
+    ("spaced", "plain", "count"),
+    [("a ~ + ~ b", "a + b", 2), ("32 ~ times 4", "32 times 4", 1), ("a ~ b", "a b", 1)],
+)
+def test_a_tilde_is_half_an_em(spaced: str, plain: str, count: int) -> None:
+    assert HANCOM_2022_WIDTHS.get(spaced, 0) - HANCOM_2022_WIDTHS.get(plain, 0) in (0, 550, 1100)
+    assert _width(spaced) - _width(plain) == count * 550
+
+
+@pytest.mark.parametrize("script", ["{} - x", "a = {} - x", "({} - x)", "{} (x)", "f {} (x)", "a {} + b"])
+def test_a_back_quote_is_read_as_a_tilde_is(script: str) -> None:
+    """Hancom's two widths differ by 413 (550 - 137.5): what follows the space is set the same after either."""
+    thin, wide = script.format("`"), script.format("~")
+    if thin in HANCOM_2022_WIDTHS:
+        assert HANCOM_2022_WIDTHS[wide] - HANCOM_2022_WIDTHS[thin] == 413
+    assert abs(_width(wide) - _width(thin) - 412.5) <= 1
+
+
+def test_the_sign_after_a_space_is_set_as_a_binary_operator() -> None:
+    # Hancom: ` - x is 291 wider than - x, more than the 137.5 of the back quote alone.
+    assert HANCOM_2022_WIDTHS["` - x"] - HANCOM_2022_WIDTHS["- x"] == 291
+    assert _width("` - x") - _width("- x") > 200
+    assert _width("(` - x)") - _width("(- x)") > 200

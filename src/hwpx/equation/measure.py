@@ -432,8 +432,12 @@ def _token_width(token: str, upright: bool = False, sign: bool = False, alone: b
 
 def _follows_operand(token: str, operand: bool) -> bool:
     """Whether a sign after *token* has an operand before it (*operand*: before *token*)."""
-    if token in _FONT_SWITCHES or token == "`":
-        return operand  # neither a font switch nor a thin space is an operand or an operator
+    if token in _FONT_SWITCHES:
+        return operand
+    if token == "`":
+        # A space, like ``~``, though it is listed with the operators: Hancom sets the - after either one
+        # as a binary operator and leaves the call gap before a ( after either one (#937).
+        return True
     return not (_is_operator(token) or token in ("(", "[", ","))
 
 
