@@ -86,6 +86,16 @@ SECTION_COLUMNS_MISSING_MESSAGE = (
     "`hwpx-repair` writes the one-column definition Hancom writes"
 )
 
+#: The error for a picture whose ``hp:imgRect`` lacks a corner point.
+PICTURE_RECT_MISSING_MESSAGE = (
+    "hp:pic missing an hp:imgRect corner point (hc:pt0..pt3) (picture-rect-missing): Hancom opens "
+    "the document and draws the picture nowhere"
+)
+
+#: Errors that fail ``validate_editor_open_safety`` and do not refuse a save: Hancom opens the document and
+#: draws the object nowhere, so a document read that way can still be edited and saved.
+_DRAWN_NOWHERE_ERROR_MARKERS = ("(picture-rect-missing)",)
+
 EDITOR_OPEN_ADVISORY_ERROR_MARKERS = (
     "(section-columns-missing)",  # reported, not refused on saving: a document read that way still saves
     'missing XML declaration with standalone="yes"',
@@ -223,6 +233,24 @@ class EditorOpenSafetyReport:
             ),
             "reopen": {"ok": self.reopen_ok, "error": self.reopen_error},
         }
+
+
+def _refuses_save(report: Any) -> bool:
+    """Whether a save or a pack must be refused for *report*: it is not ``ok``, leaving out a report whose
+    only failures are errors Hancom opens the document with (``_DRAWN_NOWHERE_ERROR_MARKERS``)."""
+
+    if report.ok:
+        return False
+    blocking = getattr(report, "blocking_package_errors", ())
+    document = getattr(report, "validate_document", None)
+    return not (
+        blocking
+        and getattr(report, "reopen_ok", False)
+        and getattr(report, "document_validation_error", None) is None
+        and document is not None
+        and bool(getattr(document, "ok", False))
+        and all(any(marker in issue.message for marker in _DRAWN_NOWHERE_ERROR_MARKERS) for issue in blocking)
+    )
 
 
 def validate_editor_open_safety(source: str | Path | bytes) -> EditorOpenSafetyReport:
@@ -1002,6 +1030,11 @@ def _check_required_drawing_structure(
                 _error(issues, part_name, f"hp:{name} missing hp:renderingInfo matrices; Hancom crashes on the document")
             if name == "pic" and _first_child_by_local(element, "img") is None:
                 _error(issues, part_name, "hp:pic missing hc:img; Hancom refuses to open the document")
+        if name == "pic":
+            image_rect = _first_child_by_local(element, "imgRect")
+            if image_rect is None or any(_first_child_by_local(image_rect, pt) is None for pt in _RECT_CORNERS):
+                # Hancom 2022 opens the document and draws the picture 0 by 0, on screen and in its PDF (#936).
+                _error(issues, part_name, PICTURE_RECT_MISSING_MESSAGE)
         if name == "connectLine":
             original = _first_child_by_local(element, "orgSz")
             if original is not None and "0" in (original.get("width"), original.get("height")):

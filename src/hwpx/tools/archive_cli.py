@@ -19,7 +19,13 @@ from ..errors import HwpxError, HwpxValueError
 from ..opc.package import judge_document_target, names_same_file, refuse_existing_hwp_target
 from ..opc.relationships import is_header_part_name, is_section_part_name
 from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
-from .package_validator import _has_standalone_yes_declaration, validate_editor_open_safety, validate_package
+from .package_validator import (
+    _DRAWN_NOWHERE_ERROR_MARKERS,
+    _has_standalone_yes_declaration,
+    _refuses_save,
+    validate_editor_open_safety,
+    validate_package,
+)
 from ..opc.security import (
     MAX_ZIP_ENTRIES,
     MAX_ZIP_MEMBER_BYTES,
@@ -317,9 +323,10 @@ def _resolve_write_order(paths: set[str], metadata: tuple[ArchiveEntryInfo, ...]
 
 def _summarize_pack_validation(output_path: Path | bytes) -> dict[str, Any]:
     report = validate_package(output_path)
-    if report.ok:
+    # Packing, like saving, is not refused for what Hancom opens and draws nowhere; the summary still reports it.
+    if report.ok or all(any(m in issue.message for m in _DRAWN_NOWHERE_ERROR_MARKERS) for issue in report.errors):
         safety_report = validate_editor_open_safety(output_path)
-        if safety_report.ok:
+        if not _refuses_save(safety_report):
             return safety_report.to_dict()
         raise ValueError(
             "packed archive failed editor-open safety validation:\n"

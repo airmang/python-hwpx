@@ -2436,10 +2436,10 @@ class HwpxPackage:
     def _verify_editor_open_safe_archive(
         cls, source: str | Path | bytes
     ) -> "EditorOpenSafetyReport":
-        from ..tools.package_validator import validate_editor_open_safety
+        from ..tools.package_validator import _refuses_save, validate_editor_open_safety
 
         report = validate_editor_open_safety(source)
-        if not report.ok:
+        if _refuses_save(report):
             raise HwpxPackageError(
                 "Generated HWPX package failed open-safety validation: "
                 + report.summary,

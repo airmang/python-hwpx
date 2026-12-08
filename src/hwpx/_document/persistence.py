@@ -349,13 +349,13 @@ def _run_open_safety_validation(doc: "HwpxDocument", archive_bytes: bytes) -> "E
     verify are validated here.
     """
 
-    from ..tools.package_validator import validate_editor_open_safety
+    from ..tools.package_validator import _refuses_save, validate_editor_open_safety
 
     verified = getattr(doc._package, "_verified_archive_digest", None)
     if verified is not None and verified == hashlib.sha256(archive_bytes).digest():
         return cast("EditorOpenSafetyReport | None", getattr(doc._package, "_verified_archive_report", None))
     report = validate_editor_open_safety(archive_bytes)
-    if not report.ok:
+    if _refuses_save(report):
         raise SaveError(
             "Generated HWPX package failed open-safety validation: "
             + report.summary,
