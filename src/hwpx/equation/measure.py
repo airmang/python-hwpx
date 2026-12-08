@@ -102,8 +102,8 @@ _CAPITAL_SCRIPT = 0.06  # a script that starts with a capital
 _AFTER_SCRIPT = 0.19  # between a script and what follows it on the line
 _BEFORE_FUNCTION = 0.08  # between an operand and a function name: ab sin C
 _EMPTY_BASE = 0.12  # the room of an empty base that only carries scripts: {} _{n}
-_SPACE = 0.52  # ~
-_THIN_SPACE = 0.15  # `
+_SPACE = 0.5  # ~
+_THIN_SPACE = 0.125  # `
 _OTHER = 0.36
 _SYMBOL = 1.05
 _SCRIPT_SCALE = 0.55
@@ -432,8 +432,8 @@ def _token_width(token: str, upright: bool = False, sign: bool = False, alone: b
 
 def _follows_operand(token: str, operand: bool) -> bool:
     """Whether a sign after *token* has an operand before it (*operand*: before *token*)."""
-    if token in _FONT_SWITCHES:
-        return operand
+    if token in _FONT_SWITCHES or token == "`":
+        return operand  # neither a font switch nor a thin space is an operand or an operator
     return not (_is_operator(token) or token in ("(", "[", ","))
 
 
