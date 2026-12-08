@@ -28,9 +28,12 @@ function Copy-ToTrustedTemp {
 function New-HwpObject {
     $hwp = New-Object -ComObject "HWPFrame.HwpObject"
     try {
-        $null = $hwp.RegisterModule("FilePathCheckerModule", "FilePathCheckerModuleExample")
+        $registered = [bool]$hwp.RegisterModule("FilePathCheckDLL", "FilePathCheckerModuleExample")
+        if (-not $registered) {
+            Write-Warning "RegisterModule('FilePathCheckDLL', 'FilePathCheckerModuleExample') returned False"
+        }
     } catch {
-        Write-Warning ("RegisterModule FilePathCheckerModule failed: " + $_.Exception.Message)
+        Write-Warning ("RegisterModule FilePathCheckDLL failed: " + $_.Exception.Message)
     }
     return $hwp
 }
@@ -41,11 +44,22 @@ function Read-HwpText {
         [int] $PageLimit
     )
     $parts = New-Object System.Collections.Generic.List[string]
-    for ($page = 1; $page -le $PageLimit; $page++) {
+    $count = $PageLimit
+    try {
+        $docPages = [int]$Hwp.PageCount
+        if ($docPages -gt 0 -and $docPages -lt $count) {
+            $count = $docPages
+        }
+    } catch {}
+    for ($page = 0; $page -lt $count; $page++) {
         try {
-            $text = $Hwp.GetPageText($page)
+            $text = $Hwp.GetPageText($page, 0xFF)
         } catch {
-            break
+            try {
+                $text = $Hwp.GetPageText($page)
+            } catch {
+                break
+            }
         }
         if ($null -eq $text -or [string]::IsNullOrWhiteSpace([string]$text)) {
             continue
@@ -66,7 +80,7 @@ try {
         $text = ""
         $errorMessage = $null
         try {
-            $opened = [bool]$hwp.Open($trusted.Path)
+            $opened = [bool]$hwp.Open($trusted.Path, "", "forceopen:true;versionwarning:false")
             if ($opened) {
                 $text = Read-HwpText -Hwp $hwp -PageLimit $MaxPages
             }
