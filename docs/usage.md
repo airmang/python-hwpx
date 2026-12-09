@@ -534,6 +534,75 @@ table.set_cell_text(0, 1, "실적", logical=True)
 table.set_cell_text(0, 2, "예상", logical=True, split_merged=True)
 ```
 
+#### 병합하면 뒤 좌표가 당겨집니다
+
+`merge_cells()`는 한/글처럼 병합으로 쓸모가 없어진 경계를 정리합니다. 어떤 칸도 시작하지 않는 열과, 칸이 하나도 남지 않은 행이
+없어지고 그 뒤의 좌표가 앞으로 당겨집니다. 그래서 `cell()`·`merge_cells()`·`set_cell_text()`가 받는 좌표는 언제나 **지금 표**의
+좌표이고, PDF나 엑셀에서 읽어 온 **원본 격자**의 좌표와는 병합을 한 번 하고 나면 달라질 수 있습니다.
+
+1×3 표에서 앞 두 칸을 병합하면 표는 1×2가 되고, 원본의 세 번째 칸 `(0, 2)`는 `(0, 1)`이 됩니다.
+
+<!-- standalone-python-example -->
+
+```python
+from io import BytesIO
+
+from hwpx import HwpxDocument
+
+document = HwpxDocument.new()
+table = document.add_table(rows=1, cols=3)
+last = table.cell(0, 2)                  # 원본 격자의 세 번째 칸
+
+merged = table.merge_cells(0, 0, 0, 1)   # 병합한 칸을 돌려줍니다
+assert (table.row_count, table.column_count) == (1, 2)
+assert last.address == (0, 1)            # 같은 칸이 한 칸 앞으로 왔습니다
+
+merged.text = "구분"
+last.text = "비고"                       # table.cell(0, 1).text = "비고" 와 같습니다
+
+buffer = BytesIO()
+document.save(buffer)
+buffer.seek(0)
+reopened = HwpxDocument.open(buffer).tables[0]
+assert [(cell.address, cell.text) for cell in reopened.rows[0].cells] == [
+    ((0, 0), "구분"),
+    ((0, 1), "비고"),
+]
+```
+
+세로 병합도 같습니다. 병합이 행 전체를 덮으면(3×2 표에서 `merge_cells(0, 0, 1, 1)`) 두 행이 한 행으로 합쳐져 표는 2×2가 되고
+원본의 셋째 행은 `1`행이 됩니다. 행의 일부만 덮는 병합(`merge_cells(0, 0, 1, 0)`)은 옆 칸이 그 행에 남으므로 행 수가 그대로입니다.
+줄어드는지는 그 병합만이 아니라 표의 다른 칸들에도 달려 있으므로, 원본 좌표로 짠 병합 목록을 미리 고정해 두고 차례로 부르면 뒤의
+병합이 엉뚱한 칸을 묶거나 표 범위를 벗어납니다.
+
+병합이 여러 개면 병합하기 전에 원본 좌표로 칸을 잡아 두고, 쓸 때마다 그 칸의 `address`로 지금 좌표를 읽으세요. 병합에 가려져
+없어지는 칸은 더 쓸 수 없으니, 병합한 칸은 `merge_cells()`가 돌려준 칸이나 왼쪽 위 칸으로 다룹니다.
+
+<!-- standalone-python-example -->
+
+```python
+from hwpx import HwpxDocument
+
+document = HwpxDocument.new()
+table = document.add_table(rows=3, cols=4)
+origin = {(row, col): table.cell(row, col) for row in range(3) for col in range(4)}
+
+
+def merge(top, left, bottom, right):
+    """원본 격자 좌표로 받은 영역을 지금 좌표로 바꿔 병합합니다."""
+    return table.merge_cells(*origin[top, left].address, *origin[bottom, right].address)
+
+
+merge(0, 0, 1, 3).text = "제목"   # 두 행 전체를 덮어 표가 2×4가 됩니다
+merge(2, 0, 2, 1).text = "항목"   # 원본 2행은 이제 1행이고, 열도 하나 줄어 2×3이 됩니다
+origin[2, 2].text = "수량"
+origin[2, 3].text = "금액"
+
+assert (table.row_count, table.column_count) == (2, 3)
+assert origin[2, 3].address == (1, 2)
+assert [cell.text for cell in table.rows[1].cells] == ["항목", "수량", "금액"]
+```
+
 ### 예제 34: 셀 너비 조정
 
 <!-- standalone-python-example -->
