@@ -388,6 +388,23 @@ def _manifest_drift_issues(package: HwpxPackage) -> list[ValidationIssue]:
     return issues
 
 
+def _picture_rect_issues(document: HwpxDocument) -> list[ValidationIssue]:
+    """A warning for each picture Hancom draws nowhere for its ``hp:imgRect`` (the error ``validate_package``
+    reports; a warning here until 8.0)."""
+
+    from .package_validator import _picture_rect_problem
+
+    issues: list[ValidationIssue] = []
+    for section in document.oxml.sections:
+        for picture in section.element.iter("{http://www.hancom.co.kr/hwpml/2011/paragraph}pic"):
+            problem = _picture_rect_problem(picture)
+            if problem is not None:
+                issues.append(ValidationIssue(
+                    part_name=section.part_name, message=problem, line=picture.sourceline, severity="warning"
+                ))
+    return issues
+
+
 def validate_document(
     source: str | Path | bytes | BinaryIO | HwpxDocument,
     *,
@@ -451,6 +468,7 @@ def validate_document(
             # is a genuine structural problem, not schema lint: keep it a hard error.
             issues.append(ValidationIssue(part_name=part_name, message=str(exc), severity="error"))
     issues.extend(_manifest_drift_issues(document.package))
+    issues.extend(_picture_rect_issues(document))
 
     return ValidationReport(validated_parts=tuple(validated_parts), issues=tuple(issues))
 

@@ -1179,7 +1179,7 @@ class StylesNamespace(_Namespace, Mapping[str, "Style"]):
 
     def misplaced_definitions(self) -> tuple[MisplacedDefinitions, ...]:
         """id 가 목록 자리와 다른 머리 정의 목록(``charPr``·``paraPr``·``borderFill``·``tabPr``·``numbering``·
-        ``bullet``·``style``)을 돌려준다. 없으면 빈 튜플.
+        ``bullet``·``style``, 언어별 글꼴 목록 ``font``)을 돌려준다. 없으면 빈 튜플.
 
         한/글은 ``charPrIDRef="7"`` 을 id 7 이 아니라 **목록의 여덟째** 정의로 읽는다(Mac 한/글 2026-12-02).
         엔진은 id 로 읽으므로, 정의를 목록 가운데에 직접 끼운 파일은 엔진과 한/글이 다른 서식을 본다.

@@ -107,7 +107,8 @@ def _keyword(word: str) -> str | None:
         return word
     lower = word.lower()
     if lower in _CASELESS and (word.isupper() or word.istitle()):
-        return lower
+        # ``Lim`` is the limit; ``LIM`` draws as letters (Hangul 2024 saved ``LIM x`` as wide as ``L I M x``).
+        return None if word == "LIM" else lower
     return None
 
 

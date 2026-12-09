@@ -284,8 +284,8 @@ class _FallbackEquationSize(EquationSize):
     def __repr__(self) -> str:
         return "EquationSize" + super().__repr__()[len(type(self).__name__):]
 
-    def __reduce__(self) -> tuple[object, ...]:  # pickled as the plain size it reads as
-        return (EquationSize, tuple(self))
+    def __reduce__(self) -> tuple[object, ...]:  # a copy or a pickle keeps the reason (#944)
+        return (type(self), tuple(self))
 
 
 class _TooLongEquationSize(_FallbackEquationSize):
@@ -456,7 +456,7 @@ class _Measurer:
         self._tokens = tokens
         self._pos = 0
         self.too_deep = False
-        self._upright = False  # after ``rm``, until ``it`` or the end of the group
+        self._upright = False  # after ``rm``, until ``it`` -- braces do not end it
         self._last = ""  # the token before the one being read, for spacing that depends on it
         self._alone = False  # the token being read has nothing before it and nothing after it
         self._empty_base = False
@@ -544,9 +544,7 @@ class _Measurer:
         if depth + 1 > MAX_GROUP_DEPTH:
             self.too_deep = True
             raise EquationConversionError("equation nesting depth exceeded")
-        upright = self._upright
-        inner = self.sequence(depth + 1, stop="}")
-        self._upright = upright
+        inner = self.sequence(depth + 1, stop="}")  # ``rm`` inside carries past the ``}`` (#944)
         if self._peek() == "}":
             self._next()
         return inner
@@ -609,15 +607,15 @@ class _Measurer:
             return _Box(_stretched(self._next()), _ASCENT, _DESCENT)
         if token in _INTEGRALS:
             return self._integral(token, depth + 1)
-        if token.lower() in _LIMIT_WORDS and self._peek() in ("_", "from"):
+        if token in _LIMIT_WORDS and self._peek() in ("_", "from"):
             return self._limit(token, depth + 1)
-        if token in BIG_OPERATORS and token.lower() not in _LIMIT_WORDS and token not in ("iint", "iiint"):
+        if token in BIG_OPERATORS and token not in _LIMIT_WORDS and token not in ("iint", "iiint"):
             return self._big_operator(depth + 1)
         return self._symbol(token, sign)
 
     def _symbol(self, token: str, sign: bool = False) -> _Box:
-        if token in FUNCTIONS or token.lower() in _LIMIT_WORDS:
-            pad = _LIMIT_WORD_PAD if token.lower() in _LIMIT_WORDS else _FUNCTION_PAD
+        if token in FUNCTIONS or token in _LIMIT_WORDS:
+            pad = _LIMIT_WORD_PAD if token in _LIMIT_WORDS else _FUNCTION_PAD
             return _Box(_upright_word(token) + pad, _ASCENT, _DESCENT)
         if token in _FONT_SWITCHES or token in ("of", "&"):
             if token.lower() in ("rm", "it"):
@@ -688,7 +686,6 @@ class _Measurer:
             return _Box(_LOWER * 6, _ASCENT, _DESCENT)
         self._next()
         rows: list[list[_Box]] = [[]]
-        upright = self._upright
         while self._peek() not in (None, "}"):
             rows[-1].append(self._cell(depth))
             if self._peek() == "#":
@@ -698,7 +695,6 @@ class _Measurer:
                 self._next()
         if self._peek() == "}":
             self._next()
-        self._upright = upright
         return _grid([row for row in rows if row])
 
     def _cell(self, depth: int) -> _Box:

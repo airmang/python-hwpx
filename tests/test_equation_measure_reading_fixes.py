@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from hwpx.equation import estimate_equation_size
+from hwpx.equation import eqedit_to_latex, estimate_equation_size
 from hwpx.equation.measure import measure_equation
 from hwpx.errors import HwpxValueError
 
@@ -113,3 +113,84 @@ def test_the_sign_after_a_space_is_set_as_a_binary_operator() -> None:
     assert HANCOM_2022_WIDTHS["` - x"] - HANCOM_2022_WIDTHS["- x"] == 291
     assert _width("` - x") - _width("- x") > 200
     assert _width("(` - x)") - _width("(- x)") > 200
+
+
+# --- #944: Hancom 2022 (Windows, 12.0.0.4426) saved widths and drew glyphs for these ---------------------------
+
+
+def test_rm_stays_on_past_a_closing_brace_as_the_converter_reads_it() -> None:
+    # Hancom saved ``{rm A} B`` as wide as ``rm A B`` (1500) and drew the B upright; ``it`` ends it (1575).
+    upright = measure_equation("rm A B").width
+    assert measure_equation("{rm A} B").width == upright
+    assert measure_equation("rm {A} B").width == upright
+    assert measure_equation("{{rm A}} B").width == upright
+    assert measure_equation("{rm A} it B").width == measure_equation("rm {A} it B").width > upright
+    assert eqedit_to_latex("{rm A} B") == r"{\mathrm{A}} \mathrm{B}"
+    for script, hancom in (("rm A B", 1500), ("rm {A} B", 1500), ("{rm A} B", 1500), ("rm {A} it B", 1575)):
+        assert measure_equation(script, base_unit=1100).width >= hancom, script
+
+
+@pytest.mark.parametrize("reason, script", [("too-deep", "{" * 200 + "a" + "}" * 200), ("too-long", "a " * 40000)])
+def test_a_copied_or_pickled_estimate_keeps_why_it_is_one(reason: str, script: str) -> None:
+    import copy
+    import pickle
+
+    size = measure_equation(script)
+    assert size.fallback == reason
+    for same in (pickle.loads(pickle.dumps(size)), copy.copy(size), copy.deepcopy(size)):
+        assert (same, same.fallback, same.estimated) == (size, reason, True)
+        assert repr(same) == repr(size)
+    measured = pickle.loads(pickle.dumps(measure_equation("a+b")))
+    assert (measured.fallback, measured.estimated) == (None, False)
+
+
+def test_rm_stays_on_past_a_matrix_a_fraction_and_a_root() -> None:
+    # Hangul 2024 (13.0.0.653, HancomEQN, baseUnit 1100): an upright x is 75 wider than an italic one, and
+    # each x after the ``rm`` was, wherever the ``rm`` sat.
+    for script, plain, hancom in (
+        ("{rm x} x", "{x} x", 1350),
+        ("{{rm x}} x", "{{x}} x", 1350),
+        ("matrix{rm x & x} x", "matrix{x & x} x", 2245),
+        ("{x} over {rm x} x", "{x} over {x} x", 1900),
+        ("sqrt {rm x} x", "sqrt {x} x", 2212),
+        ("{rm x} _{2} x", "{x} _{2} x", 1800),
+    ):
+        width = measure_equation(script, base_unit=1100).width
+        assert width >= hancom, script
+        assert width > measure_equation(plain, base_unit=1100).width, script
+    assert measure_equation("matrix{rm x & x} x").width == measure_equation("rm matrix{x & x} x").width
+    assert measure_equation("sqrt {rm x} x").width == measure_equation("rm sqrt {x} x").width
+    assert measure_equation("{rm x} it x").width < measure_equation("{rm x} x").width
+
+
+FUNCTION_NAMES = sorted(
+    "sin cos tan cot sec csc sinh cosh tanh arcsin arccos arctan log ln lg exp det dim gcd max min mod".split()
+)
+
+
+@pytest.mark.parametrize("name", FUNCTION_NAMES)
+def test_a_function_name_is_one_in_lower_case_only(name: str) -> None:
+    # Hangul 2022 and 2024 saved ``Sin x`` and ``SIN x`` as wide as ``S i n x`` and ``S I N x`` (italic
+    # letters in the PDF), for every one of these names.
+    from hwpx.equation.tokens import FUNCTIONS
+
+    assert eqedit_to_latex(f"{name} x") == f"{FUNCTIONS[name]} x"
+    for cased in (name.title(), name.upper()):
+        assert eqedit_to_latex(f"{cased} x") == f"{cased} x"
+        assert eqedit_to_latex(f"{cased}x") == f"{cased}x"
+        spaced = " ".join(cased)
+        assert measure_equation(f"{cased} x").width == measure_equation(f"{spaced} x").width
+
+
+def test_other_keywords_still_ignore_case_and_rm_too() -> None:
+    assert measure_equation("SIN x", base_unit=1100).width >= 2400  # was 2222, the width of ``sin x``
+    assert measure_equation("Sin x", base_unit=1100).width >= 2175
+    for cased, name in (("Times", "times"), ("ANGLE", "angle"), ("In", "in"), ("SUM", "sum"), ("Sqrt", "sqrt")):
+        assert eqedit_to_latex(f"a {cased} b") == eqedit_to_latex(f"a {name} b")
+        assert measure_equation(f"a {cased} b") == measure_equation(f"a {name} b")
+    assert eqedit_to_latex("a OVER b") == eqedit_to_latex("a over b")
+    assert eqedit_to_latex("RM A") == eqedit_to_latex("Rm A") == r"\mathrm{A}"
+    # ``Lim`` is the limit; ``LIM`` was saved as wide as ``L I M``.
+    assert eqedit_to_latex("Lim _{x} y") == eqedit_to_latex("lim _{x} y")
+    assert eqedit_to_latex("LIM x") == "LIM x"
+    assert measure_equation("LIM x").width == measure_equation("L I M x").width

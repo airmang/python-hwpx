@@ -343,12 +343,15 @@ LEFT_SCRIPTS: dict[str, str] = {"lsub": "_", "lsup": "^"}
 # Names whose case Hancom ignores (``ANGLE`` is ``angle``, ``In`` is ``in``; desktop Hangul 2024 drew
 # ``{rm In _{2} O _{3} it}`` as ∈₂O₃). Greek letters, arrows and a few others keep their case:
 # ``PI`` is Π, ``RARROW`` ⇒, ``VERT`` the double bar, and lower-case ``forall``/``iint`` draw as letters.
+# The upright function names are lower case only: ``Sin`` and ``SIN`` draw as italic letters (Hangul 2022 and
+# 2024 saved each of the 22 names, capitalised or in capitals, as wide as its letters set apart; #944).
 CASE_SENSITIVE = (
     frozenset(GREEK)
     | frozenset(name.lower() for name in GREEK)
     | frozenset(name for name in (*OPERATORS, *READ_SYMBOLS) if "arrow" in name.lower())
     | frozenset({"forall", "iint", "iiint", "vert", "line", "lbrace", "rbrace", "langle", "rangle"})
     | frozenset({"left", "right", "to", "mapsto", "bmatrix", "vmatrix"})
+    | frozenset(FUNCTIONS)
 )
 
 # LaTeX commands emitted from EqEdit operator tokens that latex2mathml otherwise
