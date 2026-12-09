@@ -22,9 +22,9 @@
 python-docx가 `.docx`를 다루듯, python-hwpx는 한/글 문서를 다룹니다. 한컴오피스 없이 `pip install` 한 줄이면
 Windows·macOS·Linux, CI·서버, AI 채팅의 파이썬 환경 어디서나 바로 돌아갑니다. 구버전 HWP 5.0(`.hwp`)도 같은 API로 열어 HWPX로 저장합니다.
 
-- **원본 바이트는 그대로, 고친 값만 패치** — `mode="patch"`로 저장하면 손대지 않은 부분은 압축된 바이트까지 원본과 같습니다.
+- **원본 페이로드는 그대로, 고친 값만 패치** — `mode="patch"`로 저장하면 손대지 않은 본문·자산 페이로드는 원본과 같습니다(ZIP64 등 컨테이너 재기록 여부는 `MutationReport`에 기록됩니다).
 - **한/글이 거부할 파일은 쓰지 않습니다** — 한/글이 저장한 파일에서 근거를 찾지 못한 XML 조합은 쓰기 전에 `code`가 붙은 오류로 막고, 바뀐 내역은 `MutationReport`로 돌려줍니다.
-- **실제 한/글 2024로 1,352건을 열어 검증했습니다** — 추측이 아니라 Windows 한/글 2024에서 실제 문서를 고쳐 열어 본 기록을 남깁니다([검증 기록](#한글에서-열리는가)).
+- **실제 한/글 2024로 1,352건을 열어 검증했습니다** — `python-hwpx 7.0.3`으로 코퍼스 1,352건(공개·기능별·비공개 복제본)의 첫 낱말을 패치해 저장한 파일을 Windows 한/글 2024가 모두 열었습니다([검증 기록](#한글에서-열리는가)).
 - **의존성은 `lxml` 하나, 공개 API는 고정** — 가볍게 설치되고, 다음 major 판까지 공개 API를 바꾸지 않습니다([안정 API 표면](https://github.com/airmang/python-hwpx/blob/main/docs/stable-api.md)).
 
 <p align="center">
@@ -206,7 +206,7 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 - 공개 이름을 한 가지 규칙(줄이지 않기·단위는 이름에·인자 없는 읽기는 속성)으로 정리해 고정했습니다.
 - 한/글이 저장한 파일에 근거가 없는 쓰기는 `code`가 붙은 오류로 거부하고, 거부된 호출은 문서를 바꾸지 않습니다.
 - 표 구조·개체 위치·서식·누름틀·각주·차례·변경 추적을 `.element` 없이 공개 API로 다룹니다.
-- `HwpxDocument.new()`가 빈 줄로 시작하지 않습니다(예전처럼 하려면 `empty_first_line=True`).
+- `HwpxDocument.new()`에서 문단이나 제목을 먼저 넣으면 `doc.paragraphs[0]`이 됩니다(표·개체를 먼저 넣으면 빈 문단 뒤에 붙고, 6.x처럼 빈 줄로 시작하려면 `empty_first_line=True`).
 
 **올리는 법**
 
