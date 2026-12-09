@@ -1125,6 +1125,12 @@ HANCOM_PAGES = {
     # own page or after 33 lines: past a table wider than the line, the page number goes on the line after it, which
     # is as tall as the page number's run, and the table's line is spaced without it
     "pages_controls_after_a_wide_table": 51,
+    # The first paragraph holds the section's definition, then a page number (or a footer) and a table set as a
+    # character a little wider than the line (two such tables in a two-column exam paper; school forms saved by
+    # Hangul for macOS): after the section's definition, the controls stand on an empty line of their own as tall
+    # as their run, the table on the next -- unlike a page number alone before such a table, on the table's line
+    "pages_section_and_page_number_then_a_table_wider_than_the_line": 1,
+    "pages_section_and_footer_then_two_tables_wider_than_the_column": 1,
     # A table or a rectangle set as a character, 3000 tall and 42238 or 42600 wide (the line is 42520), alone or
     # after text, then a page number in a run of 14 pt with or without text of 10 pt after it: the page number is a
     # character of no width as tall as its run, on the object's line when the object fits (the line spaced from the

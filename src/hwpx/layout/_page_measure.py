@@ -2628,10 +2628,36 @@ def _on_paper(obj: Any) -> bool:
 
 def _floating(obj: Any) -> bool:
     """An object in front of or behind the text, not set as a character: the text flows as if it were not
-    there."""
+    there (but see :func:`_framing_table`)."""
 
     pos = obj.find(f"{HP}pos")
-    return obj.get("textWrap") in _FLOATING and (pos is None or pos.get("treatAsChar") != "1")
+    return obj.get("textWrap") in _FLOATING and (pos is None or pos.get("treatAsChar") != "1") \
+        and not _framing_table(obj)
+
+
+def _framing_table(obj: Any) -> bool:
+    """A table in front of or behind the text that moves with it, placed down from the top of the body's last
+    paragraph of its section, which holds nothing else (no text, no other object): the frame a school letter
+    is drawn in. Hancom lays its rows out and splits them across pages as it would a table placed top and
+    bottom there (the next page holding the rest of its rows); with no text after it, nothing else moves."""
+
+    if _local(obj) != "tbl" or obj.get("textWrap") not in _FLOATING:
+        return False
+    pos = obj.find(f"{HP}pos")
+    if pos is None or pos.get("treatAsChar") == "1" or pos.get("flowWithText") == "0" \
+            or pos.get("vertRelTo") != "PARA" or pos.get("vertAlign", "TOP") != "TOP" or obj.find(f"{HP}sz") is None:
+        return False
+    run = obj.getparent()
+    paragraph = None if run is None else run.getparent()
+    section = None if paragraph is None else paragraph.getparent()
+    if run is None or _local(run) != "run" or paragraph is None or _local(paragraph) != "p" \
+            or section is None or _local(section) != "sec" \
+            or any(_local(after) == "p" for after in paragraph.itersiblings()):
+        return False
+    for child in (child for each in paragraph.findall(f"{HP}run") for child in each):
+        if child is not obj and (_local(child) in _OBJECTS or (_local(child) == "t" and _t_text(child))):
+            return False
+    return True
 
 
 def _text_size(measure: _Measure, runs: list[Any], paragraph: Any = None) -> tuple[int, list[Any], list[int]]:
@@ -2937,8 +2963,10 @@ def _inline_content(measure: _Measure, paragraph: Any, runs: list[Any], anchored
     """The paragraph's text with each object set as a character, composed character and ruby text in its
     place (U+FFFC), each character's size and style (ruby text's is the height of its line), each
     object's place -> its width and height, and each composed character's or ruby text's place -> its
-    width. A control shown on a line (see :func:`_shown_control`) after the first character is an object of no
-    width as tall as its run's characters (those before it stand on the first line, see :func:`_head_size`).
+    width. A control shown on a line (see :func:`_shown_control`) after the first character or the section's
+    definition is an object of no width as tall as its run's characters (those before it stand on the first
+    line, see :func:`_head_size`): after the definition, one before an object too wide for the line stands on
+    an empty line of its own, as Hancom sets a school form's page number before its title table.
     Objects placed otherwise (but *anchored* and *placed*, laid out apart), and line spacing between
     lines or at least with an object among text, are not followed."""
 
@@ -2948,11 +2976,14 @@ def _inline_content(measure: _Measure, paragraph: Any, runs: list[Any], anchored
     looks: list[Any] = []
     objects: dict[int, tuple[int, int]] = {}
     marks: dict[int, int] = {}
+    headed = False  # after a section's definition, a control shown on a line stands on one of its own
     for run in runs:
         ref = run.get("charPrIDRef")
         height, look = measure.char_height(ref), measure.style(paragraph.get("paraPrIDRef"), [ref])
         for child in run:
             name = _local(child)
+            if name == "secPr":
+                headed = True
             if name in _OBJECTS and (_floating(child) or _on_paper(child) or child is anchored
                                      or any(child is obj for obj in placed)):
                 continue
@@ -2973,7 +3004,7 @@ def _inline_content(measure: _Measure, paragraph: Any, runs: list[Any], anchored
                 continue
             elif name == "t":
                 part = _t_text(child)
-            elif text and _shown_control(child):  # a character of no width as tall as its run's, on the line it
+            elif (text or headed) and _shown_control(child):  # no width, as tall as its run's, on the line it
                 objects[len(text)] = (0, height)  # falls on: an object's that fits, the next past one wider than it
                 if controls is not None:
                     controls[len(text)] = measure.source_control(child)
@@ -3035,7 +3066,7 @@ def _wraps_top_and_bottom(obj: Any, column: int) -> bool:
     side (the text going to either side, or to the wider), pushes the text below it either way."""
 
     wrap = obj.get("textWrap")
-    if wrap == "TOP_AND_BOTTOM":
+    if wrap == "TOP_AND_BOTTOM" or _framing_table(obj):
         return True
     width = _extent(obj, "width")
     if wrap != "SQUARE" or width >= column:

@@ -1545,22 +1545,34 @@ def _line_shift(cell: _Row, shown: tuple[tuple[int, int, _CellLine], ...], whole
     stand them in the part of the cell *shown*, *height* tall when the cell is *whole* there: a whole cell sets
     its lines at its top, or leaves half the room its height has to spare above them (centre, rounded down), or
     all of it (bottom); a part of a split cell set at its top starts its first line below the cell's top margin
-    and the room that line keeps above it (*starts*: the cell's first part, as the whole cell). ``None`` where
-    the layout does not say: a split cell not set at its top, a line whose top or room above is not read."""
+    and the room that line keeps above it (*starts*: the cell's first part, as the whole cell); one set at its
+    centre or foot sets the lines it shows so within the part. ``None`` where the layout does not say: a line
+    whose top or room above is not read."""
 
     if not shown or not cell.detail or not cell.detail[0]:
         return None
     if whole and height is not None:
         room = height + spacing - cell.height + cell.spare  # the cell's inner height less its lines
         return {"TOP": 0, "CENTER": room // 2, "BOTTOM": room}.get(cell.valign) if room >= 0 else None
-    if cell.valign != "TOP":
-        return None
+    origin, first, last = cell.detail[0][0], shown[0][2], shown[-1][2]
     if starts:
-        return 0
-    origin, first = cell.detail[0][0], shown[0][2]
-    if None in (origin.top, origin.lead, first.top, first.lead):
+        at_top = 0
+    elif None in (origin.top, origin.lead, first.top, first.lead):
         return None
-    return origin.top - origin.lead + first.lead - first.top  # type: ignore[operator]
+    else:
+        at_top = origin.top - origin.lead + first.lead - first.top  # type: ignore[operator]
+    if cell.valign == "TOP":
+        return at_top
+    # a part of a split cell set at its centre or foot: Hancom sets the lines shown there in that part as it
+    # would in a whole cell that tall (its PDF of a school letter whose framed body cell runs past the page),
+    # the room below them as much as the cell's top margin and the room its first line keeps above it
+    if height is None or cell.valign not in ("CENTER", "BOTTOM") \
+            or None in (origin.top, origin.lead, first.top, first.lead, last.top):
+        return None
+    pad = origin.top - origin.lead  # type: ignore[operator]
+    shown_tall = last.top + last.height - first.top + first.lead  # type: ignore[operator]
+    room = max(0, height + spacing - shown_tall - 2 * pad)
+    return at_top + (room // 2 if cell.valign == "CENTER" else room)
 
 
 def _table_cell_line(paragraph: int, index: int, line: _CellLine, top: int | None,
