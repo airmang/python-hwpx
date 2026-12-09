@@ -39,6 +39,16 @@ reimplemented from public references, without copying source code:
   and untrusted-input guards (source-size and recursion-depth caps) were
   referenced as behavior evidence. Clean-room Python implementation; no source
   code was copied, translated, or vendored.
+- edwardkim/rhwp (MIT, Copyright (c) 2025-2026 Edward Kim, commit c200afa5)
+  and chrisryugj/kordoc (MIT): layout rules for the width of an equation box
+  (hwpx.equation.measure) -- the 0.68 script size, the room around binary
+  operators and relations, the thin and half spaces, the fraction width, the
+  bracket gap and upright function names -- were read as hints for what to
+  measure. Each rule was then checked, and corrected where it differed,
+  against boxes Hangul 2024 itself saved; every glyph width in the table was
+  measured that way and none was taken from those projects or from a font
+  file. Clean-room Python implementation; no source code was copied,
+  translated, or vendored.
 
 These form-fill and equation references were used as behavior evidence only. The
 implementation is a clean-room Python implementation; no source code was

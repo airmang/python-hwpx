@@ -10,13 +10,15 @@ from __future__ import annotations
 import pytest
 
 from hwpx.equation import eqedit_to_latex, estimate_equation_size
-from hwpx.equation.measure import measure_equation
+from hwpx.equation.measure import _measure, measure_equation
 from hwpx.errors import HwpxValueError
 
 
 def test_percent_is_as_wide_as_hangul_saved_it() -> None:
     assert measure_equation("95%", base_unit=900).width >= 1650
-    assert measure_equation("95``%`", base_unit=1100).width >= 2361
+    # 2361 is the HYhwpEQ box; in HancomEQN the percent sign is 75 narrower (Hangul 2024 saved 2286).
+    assert _measure("95``%`", 1100, "HYhwpEQ").width == 2361
+    assert measure_equation("95``%`", base_unit=1100).width == 2286
     assert measure_equation('"80%"', base_unit=1000).width > measure_equation('"80"', base_unit=1000).width + 700
 
 
@@ -120,11 +122,17 @@ def test_the_sign_after_a_space_is_set_as_a_binary_operator() -> None:
 
 def test_rm_stays_on_past_a_closing_brace_as_the_converter_reads_it() -> None:
     # Hancom saved ``{rm A} B`` as wide as ``rm A B`` (1500) and drew the B upright; ``it`` ends it (1575).
-    upright = measure_equation("rm A B").width
-    assert measure_equation("{rm A} B").width == upright
-    assert measure_equation("rm {A} B").width == upright
-    assert measure_equation("{{rm A}} B").width == upright
-    assert measure_equation("{rm A} it B").width == measure_equation("rm {A} it B").width > upright
+    # Those are HYhwpEQ boxes. In HancomEQN an italic B is as wide as an upright one, so ``it`` adds nothing there.
+    def width(script: str) -> int:
+        return _measure(script, 1100, "HYhwpEQ").width
+
+    upright = width("rm A B")
+    assert upright == 1500
+    assert width("{rm A} B") == upright
+    assert width("rm {A} B") == upright
+    assert width("{{rm A}} B") == upright
+    assert width("{rm A} it B") == width("rm {A} it B") == 1575
+    assert measure_equation("{rm A} it B").width == measure_equation("rm {A} it B").width == measure_equation("rm A B").width
     assert eqedit_to_latex("{rm A} B") == r"{\mathrm{A}} \mathrm{B}"
     for script, hancom in (("rm A B", 1500), ("rm {A} B", 1500), ("{rm A} B", 1500), ("rm {A} it B", 1575)):
         assert measure_equation(script, base_unit=1100).width >= hancom, script
@@ -237,9 +245,12 @@ def test_words_are_not_narrower_than_hangul_saved_them(script: str, hangul: int)
     assert measure_equation(script, base_unit=1100).width >= hangul
 
 
-@pytest.mark.xfail(strict=True, reason="Hangul saved ``E x p x`` 225 wider than its letters add up to; cause unknown (#957)")
 def test_exp_with_a_capital_is_not_narrower_than_hangul_saved_it() -> None:
-    assert measure_equation("Exp x", base_unit=1100).width >= 2625
+    # Hangul reads ``Exp``, ``EXP`` and the letters set apart as the function and draws them upright as spelled:
+    # an upright E, x and p are 10, 9 and 8 pixels of 75 where the italic ones are 9, 8 and 7 (#957).
+    assert measure_equation("Exp x", base_unit=1100).width == 2625
+    assert measure_equation("E x p x", base_unit=1100).width == 2625
+    assert measure_equation("EXP x", base_unit=1100).width == 2850
 
 
 def test_lim_with_a_capital_is_wider_and_reads_as_the_same_limit() -> None:

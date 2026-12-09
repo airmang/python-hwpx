@@ -89,6 +89,11 @@ def test_long_attached_switch_chain_is_iterative() -> None:
 def test_a_switch_in_an_operand_measures_the_letter_it_switches(attached: str, braced: str) -> None:
     # The switch is not the operand: measuring it alone left the letter on the outer
     # row and the script, radicand or denominator too short (issue #591 review).
+    # Since the width is the box Hangul 2024 saves wherever that was checked, the braced spelling gets that box
+    # and the attached one -- not checked: Hangul 2024 saved ``x^rmA`` 1425 wide at 1100, an upright A on the
+    # line -- keeps the estimate, which is the wider of the two. The heights still agree.
     for base in (1000, 1100):
-        assert estimate_equation_size(attached, font_size=base / 100) == estimate_equation_size(
-            braced, font_size=base / 100)
+        attached_width, attached_height = estimate_equation_size(attached, font_size=base / 100)
+        braced_width, braced_height = estimate_equation_size(braced, font_size=base / 100)
+        assert attached_height == braced_height
+        assert attached_width >= braced_width

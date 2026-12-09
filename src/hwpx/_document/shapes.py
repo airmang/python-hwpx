@@ -531,8 +531,8 @@ def add_equation(
     special-casing by design). *font_size* is in pt (``baseUnit`` keeps 1/100 pt); a box side
     (*width*, *height*, HWPUNIT) left out is estimated from the script at that size.
     """
-    from ..equation.authoring import estimate_equation_size
     from ..equation.eqedit import MAX_SOURCE_LENGTH
+    from ..equation.measure import _measure
     from ..oxml.namespaces import HP
 
     if script is not None and not isinstance(script, str):
@@ -557,7 +557,8 @@ def add_equation(
     if width is not None and height is not None:
         width, height = validate_box_size((width, height), kind="equation")
     else:
-        estimated_width, estimated_height = estimate_equation_size(text, font_size=base_unit / 100)
+        estimated = _measure(text, base_unit, font)  # the box Hangul saves depends on the font
+        estimated_width, estimated_height = estimated.width, estimated.height
         if width is None and height is None:
             width, height = validate_shape_size(estimated_width, estimated_height)  # one measured at a huge size too
         else:

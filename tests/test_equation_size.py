@@ -89,11 +89,15 @@ def test_hancom_symbol_names_count_as_one_symbol() -> None:
 
 
 def test_the_box_scales_with_the_base_size() -> None:
-    small = _written("{a} over {b}", base=1000)
-    large = _written("{a} over {b}", base=2000)
-    assert large[0] == pytest.approx(2 * small[0], rel=0.02)
+    # Two sizes the estimate covers (1500 and 3000): at 1000, 1100 and 1200 the width is the box Hangul 2024
+    # saves, which climbs in steps of a pixel and is not twice as wide at twice the size.
+    small = _written("{a} over {b}", base=1500)
+    large = _written("{a} over {b}", base=3000)
+    assert large[0] == pytest.approx(2 * small[0], rel=0.03)
     assert large[1] == pytest.approx(2 * small[1], rel=0.02)
     assert large[2] == small[2]
+    assert _written("{a} over {b}", base=1000)[0] == 1025  # Hangul's own box: an em and a pixel's rounding
+    assert _written("{a} over {b}", base=1200)[0] == 1200
 
 
 @pytest.mark.parametrize("script", ["x ^", "over", "left ( a", "root 3 of"])
