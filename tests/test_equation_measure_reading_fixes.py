@@ -192,5 +192,58 @@ def test_other_keywords_still_ignore_case_and_rm_too() -> None:
     assert eqedit_to_latex("RM A") == eqedit_to_latex("Rm A") == r"\mathrm{A}"
     # ``Lim`` is the limit; ``LIM`` was saved as wide as ``L I M``.
     assert eqedit_to_latex("Lim _{x} y") == eqedit_to_latex("lim _{x} y")
-    assert eqedit_to_latex("LIM x") == "LIM x"
-    assert measure_equation("LIM x").width == measure_equation("L I M x").width
+    for capitals in ("LIM", "LIMSUP", "LIMINF"):
+        assert eqedit_to_latex(f"{capitals} x") == f"{capitals} x"
+        assert measure_equation(f"{capitals} x").width == measure_equation(" ".join(capitals) + " x").width
+
+
+# --- #957: widths Hangul 2024 (13.0.0.653, HancomEQN) saved at baseUnit 1100 -----------------------------------
+
+# letter: (italic, upright) -- each letter alone; ``c c`` was saved twice as wide and ``c x`` 600 wider.
+LETTERS = {
+    "A": (825, 825), "B": (750, 750), "C": (675, 675), "D": (750, 750), "E": (675, 750), "F": (675, 675),
+    "G": (750, 750), "H": (825, 825), "I": (375, 375), "J": (450, 450), "K": (825, 825), "L": (675, 675),
+    "M": (975, 975), "N": (825, 825), "O": (750, 750), "P": (675, 675), "Q": (750, 750), "R": (750, 750),
+    "S": (600, 600), "T": (825, 825), "U": (750, 825), "V": (825, 825), "W": (1050, 1050), "X": (750, 825),
+    "Y": (750, 825), "Z": (600, 675), "a": (525, 525), "b": (450, 600), "c": (450, 525), "d": (600, 600),
+    "e": (450, 525), "f": (600, 450), "g": (450, 600), "h": (525, 600), "i": (375, 300), "j": (450, 225),
+    "k": (525, 600), "l": (300, 300), "m": (825, 900), "n": (600, 600), "o": (450, 525), "p": (525, 600),
+    "q": (450, 600), "r": (450, 450), "s": (450, 450), "t": (375, 375), "u": (600, 600), "v": (450, 600),
+    "w": (750, 825), "x": (600, 675), "y": (525, 600), "z": (450, 525),
+}
+
+
+@pytest.mark.parametrize("letter", LETTERS)
+def test_no_run_of_a_letter_is_narrower_than_hangul_saved_it(letter: str) -> None:
+    italic, upright = LETTERS[letter]
+    for count in (1, 2, 40):
+        run = " ".join([letter] * count)
+        assert measure_equation(run, base_unit=1100).width >= italic * count, run
+        assert measure_equation("rm " + run, base_unit=1100).width >= upright * count, run
+
+
+@pytest.mark.parametrize(("script", "hangul"), [
+    ("L G x", 2025), ("L O G x", 2775), ("L N x", 2100), ("E X P x", 2850), ("G C D x", 2775), ("L I M x", 2625),
+    ("A B C x", 2850), ("LG x", 2025), ("LOG x", 2775), ("LN x", 2100), ("Lg x", 1725), ("Ln x", 1875),
+    ("Log x", 2175), ("Gcd x", 2400), ("LIM", 2025), ("LIMSUP x", 4650), ("LIMINF x", 4500),
+    ("lim", 1950), ("lim x", 2550), ("lim _{x} y", 2475), ("lim _{x -> 0} f(x)", 4054),
+    ("lim from{x -> 0} f(x)", 4054), ("liminf x", 3600), ("limsup x", 1950),
+    ("Lim", 2475), ("Lim x", 3075), ("rm Lim x", 3150), ("Lim _{x} y", 3000), ("Lim _{x -> 0} f(x)", 4579),
+    ("Lim from{x -> 0} f(x)", 4579), ("Limsup x", 2475),
+    ("max _{x} y", 3075), ("Max _{x} y", 3075), ("min _{x} y", 2775),
+    ("log x", 2025), ("ln x", 1500), ("lg x", 1500), ("exp x", 2400), ("gcd x", 2325),
+])
+def test_words_are_not_narrower_than_hangul_saved_them(script: str, hangul: int) -> None:
+    assert measure_equation(script, base_unit=1100).width >= hangul
+
+
+@pytest.mark.xfail(strict=True, reason="Hangul saved ``E x p x`` 225 wider than its letters add up to; cause unknown (#957)")
+def test_exp_with_a_capital_is_not_narrower_than_hangul_saved_it() -> None:
+    assert measure_equation("Exp x", base_unit=1100).width >= 2625
+
+
+def test_lim_with_a_capital_is_wider_and_reads_as_the_same_limit() -> None:
+    assert measure_equation("Lim x").width > measure_equation("lim x").width
+    assert measure_equation("Limx").width == measure_equation("Lim x").width
+    assert measure_equation("Lim _{x} y").height == measure_equation("lim _{x} y").height
+    assert eqedit_to_latex("Lim _{x -> 0} f(x)") == eqedit_to_latex("lim _{x -> 0} f(x)")

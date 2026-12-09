@@ -94,7 +94,7 @@ _DEGREE = 0.47  # DEG
 _OPERATOR_GLYPH = 1.03  # an operator or relation not listed in _OPERATOR_GLYPHS
 _OPERATOR_SPACE = 0.18  # on each side of an operator or relation
 _FUNCTION_PAD = 0.16
-_LIMIT_WORD_PAD = 0.32  # after lim, max, min
+_LIMIT_WORD_PAD = 0.40  # after max, min: Hangul 2024 saved ``max _{x} y`` 3075 and ``min _{x} y`` 2775 at 1100
 _CALL_GAP = 0.1  # before a ( that follows an operand: f ( x )
 _ACCENT_PAD = 0.06  # a bar, arrow or arc reaches a little past what it covers
 _CAPITAL_BASE_SCRIPT = 0.12  # a script after an italic capital stands clear of its slant
@@ -140,23 +140,24 @@ _MATRIX_DELIMITERS = {
     "pmatrix": ("(", 2), "bmatrix": ("[", 2), "Bmatrix": ("{", 2), "vmatrix": ("|", 2),
     "Vmatrix": ("|", 2), "dmatrix": ("|", 2), "cases": ("{", 1),
 }
-#: Italic Latin letters whose glyph is narrower or wider than the default for their case.
+#: Italic Latin letters whose glyph is narrower or wider than the default for their case. None is narrower than
+#: Hangul 2024 saved the letter alone at 1100 (HancomEQN, all 52 letters, italic and upright; #957).
 _LETTER_WIDTHS = {
-    "a": 0.48, "b": 0.41, "c": 0.41, "d": 0.55, "e": 0.46, "f": 0.55, "g": 0.40, "h": 0.54, "i": 0.33,
-    "j": 0.40, "k": 0.48, "l": 0.36, "m": 0.82, "n": 0.55, "o": 0.48, "p": 0.48, "q": 0.42, "r": 0.41,
-    "s": 0.46, "t": 0.33, "u": 0.54, "v": 0.48, "w": 0.68, "x": 0.54, "y": 0.48, "z": 0.48, "A": 0.75,
-    "B": 0.71, "C": 0.74, "D": 0.77, "E": 0.72, "F": 0.66, "G": 0.51, "H": 0.80, "I": 0.39, "J": 0.53,
-    "K": 0.80, "L": 0.45, "M": 0.94, "N": 0.80, "O": 0.78, "P": 0.71, "Q": 0.78, "R": 0.70, "S": 0.58,
+    "a": 0.48, "b": 0.41, "c": 0.41, "d": 0.55, "e": 0.46, "f": 0.55, "g": 0.41, "h": 0.54, "i": 0.35,
+    "j": 0.41, "k": 0.48, "l": 0.36, "m": 0.82, "n": 0.55, "o": 0.48, "p": 0.48, "q": 0.42, "r": 0.41,
+    "s": 0.46, "t": 0.35, "u": 0.55, "v": 0.48, "w": 0.69, "x": 0.55, "y": 0.48, "z": 0.48, "A": 0.75,
+    "B": 0.71, "C": 0.74, "D": 0.77, "E": 0.72, "F": 0.66, "G": 0.69, "H": 0.80, "I": 0.39, "J": 0.53,
+    "K": 0.80, "L": 0.62, "M": 0.94, "N": 0.80, "O": 0.78, "P": 0.71, "Q": 0.78, "R": 0.70, "S": 0.58,
     "T": 0.79, "U": 0.79, "V": 0.80, "W": 1.02, "X": 0.79, "Y": 0.80, "Z": 0.65,
 }
 #: Upright lowercase letters whose glyph is narrower or wider than ``_UPRIGHT_LOWER``.
 _UPRIGHT_WIDTHS = {
-    "a": 0.48, "b": 0.54, "c": 0.47, "d": 0.54, "e": 0.52, "f": 0.39, "g": 0.54, "h": 0.54, "i": 0.26,
-    "j": 0.25, "k": 0.55, "l": 0.27, "m": 0.82, "n": 0.55, "o": 0.52, "p": 0.54, "q": 0.54, "r": 0.40,
-    "s": 0.46, "t": 0.34, "u": 0.54, "v": 0.54, "w": 0.75, "x": 0.60, "y": 0.54, "z": 0.46, "A": 0.75,
-    "B": 0.67, "C": 0.61, "D": 0.69, "E": 0.67, "F": 0.61, "G": 0.68, "H": 0.75, "I": 0.33, "J": 0.40,
-    "K": 0.75, "L": 0.61, "M": 0.89, "N": 0.75, "O": 0.68, "P": 0.61, "Q": 0.68, "R": 0.68, "S": 0.60,
-    "T": 0.74, "U": 0.74, "V": 0.75, "W": 0.96, "X": 0.74, "Y": 0.75, "Z": 0.60,
+    "a": 0.48, "b": 0.55, "c": 0.48, "d": 0.55, "e": 0.52, "f": 0.41, "g": 0.55, "h": 0.55, "i": 0.28,
+    "j": 0.25, "k": 0.55, "l": 0.28, "m": 0.82, "n": 0.55, "o": 0.52, "p": 0.55, "q": 0.55, "r": 0.41,
+    "s": 0.46, "t": 0.35, "u": 0.55, "v": 0.55, "w": 0.75, "x": 0.62, "y": 0.55, "z": 0.48, "A": 0.75,
+    "B": 0.69, "C": 0.62, "D": 0.69, "E": 0.69, "F": 0.62, "G": 0.69, "H": 0.75, "I": 0.35, "J": 0.41,
+    "K": 0.75, "L": 0.62, "M": 0.89, "N": 0.75, "O": 0.69, "P": 0.62, "Q": 0.69, "R": 0.69, "S": 0.60,
+    "T": 0.75, "U": 0.75, "V": 0.75, "W": 0.96, "X": 0.75, "Y": 0.75, "Z": 0.62,
 }
 #: Delimiters that ``LEFT``/``RIGHT`` and matrices stretch, by the opening or closing glyph.
 _STRETCHED = {"(": 0.39, ")": 0.39, "[": 0.44, "]": 0.44, "|": 0.44, "{": 0.58, "}": 0.58}
@@ -204,7 +205,9 @@ _KEYWORD_GLYPHS = {
 }
 #: Keyword names whose case picks the glyph: ``LINE``/``vert`` draw |, ``VERT`` draws a double bar.
 _CASED_KEYWORD_GLYPHS = {"LINE": _BAR, "vert": _BAR, "VERT": _DOUBLE_BAR}
-_LIMIT_WORDS = frozenset({"lim", "limsup", "liminf", "max", "min"})
+_LIMIT_WORDS = frozenset({"lim", "Lim", "limsup", "liminf", "max", "min"})
+#: ``lim`` and the wider ``Lim`` as Hangul 2024 saved them alone at 1100 (1950 and 2475; #957).
+_LIMIT_WORD_WIDTHS = {"lim": 1.78, "Lim": 2.25}
 _RELATIONS = frozenset({"=", "<", ">", "+", "-", "×", "÷"}) | frozenset(SYMBOL_OPERATORS)
 #: Hancom symbol names (any case) drawn with operator spacing.
 _SYMBOL_RELATIONS = frozenset({
@@ -380,6 +383,11 @@ def _char_width(ch: str, upright: bool = False) -> float:
 
 def _upright_word(word: str) -> float:
     return sum(_char_width(ch, upright=True) for ch in word)
+
+
+def _limit_word(word: str) -> float:
+    """The room of a limit word with the space after it."""
+    return _LIMIT_WORD_WIDTHS.get(word) or _upright_word(word) + _LIMIT_WORD_PAD
 
 
 def _is_operator(token: str) -> bool:
@@ -614,9 +622,10 @@ class _Measurer:
         return self._symbol(token, sign)
 
     def _symbol(self, token: str, sign: bool = False) -> _Box:
-        if token in FUNCTIONS or token in _LIMIT_WORDS:
-            pad = _LIMIT_WORD_PAD if token in _LIMIT_WORDS else _FUNCTION_PAD
-            return _Box(_upright_word(token) + pad, _ASCENT, _DESCENT)
+        if token in _LIMIT_WORDS:
+            return _Box(_limit_word(token), _ASCENT, _DESCENT)
+        if token in FUNCTIONS:
+            return _Box(_upright_word(token) + _FUNCTION_PAD, _ASCENT, _DESCENT)
         if token in _FONT_SWITCHES or token in ("of", "&"):
             if token.lower() in ("rm", "it"):
                 self._upright = token.lower() == "rm"
@@ -667,8 +676,7 @@ class _Measurer:
     def _limit(self, token: str, depth: int) -> _Box:
         self._next()  # _ or from
         limit = _limit(self._atom(depth))
-        width = _upright_word(token) + _LIMIT_WORD_PAD
-        return _Box(max(width, limit.width), _ASCENT, _DESCENT + limit.height + _LIMIT_GAP)
+        return _Box(max(_limit_word(token), limit.width), _ASCENT, _DESCENT + limit.height + _LIMIT_GAP)
 
     def _big_operator(self, depth: int) -> _Box:
         box = _Box(_BIG_OPERATOR, _BIG_OPERATOR_HEIGHT * 0.6, _BIG_OPERATOR_HEIGHT * 0.4)
@@ -734,7 +742,7 @@ def measure_equation(script: str, *, base_unit: int = 1100) -> EquationSize:
     box: _Box | None = None
     kind: type[EquationSize] = _TooLongEquationSize
     if len(text) <= MAX_SOURCE_LENGTH:
-        measurer = _Measurer(_tokenize(text))
+        measurer = _Measurer(_tokenize(text, frozenset({"Lim"})))
         kind = EquationSize
         try:
             box = measurer.sequence(0)

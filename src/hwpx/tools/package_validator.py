@@ -99,9 +99,16 @@ PICTURE_RECT_EMPTY_MESSAGE = (
     "opens the document and draws the picture nowhere"
 )
 
+#: The error for a picture whose ``hp:imgRect`` starts so far from 0,0 that the image falls outside it.
+PICTURE_RECT_OFF_IMAGE_MESSAGE = (
+    "hp:pic has an hp:imgRect whose left or top side (hc:pt0 and hc:pt3, hc:pt0 and hc:pt1) is as far from 0 "
+    "as the points are wide or high (picture-rect-off-image): Hancom moves the image by that much again, out "
+    "of the points, and draws the picture nowhere; Hancom writes pt0 at 0,0 and the points clockwise from it"
+)
+
 #: Errors that fail ``validate_editor_open_safety`` and do not refuse a save: Hancom opens the document and
 #: draws the object nowhere, so a document read that way can still be edited and saved.
-_DRAWN_NOWHERE_ERROR_MARKERS = ("(picture-rect-missing)", "(picture-rect-empty)")
+_DRAWN_NOWHERE_ERROR_MARKERS = ("(picture-rect-missing)", "(picture-rect-empty)", "(picture-rect-off-image)")
 
 EDITOR_OPEN_ADVISORY_ERROR_MARKERS = (
     "(section-columns-missing)",  # reported, not refused on saving: a document read that way still saves
@@ -1046,6 +1053,12 @@ def _picture_rect_problem(picture: Any) -> str | None:
     Hancom 2022 opens the document and draws the picture 0 by 0, on screen and in its PDF, when a corner
     point is missing (#936), when the points are not in the core namespace (``hp:pt0`` for ``hc:pt0``) and
     when they span no area (all four at one place; #943).
+
+    Hancom 2024 draws the image upright whatever the order of the points, cut to their outline, and as far
+    right of the outline's left edge as the left side (the smaller x of ``pt0`` and ``pt3``) is from 0, and
+    as far below its top edge as the top side (the smaller y of ``pt0`` and ``pt1``) is from 0 (34 point
+    sets, #956). With either as large as the outline is wide or high nothing is left inside: the points
+    Hancom writes turned half round or mirrored, or moved by their own width.
     """
 
     image_rect = next((child for child in picture if _local_name(child) == "imgRect"), None)
@@ -1053,11 +1066,16 @@ def _picture_rect_problem(picture: Any) -> str | None:
     if not corners or any(corner is None for corner in corners):
         return PICTURE_RECT_MISSING_MESSAGE
     try:
-        xs = {int(corner.get("x", "")) for corner in corners}
-        ys = {int(corner.get("y", "")) for corner in corners}
+        xs = [int(corner.get("x", "")) for corner in corners]
+        ys = [int(corner.get("y", "")) for corner in corners]
     except ValueError:
         return None
-    return PICTURE_RECT_EMPTY_MESSAGE if len(xs) == 1 or len(ys) == 1 else None
+    width, height = max(xs) - min(xs), max(ys) - min(ys)
+    if not width or not height:
+        return PICTURE_RECT_EMPTY_MESSAGE
+    if abs(min(xs[0], xs[3])) >= width or abs(min(ys[0], ys[1])) >= height:
+        return PICTURE_RECT_OFF_IMAGE_MESSAGE
+    return None
 
 
 def _check_required_drawing_structure(
