@@ -44,7 +44,8 @@ sanitized-fixture and section hashes are in
 
 `pages_section_and_page_number_then_a_table_wider_than_the_line.hwpx` (a meeting-minutes form) and
 `pages_section_and_footer_then_two_tables_wider_than_the_column.hwpx` (a two-column exam paper with synthetic
-questions) were made by the public hwpx-school templates, opened and saved whole by Hangul for macOS 12.30
+questions) and `pages_letter_framed_by_a_table_behind_the_text.hwpx` (a home letter drawn in one table behind the
+text) were made by the public hwpx-school templates, opened and saved whole by Hangul for macOS 12.30
 (`os="10"`) on 2026-12-09. Only `appVersion`, the author and the dates were emptied (as above) and the zip
 entries dated 1980-01-01; every other part, the preview image included, keeps the bytes Hangul wrote.
 

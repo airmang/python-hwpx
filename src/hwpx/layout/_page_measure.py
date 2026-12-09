@@ -2628,10 +2628,36 @@ def _on_paper(obj: Any) -> bool:
 
 def _floating(obj: Any) -> bool:
     """An object in front of or behind the text, not set as a character: the text flows as if it were not
-    there."""
+    there (but see :func:`_framing_table`)."""
 
     pos = obj.find(f"{HP}pos")
-    return obj.get("textWrap") in _FLOATING and (pos is None or pos.get("treatAsChar") != "1")
+    return obj.get("textWrap") in _FLOATING and (pos is None or pos.get("treatAsChar") != "1") \
+        and not _framing_table(obj)
+
+
+def _framing_table(obj: Any) -> bool:
+    """A table in front of or behind the text that moves with it, placed down from the top of the body's last
+    paragraph of its section, which holds nothing else (no text, no other object): the frame a school letter
+    is drawn in. Hancom lays its rows out and splits them across pages as it would a table placed top and
+    bottom there (the next page holding the rest of its rows); with no text after it, nothing else moves."""
+
+    if _local(obj) != "tbl" or obj.get("textWrap") not in _FLOATING:
+        return False
+    pos = obj.find(f"{HP}pos")
+    if pos is None or pos.get("treatAsChar") == "1" or pos.get("flowWithText") == "0" \
+            or pos.get("vertRelTo") != "PARA" or pos.get("vertAlign", "TOP") != "TOP" or obj.find(f"{HP}sz") is None:
+        return False
+    run = obj.getparent()
+    paragraph = None if run is None else run.getparent()
+    section = None if paragraph is None else paragraph.getparent()
+    if run is None or _local(run) != "run" or paragraph is None or _local(paragraph) != "p" \
+            or section is None or _local(section) != "sec" \
+            or any(_local(after) == "p" for after in paragraph.itersiblings()):
+        return False
+    for child in (child for each in paragraph.findall(f"{HP}run") for child in each):
+        if child is not obj and (_local(child) in _OBJECTS or (_local(child) == "t" and _t_text(child))):
+            return False
+    return True
 
 
 def _text_size(measure: _Measure, runs: list[Any], paragraph: Any = None) -> tuple[int, list[Any], list[int]]:
@@ -3040,7 +3066,7 @@ def _wraps_top_and_bottom(obj: Any, column: int) -> bool:
     side (the text going to either side, or to the wider), pushes the text below it either way."""
 
     wrap = obj.get("textWrap")
-    if wrap == "TOP_AND_BOTTOM":
+    if wrap == "TOP_AND_BOTTOM" or _framing_table(obj):
         return True
     width = _extent(obj, "width")
     if wrap != "SQUARE" or width >= column:

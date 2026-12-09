@@ -1,4 +1,5 @@
 """The experimental placement API follows the existing page estimator."""
+import pytest
 from pathlib import Path
 
 from lxml import etree
@@ -681,7 +682,12 @@ def test_a_table_in_front_of_the_text_placed_on_the_paper_keeps_its_place():
     assert (first.page, first.top, second.top) == (0, 40000, 40000 + first.height) and placed.unavailable == ()
     assert first.x == 12000 - layout.pages[0].body[0]  # from the column's left edge
 
-    position.attrib.update({"vertRelTo": "PARA", "flowWithText": "1"})  # from its paragraph: not computed
+    position.attrib.update({"vertRelTo": "PARA", "flowWithText": "1"})  # from its paragraph, alone in the body's
+    framing = estimate_layout(doc)  # last one: laid out as a table placed top and bottom there would be
+    framed, = framing.tables
+    assert framed.unavailable == () and framed.rows[0].top == framing.paragraphs[-1].lines[0].top + 40000
+
+    doc.add_paragraph("뒤 문단")  # text after it: not computed
     floating, = estimate_layout(doc).tables
     assert floating.rows == () and floating.unavailable == (
         "a table in front of or behind the text takes no room in the layout: its place is not computed",)
@@ -1311,3 +1317,41 @@ def test_a_table_among_the_text_of_a_cell_line_stands_where_its_line_sets_it():
     placed, = inner_placed.rows
     assert (placed.top, placed.x, inner_placed.unavailable) == (
         row.top + row.cells[0].top + line.top, row.x + row.cells[0].x + line.x, ())
+
+
+LETTER = Path(__file__).parent / "fixtures/hancom_saved/pages_letter_framed_by_a_table_behind_the_text.hwpx"
+MM = 7200 / 25.4
+
+
+def test_a_letter_framed_by_a_table_behind_the_text_has_its_rows_where_hancom_draws_them():
+    # the body's only paragraph holds a table behind the text, 1316 below its top: Hancom lays its rows out as it
+    # would a table placed top and bottom there (its PDF of this file: rows from 25.6 mm, the frame's foot at 263 mm)
+    layout = estimate_layout(LETTER)
+    assert layout.estimate == estimate_pages(LETTER)
+    frame = layout.tables[0]
+    assert frame.unavailable == () and len(layout.pages) == 1
+    anchor = layout.paragraphs[0].lines[0]
+    assert frame.rows[0].top == anchor.top + 1316 + 283  # below its top outer margin
+    assert frame.rows[0].top / MM == pytest.approx(25.6, abs=0.1)
+    last = frame.rows[-1]
+    assert (last.top + last.height) / MM == pytest.approx(263.0, abs=0.1)
+    assert all(table.rows for table in layout.tables[1:3])  # the tables in its cells are placed too
+
+
+def test_a_letter_framed_by_a_table_behind_the_text_goes_on_to_the_next_page_with_it():
+    # its body cell grown past the page's foot: the frame's last row splits, the rest going on to the next page's
+    # top (as Hancom drew a school letter whose frame ran 6 mm past the foot), and the page count follows
+    doc = HwpxDocument.open(LETTER)
+    frame = next(doc.sections[0].element.iter(f"{HP}tbl"))
+    cell = frame.findall(f"{HP}tr")[-1].find(f"{HP}tc/{HP}subList")
+    line = next(p for p in cell.findall(f"{HP}p") if "".join(t.text or "" for t in p.iter(f"{HP}t")).strip())
+    for _ in range(12):
+        copy = etree.fromstring(etree.tostring(line))
+        for cache in copy.findall(f"{HP}linesegarray"):
+            copy.remove(cache)
+        cell.insert(0, copy)
+    layout = estimate_layout(doc)
+    assert layout.estimate == estimate_pages(doc) and len(layout.pages) == 2
+    rows = layout.tables[0].rows
+    assert rows[-1].page == 1 and rows[-2].page == 0 and rows[-2].row == rows[-1].row
+    assert rows[-1].top == layout.pages[1].body[1] + 283  # below its top outer margin
