@@ -544,7 +544,7 @@ WRITES: dict[str, frozenset[str]] = {
     ),
     "model.Paragraph": _names(
         "add_bookmark add_chart add_check_box add_ellipse add_endnote add_equation add_footnote "
-        "add_form_field add_highlight add_hyperlink add_line add_number_restart add_page_hiding "
+        "add_auto_number add_form_field add_highlight add_hyperlink add_line add_number_restart add_page_hiding "
         "add_picture add_rectangle add_run add_table alignment char_pr_id_ref clear_content "
         "clear_layout_cache clear_text column_break copy_to delete_range first_line_indent_mm "
         "format_range indent_left_mm indent_right_mm insert_after insert_before insert_text "

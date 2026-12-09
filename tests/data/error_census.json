@@ -232,8 +232,8 @@
    "oxml/memo.py:75",
    "oxml/memo.py:85",
    "oxml/objects.py:1565",
-   "oxml/paragraph.py:1450",
-   "oxml/paragraph.py:1539",
+   "oxml/paragraph.py:1452",
+   "oxml/paragraph.py:1541",
    "oxml/section_format.py:389",
    "oxml/section_format.py:652",
    "oxml/section_format.py:684",
@@ -325,7 +325,7 @@
   ],
   "open-safety-failed": [
    "_document/persistence.py:359",
-   "opc/package.py:2398"
+   "opc/package.py:2443"
   ],
   "package-archive-duplicates-invalid": [
    "opc/security.py:309"
@@ -334,10 +334,10 @@
    "opc/security.py:372"
   ],
   "package-output-is-input": [
-   "tools/archive_cli.py:571"
+   "tools/archive_cli.py:578"
   ],
   "package-pack-output-inside-input": [
-   "tools/archive_cli.py:416"
+   "tools/archive_cli.py:423"
   ],
   "package-text-line-break-outside-paragraph": [
    "patch.py:1050"
@@ -346,7 +346,7 @@
    "patch.py:1322"
   ],
   "package-unpack-input-inside-output": [
-   "tools/archive_cli.py:345"
+   "tools/archive_cli.py:352"
   ],
   "page-argument-conflict": [
    "_document/layout.py:1133",
@@ -393,6 +393,9 @@
   "paragraph-argument-conflict": [
    "_document/layout.py:200"
   ],
+  "paragraph-auto-number-kind-invalid": [
+   "oxml/note_authoring.py:324"
+  ],
   "paragraph-border-invalid": [
    "_document/layout.py:126"
   ],
@@ -407,10 +410,10 @@
    "oxml/formatting.py:966"
   ],
   "paragraph-index-mark-empty-key": [
-   "oxml/paragraph.py:1350"
+   "oxml/paragraph.py:1351"
   ],
   "paragraph-index-mark-no-text-run": [
-   "oxml/paragraph.py:1342"
+   "oxml/paragraph.py:1343"
   ],
   "paragraph-indexes-empty": [
    "_document/layout.py:220"
@@ -529,7 +532,7 @@
    "document.py:664",
    "oxml/_document_primitives.py:267",
    "oxml/formatting.py:683",
-   "oxml/paragraph.py:539"
+   "oxml/paragraph.py:540"
   ],
   "paragraph-text-missing": [
    "oxml/text_ranges.py:1092"
@@ -538,7 +541,7 @@
    "oxml/text_ranges.py:1104"
   ],
   "paragraph-title-mark-no-text-run": [
-   "oxml/paragraph.py:1298"
+   "oxml/paragraph.py:1299"
   ],
   "parts-auto-spacing-unknown-para-pr": [
    "_document/ns/parts.py:586"
@@ -578,13 +581,13 @@
    "objects/form_field.py:734"
   ],
   "save-archive-content-mismatch": [
-   "opc/package.py:2379"
+   "opc/package.py:2424"
   ],
   "save-duplicate-entry-names": [
    "opc/package.py:371"
   ],
   "save-format-unsupported": [
-   "_document/persistence.py:827"
+   "_document/persistence.py:829"
   ],
   "save-mode-invalid": [
    "_document/persistence.py:90",
@@ -592,7 +595,7 @@
   ],
   "save-package-contract-violated": [
    "_document/persistence.py:481",
-   "_document/persistence.py:919"
+   "_document/persistence.py:923"
   ],
   "save-pipeline-invalid-type": [
    "_document/persistence.py:660"
@@ -660,7 +663,7 @@
    "_document/shapes.py:784"
   ],
   "shape-chart-reference-empty": [
-   "oxml/paragraph.py:1453"
+   "oxml/paragraph.py:1455"
   ],
   "shape-chart-root-invalid": [
    "_document/shapes.py:743"
@@ -718,7 +721,7 @@
    "oxml/drop_cap.py:112"
   ],
   "shape-equation-base-unit-value": [
-   "equation/measure.py:728",
+   "equation/measure.py:732",
    "oxml/shape_position.py:2114",
    "oxml/shape_position.py:2246"
   ],
@@ -736,7 +739,7 @@
   ],
   "shape-equation-script-empty": [
    "_document/shapes.py:542",
-   "oxml/paragraph.py:1542",
+   "oxml/paragraph.py:1544",
    "oxml/shape_position.py:2084"
   ],
   "shape-equation-script-latex": [
@@ -793,7 +796,7 @@
    "oxml/shape_position.py:275"
   ],
   "shape-raw-tag-empty": [
-   "oxml/paragraph.py:893"
+   "oxml/paragraph.py:894"
   ],
   "shape-rect-ratio-value": [
    "oxml/shape_position.py:2232"
@@ -1125,7 +1128,7 @@
  "malformedCodes": [],
  "observed": {
   "other": 602,
-  "typed": 602,
+  "typed": 603,
   "untyped": 157,
   "untypedByFile": {
    "body_patch.py": 19,

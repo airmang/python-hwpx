@@ -840,3 +840,4 @@
 {"date": "2026-12-04", "version": "7.1.0", "kind": "additive", "change": "doc.refs.add_table_of_contents: 인자 생김 styles", "reason": "차례 스타일로 모으기(styles=)와 TableOfContents.styles (#640)"}
 {"date": "2026-12-04", "version": "7.1.0", "kind": "additive", "change": "objects.TableOfContents.styles: 생김", "reason": "차례 스타일로 모으기(styles=)와 TableOfContents.styles (#640)"}
 {"date": "2026-12-07", "version": "7.1.0", "kind": "additive", "change": "hwpx.opc.security.ArchiveReader: 생김", "reason": "088 S1: hwpx.opc.security.ArchiveReader — 바깥에서 온 ZIP을 한 예산으로 읽는 리더 하나(엔진·검증기·추출기·CLI가 모두 이것으로 읽는다)"}
+{"date": "2026-12-09", "version": "7.2.1", "kind": "additive", "change": "model.Paragraph.add_auto_number: 계약에 생김", "reason": "Paragraph.add_auto_number: 쪽 번호·전체 쪽 수(hp:autoNum PAGE/TOTAL_PAGE)를 문단 글 사이에 넣는 공개 쓰기 — 한/글 렌더 없이(브라우저 등) 만드는 문서의 '전체 N쪽'이 어느 쪽에서든 맞게"}

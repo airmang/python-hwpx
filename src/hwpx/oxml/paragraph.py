@@ -50,7 +50,7 @@ from .note_authoring import (
     renumber_notes_holding,
     _paragraph_add_endnote,
     _paragraph_add_footnote,
-    _paragraph_add_number_restart,
+    _paragraph_add_auto_number, _paragraph_add_number_restart,
     _paragraph_endnotes,
     _paragraph_footnotes,
 )
@@ -1369,7 +1369,8 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         self.section.mark_dirty()
         return HwpxOxmlInlineObject(ctrl, self)
 
-    add_number_restart = _paragraph_add_number_restart
+    # the page counts written into the text (hp:newNum restarts one, hp:autoNum shows one) live beside the notes
+    add_number_restart, add_auto_number = _paragraph_add_number_restart, _paragraph_add_auto_number
 
     def add_page_hiding(
         self,

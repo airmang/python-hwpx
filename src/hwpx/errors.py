@@ -574,6 +574,7 @@ ERROR_CODES: dict[str, str] = {
     "page-orientation-unsupported": "지원하지 않는 용지 방향이다.",
     "page-paper-size-unsupported": "지원하지 않는 용지 규격이다.",
     "page-new-num-kind-invalid": "쪽번호 재시작 kind 값이 OWPML 어휘(hp:AutoNumNewNumType/@numType) 밖이다.",
+    "paragraph-auto-number-kind-invalid": "paragraph.add_auto_number 의 kind 가 PAGE(쪽 번호)·TOTAL_PAGE(전체 쪽 수)가 아니다.",
     "text-place-invalid": "doc.text.iter_paragraphs()/iter_objects() 의 where·kinds 에 모르는 자리·개체 종류를 줬다.",
     "story-paragraph-not-here":"머리말·꼬리말 메서드에 그 머리말·꼬리말에 없는 문단을 줬다.",
     "page-section-all-invalid":"doc.page 의 section='all' 에 한 구역에만 있는 문단을 함께 줬다.",

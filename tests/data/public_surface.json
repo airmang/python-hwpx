@@ -561,6 +561,7 @@
   },
   "Paragraph": {
    "members": {
+    "add_auto_number": {"kind": "method", "params": [["kind", "P", true], ["offset", "K", true], ["format_type", "K", true]], "returns": "AutoNumber"},
     "add_bookmark": {"kind": "method", "params": [["name", "P", false], ["run_attributes", "K", true], ["char_pr_id_ref", "K", true], ["offset", "K", true]], "returns": "Bookmark"},
     "add_chart": {"kind": "method", "params": [["chart_id_ref", "P", false], ["treat_as_char", "K", true], ["char_pr_id_ref", "K", true], ["run_attributes", "K", true], ["width", "K", true], ["height", "K", true]], "returns": "InlineObject"},
     "add_check_box": {"kind": "method", "params": [["caption", "P", false], ["checked", "K", true], ["name", "K", true], ["width", "K", true], ["height", "K", true], ["char_pr_id_ref", "K", true]], "returns": "CheckBox"},

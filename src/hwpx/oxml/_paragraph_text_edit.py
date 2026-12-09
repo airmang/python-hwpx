@@ -1572,7 +1572,7 @@ def install_detached_guard() -> None:
             "add_path_field", "add_mail_merge_field", "add_index_mark", "add_title_mark", "add_proofreading_mark",
             "add_drop_cap", "add_dutmal", "add_composed_character", "add_column_definition",
             # numbering
-            "add_number_restart", "add_page_hiding", "set_bullet", "set_numbering",
+            "add_number_restart", "add_auto_number", "add_page_hiding", "set_bullet", "set_numbering",
             # a character shape to find or make in the header
             "format_range", "add_run",
         ),
