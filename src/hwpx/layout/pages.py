@@ -1576,8 +1576,9 @@ def _paragraph(measure: _Measure, page: _Page, paragraph: Any, wrap: _Wrap | Non
         if controls is not None:  # the controls after it on an empty line of their own, as tall as the largest
             before, after = controls[1], controls[2]  # characters of the runs holding them; those before it too
             if not any(child.find(f"{HP}autoNum") is not None for run in before for child in run  # when they draw
-                       if _local(child) == "ctrl"):  # a number, else they stand on the table's line
-                before = []
+                       if _local(child) == "ctrl") \
+                    and paragraph.find(f"{HP}run/{HP}secPr") is None:  # a number or follow the section's definition,
+                before = []  # else they stand on the table's line
             heights = [max(measure.char_height(run.get("charPrIDRef")) for run in side) if side else None
                        for side in (before, after)]
             empty = [None if height is None else (height, _pitch(shape.kind, shape.value, height))

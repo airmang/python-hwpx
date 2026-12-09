@@ -2937,8 +2937,10 @@ def _inline_content(measure: _Measure, paragraph: Any, runs: list[Any], anchored
     """The paragraph's text with each object set as a character, composed character and ruby text in its
     place (U+FFFC), each character's size and style (ruby text's is the height of its line), each
     object's place -> its width and height, and each composed character's or ruby text's place -> its
-    width. A control shown on a line (see :func:`_shown_control`) after the first character is an object of no
-    width as tall as its run's characters (those before it stand on the first line, see :func:`_head_size`).
+    width. A control shown on a line (see :func:`_shown_control`) after the first character or the section's
+    definition is an object of no width as tall as its run's characters (those before it stand on the first
+    line, see :func:`_head_size`): after the definition, one before an object too wide for the line stands on
+    an empty line of its own, as Hancom sets a school form's page number before its title table.
     Objects placed otherwise (but *anchored* and *placed*, laid out apart), and line spacing between
     lines or at least with an object among text, are not followed."""
 
@@ -2948,11 +2950,14 @@ def _inline_content(measure: _Measure, paragraph: Any, runs: list[Any], anchored
     looks: list[Any] = []
     objects: dict[int, tuple[int, int]] = {}
     marks: dict[int, int] = {}
+    headed = False  # after a section's definition, a control shown on a line stands on one of its own
     for run in runs:
         ref = run.get("charPrIDRef")
         height, look = measure.char_height(ref), measure.style(paragraph.get("paraPrIDRef"), [ref])
         for child in run:
             name = _local(child)
+            if name == "secPr":
+                headed = True
             if name in _OBJECTS and (_floating(child) or _on_paper(child) or child is anchored
                                      or any(child is obj for obj in placed)):
                 continue
@@ -2973,7 +2978,7 @@ def _inline_content(measure: _Measure, paragraph: Any, runs: list[Any], anchored
                 continue
             elif name == "t":
                 part = _t_text(child)
-            elif text and _shown_control(child):  # a character of no width as tall as its run's, on the line it
+            elif (text or headed) and _shown_control(child):  # no width, as tall as its run's, on the line it
                 objects[len(text)] = (0, height)  # falls on: an object's that fits, the next past one wider than it
                 if controls is not None:
                     controls[len(text)] = measure.source_control(child)
