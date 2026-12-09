@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [7.3.0] - 2026-12-09
+
 ### 더함
 
 - `paragraph.add_auto_number(kind="PAGE" | "TOTAL_PAGE", *, offset=None, format_type="DIGIT")` — 쪽 번호·전체 쪽 수
