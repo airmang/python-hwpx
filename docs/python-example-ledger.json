@@ -16,7 +16,7 @@
   "fenceCount": 126,
   "sourceSha256": "063acbdde662c5808adc6a2baf51f081944586e9cd25b3b31e3a9803b7a4eac2",
   "manualSha256": {
-    "README.md": "43700d7d63ed2e3e0ab1d7a01d14d365cb4d60f6a82777b84f35e0fe40d1535e",
+    "README.md": "e829fb0268b6bb97c252818829c22005c531a58869c19f5c93fe736e7b4e1363",
     "README_EN.md": "2a18cf82af5721edcdcb4cbb81ee0731aade482b2dfc305523b6fe4fcb776b63",
     "docs/quickstart.md": "2c7e292a511296e223a92715c73d7cc3d81ea019bc2605a4c217a7c3f2712b32",
     "docs/recipes-traversal.md": "ff39992ff94788eaf3351ee64611bd9c2519052bb63f1e38d7c0ba65f5fd1626",

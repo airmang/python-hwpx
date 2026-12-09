@@ -12,6 +12,7 @@
   </p>
   <p align="center">
     한국어 | <a href="https://github.com/airmang/python-hwpx/blob/main/README_EN.md">English</a>
+    · <a href="https://hwpx-playground.pages.dev/">브라우저 놀이터</a>
     · <a href="https://github.com/airmang/python-hwpx/blob/main/docs/quickstart.md">퀵스타트</a>
     · <a href="https://github.com/airmang/python-hwpx/blob/main/docs/usage.md">사용 가이드</a>
     · <a href="https://airmang.github.io/python-hwpx/">API 레퍼런스</a>
@@ -37,6 +38,8 @@ Windows·macOS·Linux, CI·서버, AI 채팅의 파이썬 환경 어디서나 �
 ```bash
 pip install -U python-hwpx      # Python 3.10+
 ```
+
+설치 없이 브라우저에서 코드를 바로 실행하고 `.hwpx` 미리보기까지 확인하려면 **[python-hwpx 놀이터 (Playground)](https://hwpx-playground.pages.dev/)** 를 열어 보세요.
 
 엔진만으로 충분할 때도 있고, 보고서 서식이나 AI 에이전트 연동이 필요할 때도 있습니다. 아래 두 저장소는 이 엔진 위에서 돌아갑니다.
 
@@ -163,8 +166,6 @@ Markdown·JSON 데이터로 바로 보고서를 만들고, 이름표로 양식 �
 · [입력 데이터와 생성 코드](https://github.com/airmang/python-hwpx-automation/tree/main/examples/design_showcase)
 · [문서 스펙(`design`) 가이드](https://github.com/airmang/python-hwpx-automation/blob/main/docs/design-presets.md)
 
-<sub>디자인 프리셋은 아직 공개 배포판에 들어가지 않은 python-hwpx-automation 개발 기능입니다.</sub>
-
 파이썬 코드에서 자동화 기능까지 쓰려면 `pip install -U python-hwpx-automation` 하나면 됩니다. 엔진도 함께 설치됩니다.
 
 ### Claude Code·Codex·ChatGPT에서 쓰기
@@ -183,6 +184,13 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 "첨부한 whl을 pip로 설치하고, 이 .hwpx를 python-hwpx로 열어서 작업해 줘"라고 요청하면 됩니다. 자세한 지시문은
 [AI 채팅 환경에서 쓰기](https://github.com/airmang/python-hwpx/blob/main/docs/ai-assistants.md)에 있고, AI 도구가 API를 익히도록 만든
 [llms.txt](https://airmang.github.io/python-hwpx/llms.txt)도 있습니다.
+
+### 브라우저에서 설치 없이 쓰기 (hwpx-web)
+
+파이썬이나 플러그인을 설치할 수 없는 환경(학교 PC, 교육청 Google 계정 등)에서는 [hwpx-web](https://github.com/airmang/hwpx-web)을 통해 브라우저 안에서 이 엔진을 바로 실행할 수 있습니다. 문서 처리와 `.hwpx` 생성이 브라우저 안(Pyodide)에서 동작하므로 파일이 외부 서버로 전송되지 않습니다.
+
+- **[학교 문서 도우미 사용 안내 (Gemini Canvas)](https://airmang.github.io/hwpx-web/landing/)** — 시작 문구 복사 한 번으로 Gemini 채팅에서 가정통신문·학습지·시험지 `.hwpx` 생성·미리보기·내려받기
+- **[브라우저 놀이터 (Playground)](https://hwpx-playground.pages.dev/)** — 로그인·설치 없이 브라우저에서 바로 체험
 
 > 예전 설치 명령과의 호환을 위해 `pip install "python-hwpx[visual]"`도 그대로 동작합니다. 다만 이 extra는 비어 있어
 > 렌더·PDF 의존성을 설치하지 않습니다. 그 일은 `python-hwpx-automation[oracle]`이 맡습니다.
