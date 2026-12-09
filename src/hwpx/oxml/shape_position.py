@@ -2133,9 +2133,10 @@ def set_equation_font_size(obj: Any, font_size: float) -> None:
 
 
 def set_equation_font(obj: Any, font: str) -> None:
-    """Give an equation the font *font* (a non-empty font name, e.g. ``HancomEQN`` or ``HYhwpEQ``). Its box stays:
-    ``add_equation`` measures one box for either font. The paragraph loses its line layout cache, as Hancom draws
-    the script in the new font."""
+    """Give an equation the font *font* (a non-empty font name, e.g. ``HancomEQN`` or ``HYhwpEQ``). Its box stays,
+    though Hangul saves a slightly different box for each of the two fonts: setting the script or the font size
+    afterwards measures it for the new font. The paragraph loses its line layout cache, as Hancom draws the
+    script in the new font."""
 
     name = validate_equation_font(font)
     if obj.element.get("font") == name:
@@ -2151,11 +2152,11 @@ def _measure_equation_again(obj: Any, text: str, *, script: bool = True) -> None
     """Measure the box and base line of *text* at the equation's ``baseUnit`` and write them, and *text* as its
     script unless *script* is false."""
 
-    from ..equation.measure import measure_equation
+    from ..equation.measure import _DEFAULT_FONT, _measure
 
     element = obj.element
     base_unit = _number(element.get("baseUnit"))
-    measured = measure_equation(text, base_unit=base_unit if base_unit and base_unit > 0 else 1000)
+    measured = _measure(text, base_unit if base_unit and base_unit > 0 else 1000, element.get("font") or _DEFAULT_FONT)
     size = element.find(f"{_HP}sz")
     if size is None:
         from ._document_primitives import _append_child, _reposition_child_before_any

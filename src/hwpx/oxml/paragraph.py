@@ -1548,9 +1548,9 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         validate_equation_script(text)  # LaTeX or unpaired braces: Hancom would not draw it as an equation
         base_unit = equation_base_unit(font_size)
         font = validate_equation_font(font)
-        from ..equation.measure import measure_equation
+        from ..equation.measure import _measure
 
-        measured = measure_equation(text, base_unit=base_unit)
+        measured = _measure(text, base_unit, font)  # the box Hangul saves depends on the font
         if width is not None or height is not None:
             width, height = validate_box_size((measured.width if width is None else width,
                                                measured.height if height is None else height), kind="equation")

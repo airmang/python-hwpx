@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from hwpx.equation.measure import measure_equation
+from hwpx.equation.measure import _measure, measure_equation
 
 FIXTURES = Path(__file__).parent / "fixtures" / "hancom_saved"
 CASES = {
@@ -62,7 +62,9 @@ def _saved_equation(name: str) -> tuple[str, int, int, int, int]:
 def test_a_keyword_script_is_measured_close_to_the_box_hancom_saved(name: str) -> None:
     script, base_unit, width, height, base_line = _saved_equation(name)
     assert script == CASES[name]
-    measured = measure_equation(script, base_unit=base_unit)
+    # In the fixture's own font (HYhwpEQ): Hangul saves a different box for each equation font, and
+    # ``measure_equation`` alone gives the HancomEQN one (a root sign is 375 narrower there).
+    measured = _measure(script, base_unit, "HYhwpEQ")
     assert WIDTH_RANGE[0] <= measured.width / width <= WIDTH_RANGE[1], (measured, width)
     assert HEIGHT_RANGE[0] <= measured.height / height <= HEIGHT_RANGE[1], (measured, height)
     assert abs(measured.base_line - base_line) <= BASE_LINE_SLACK, (measured, base_line)
