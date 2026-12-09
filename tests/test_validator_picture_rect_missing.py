@@ -6,6 +6,10 @@ on screen and in the PDF it exports; with ``hc:pt0``..``hc:pt3`` filled in the
 picture shows. ``validate_editor_open_safety`` reports it as a blocking error.
 The document still opens in Hancom, so a save is not refused: a document read
 that way can be edited and saved. ``validate_document`` keeps warning, as before.
+
+The same goes for corner points that are there and draw nothing (#943): all four
+at one place, or written in the paragraph namespace (``hp:pt0``) where Hancom
+reads the core one (``hc:pt0``).
 """
 from __future__ import annotations
 
@@ -58,6 +62,150 @@ CHANGES = {
     "absent": (r"<hp:imgRect>.*?</hp:imgRect>", ""),
     "one-corner-gone": (r"<hc:pt2 [^>]*/>(?=.*?</hp:imgRect>)", ""),
 }
+
+
+def _points(text: str, change) -> bytes:
+    """*text* with *change* applied to its ``hp:imgRect`` element."""
+
+    rect = re.search(r"<hp:imgRect>.*?</hp:imgRect>", text, flags=re.S)
+    assert rect is not None
+    return text.replace(rect.group(0), change(rect.group(0)))
+
+
+def _rewrite_rect(data: bytes, change) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == SECTION:
+                payload = _points(payload.decode("utf-8"), change).encode("utf-8")
+            target.writestr(info, payload)
+    return out.getvalue()
+
+
+#: Corner points that are all there and span no area, or sit in the wrong namespace (#943).
+DRAWN_NOWHERE = {
+    "all-at-zero": ("(picture-rect-empty)", lambda rect: re.sub(r'\b([xy])="-?\d+"', r'\1="0"', rect)),
+    "all-at-one-place": ("(picture-rect-empty)", lambda rect: re.sub(r'\b([xy])="-?\d+"', r'\1="100"', rect)),
+    "no-width": ("(picture-rect-empty)", lambda rect: re.sub(r'\bx="-?\d+"', 'x="0"', rect)),
+    "no-height": ("(picture-rect-empty)", lambda rect: re.sub(r'\by="-?\d+"', 'y="0"', rect)),
+    "paragraph-namespace": (MARKER, lambda rect: rect.replace("<hc:pt", "<hp:pt")),
+}
+
+
+@pytest.mark.parametrize("change", DRAWN_NOWHERE)
+def test_corner_points_that_draw_nothing_fail_the_editor_open_check(saved: bytes, change: str) -> None:
+    marker, edit = DRAWN_NOWHERE[change]
+    broken = _rewrite_rect(saved, edit)
+
+    report = validate_editor_open_safety(broken)
+
+    assert not report.ok
+    assert [marker in issue.message for issue in report.blocking_package_errors] == [True]
+    assert not validate_package(broken).ok
+    assert not _refuses_save(report)
+
+
+@pytest.mark.parametrize("change", DRAWN_NOWHERE)
+def test_validate_document_warns_about_them_and_passes(saved: bytes, change: str) -> None:
+    marker, edit = DRAWN_NOWHERE[change]
+
+    report = validate_document(_rewrite_rect(saved, edit))
+
+    assert report.ok
+    assert [issue.severity for issue in report.issues if marker in issue.message] == ["warning"]
+
+
+def test_a_document_with_such_points_still_saves(saved: bytes) -> None:
+    document = HwpxDocument.open(_rewrite_rect(saved, DRAWN_NOWHERE["all-at-zero"][1]))
+    document.add_paragraph("edited")
+
+    data = document.to_bytes()
+
+    assert "edited" in HwpxDocument.open(data).text.plain()
+    assert not validate_editor_open_safety(data).ok
+
+
+def test_points_that_are_not_whole_numbers_are_left_to_the_schema(saved: bytes) -> None:
+    report = validate_editor_open_safety(_rewrite_rect(saved, lambda rect: re.sub(r'\bx="-?\d+"', 'x="wide"', rect)))
+
+    assert not any("(picture-rect-" in issue.message for issue in report.validate_package.issues)
+
+
+W = 5669  # the side of the saved picture: its points are (0,0) (W,0) (W,W) (0,W)
+TL, TR, BR, BL = (0, 0), (W, 0), (W, W), (0, W)
+
+
+def _moved(dx: int, dy: int) -> list[tuple[int, int]]:
+    return [(x + dx, y + dy) for x, y in (TL, TR, BR, BL)]
+
+
+def _set_points(points):
+    def change(rect: str) -> str:
+        for index, (x, y) in enumerate(points):
+            rect, count = re.subn(rf'<hc:pt{index} [^>]*/>', f'<hc:pt{index} x="{x}" y="{y}"/>', rect)
+            assert count == 1
+        return rect
+
+    return change
+
+
+#: Point sets and the red pixels Hangul 2024 (13.0.0.653) drew of the 20 mm red picture at 150 dpi (#956).
+#: It draws the image upright, cut to the points, and moved again by where their left and top sides are.
+MEASURED = {
+    "as-written": ([TL, TR, BR, BL], 12764),
+    "half-turn": ([BR, BL, TL, TR], 0),
+    "mirrored-left-right": ([TR, TL, BL, BR], 0),
+    "mirrored-top-bottom": ([BL, BR, TR, TL], 0),
+    "counter-clockwise": ([TL, BL, BR, TR], 12764),
+    "from-top-right": ([TR, BR, BL, TL], 12764),
+    "from-bottom-left": ([BL, TL, TR, BR], 12764),
+    "bow-tie": ([TL, TR, BL, BR], 6385),
+    "moved-1000": (_moved(1000, 1000), 9409),
+    "half-size": ([(0, 0), (2834, 0), (2834, 2834), (0, 2834)], 3246),
+    "double-size": ([(0, 0), (2 * W, 0), (2 * W, 2 * W), (0, 2 * W)], 50645),
+    "negative": ([(0, 0), (-W, 0), (-W, -W), (0, -W)], 12764),
+    "parallelogram": ([(0, 0), (W, 0), (W + 2000, W), (2000, W)], 13288),
+    "moved-by-its-size": (_moved(W, W), 0),
+    "moved-4669": (_moved(4669, 4669), 462),
+    "moved-right-by-its-width": (_moved(W, 0), 0),
+    "moved-right-3000": (_moved(3000, 0), 6214),
+    "mirrored-about-the-middle": ([(2834, 0), (-2835, 0), (-2835, W), (2834, W)], 6666),
+    "mirrored-from-4669": ([(4669, 0), (-1000, 0), (-1000, W), (4669, W)], 2372),
+    "half-turn-about-the-middle": ([(2834, 2834), (-2835, 2834), (-2835, -2835), (2834, -2835)], 3481),
+    "moved-minus-1000": (_moved(-1000, -1000), 8461),
+    "moved-back-by-its-size": (_moved(-W, -W), 0),
+    "from-top-right-moved-by-its-size": ([(2 * W, W), (2 * W, 2 * W), (W, 2 * W), (W, W)], 0),
+    "moved-down-3000": (_moved(0, 3000), 6214),
+    "moved-down-by-its-height": (_moved(0, W), 0),
+}
+
+
+@pytest.mark.parametrize("case", MEASURED)
+def test_points_fail_the_check_exactly_when_hangul_drew_nothing(saved: bytes, case: str) -> None:
+    points, red_pixels = MEASURED[case]
+    report = validate_editor_open_safety(_rewrite_rect(saved, _set_points(points)))
+
+    markers = ["(picture-rect-off-image)" in issue.message for issue in report.blocking_package_errors]
+
+    assert markers == ([] if red_pixels else [True])
+    assert report.ok == bool(red_pixels)
+    assert not _refuses_save(report)
+
+
+def test_validate_document_warns_about_points_off_the_image_and_passes(saved: bytes) -> None:
+    report = validate_document(_rewrite_rect(saved, _set_points(MEASURED["half-turn"][0])))
+
+    assert report.ok
+    assert [i.severity for i in report.issues if "(picture-rect-off-image)" in i.message] == ["warning"]
+
+
+def test_the_points_hangul_saved_for_a_picture_of_no_size_pass() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "hancom_saved" / "picture_size_negative.hwpx"
+
+    report = validate_package(fixture)  # (0,0) (-1,0) (-1,-1) (0,-1)
+
+    assert not any("(picture-rect-" in issue.message for issue in report.issues)
 
 
 def test_the_picture_add_picture_writes_passes(saved: bytes) -> None:

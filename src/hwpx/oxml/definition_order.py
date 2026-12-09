@@ -7,6 +7,8 @@ front of the list with their ids kept turned the body text red, the shape now fi
 writes the ids in list order, from 0 (from 1 for border fills, numberings and bullets): 1,960 Hancom-saved and
 engine-made files held no list that did not. The engine reads by id, so a list out of order -- a definition
 inserted in the middle by hand -- makes the engine and Hancom read different formats from the same file.
+The fonts of each ``hh:fontface`` are found the same way (Hancom 2022 on Windows, #943: the first two Hangul
+fonts swapped with their ids kept, and the PDF it exported held the other font).
 
 The engine's own verbs add a definition at the end under the next id, so they never cause this.
 :func:`misplaced_definitions` finds such lists; :func:`put_definitions_in_id_order` sorts one back when its ids
@@ -32,6 +34,7 @@ DEFINITION_LISTS: dict[str, tuple[str, int]] = {
     "numbering": ("numberings", 1),
     "bullet": ("bullets", 1),
     "style": ("styles", 0),
+    "font": ("fontface", 0),  # one list for each language
 }
 
 

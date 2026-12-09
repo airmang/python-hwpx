@@ -136,6 +136,46 @@ def test_save_warns_about_a_definition_list_out_of_order_and_styles_puts_it_back
     assert ids == [str(i) for i in range(len(ids))]
 
 
+def _hangul_fonts_swapped() -> HwpxDocument:
+    doc = HwpxDocument.new()
+    doc.add_paragraph("한글기본글꼴")
+    header = doc.parts.headers[0]
+    face = next(f for f in header.element.iter(f"{HH}fontface") if f.get("lang") == "HANGUL")
+    fonts = [c for c in face if c.tag == f"{HH}font"]
+    face.remove(fonts[1])
+    face.insert(list(face).index(fonts[0]), fonts[1])  # ids kept: Hancom 2022 drew the other font (#943)
+    header.mark_dirty()
+    return doc
+
+
+def test_a_font_list_out_of_order_is_found_warned_about_and_put_back() -> None:
+    doc = _hangul_fonts_swapped()
+    [entry] = doc.styles.misplaced_definitions()
+    assert (entry.kind, entry.ids[:2], entry.sortable) == ("font", ("1", "0"), True)
+    with pytest.warns(UserWarning, match=r"font list holds id 1 at place 0.*header-definition-ids-not-places"):
+        doc.to_bytes()
+    assert doc.styles.put_definitions_in_id_order() == ("font",)
+    assert doc.styles.misplaced_definitions() == ()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        doc.to_bytes()
+
+
+def test_validate_package_warns_about_a_list_out_of_order_in_a_file_it_is_given() -> None:
+    from hwpx.tools.package_validator import validate_editor_open_safety, validate_package
+
+    for doc, kind in ((_hangul_fonts_swapped(), "font"), (_shapes_moved_to_front(), "charPr")):
+        with pytest.warns(UserWarning, match=r"header-definition-ids-not-places"):
+            data = doc.to_bytes()
+        report = validate_package(data)
+        assert report.ok  # a warning: the file opens, and a save is not refused
+        assert [f"the {kind} list holds id" in issue.message for issue in report.warnings
+                if "(header-definition-ids-not-places)" in issue.message] == [True]
+        assert validate_editor_open_safety(data).ok
+    assert not any("header-definition-ids-not-places" in issue.message
+                   for issue in validate_package(HwpxDocument.new().to_bytes()).issues)
+
+
 def test_ids_that_are_not_the_places_numbers_are_refused_unchanged() -> None:
     doc = _shapes_moved_to_front()
     container = doc.parts.headers[0].element.find(f".//{HH}charProperties")

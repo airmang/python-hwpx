@@ -14,7 +14,8 @@ from zipfile import ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 from lxml import etree as LET  # type: ignore[reportMissingImports]
 
 from ..oxml.field_marks import FIELD_TYPE_CONTROL_IDS
-from ..oxml.namespaces import HWPML_COMPAT_ROOT_NAMESPACES
+from ..oxml.definition_order import misplaced_definitions
+from ..oxml.namespaces import HC, HWPML_COMPAT_ROOT_NAMESPACES
 from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
 from ..oxml.utils import hancom_text_length, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
@@ -92,9 +93,22 @@ PICTURE_RECT_MISSING_MESSAGE = (
     "the document and draws the picture nowhere"
 )
 
+#: The error for a picture whose ``hp:imgRect`` corner points span no width or no height.
+PICTURE_RECT_EMPTY_MESSAGE = (
+    "hp:pic has an hp:imgRect whose corner points (hc:pt0..pt3) span no area (picture-rect-empty): Hancom "
+    "opens the document and draws the picture nowhere"
+)
+
+#: The error for a picture whose ``hp:imgRect`` starts so far from 0,0 that the image falls outside it.
+PICTURE_RECT_OFF_IMAGE_MESSAGE = (
+    "hp:pic has an hp:imgRect whose left or top side (hc:pt0 and hc:pt3, hc:pt0 and hc:pt1) is as far from 0 "
+    "as the points are wide or high (picture-rect-off-image): Hancom moves the image by that much again, out "
+    "of the points, and draws the picture nowhere; Hancom writes pt0 at 0,0 and the points clockwise from it"
+)
+
 #: Errors that fail ``validate_editor_open_safety`` and do not refuse a save: Hancom opens the document and
 #: draws the object nowhere, so a document read that way can still be edited and saved.
-_DRAWN_NOWHERE_ERROR_MARKERS = ("(picture-rect-missing)",)
+_DRAWN_NOWHERE_ERROR_MARKERS = ("(picture-rect-missing)", "(picture-rect-empty)", "(picture-rect-off-image)")
 
 EDITOR_OPEN_ADVISORY_ERROR_MARKERS = (
     "(section-columns-missing)",  # reported, not refused on saving: a document read that way still saves
@@ -833,6 +847,24 @@ def _check_header_editor_acceptance(
         )
 
 
+def _check_header_definition_order(issues: list[PackageValidationIssue], part_name: str, root: ET.Element) -> None:
+    """Warn about each definition list whose ids are not its places (the warning a save gives, for a file
+    the engine did not change)."""
+
+    if part_name != HEADER_PATH or _local_name(root) != "head":
+        return
+    for entry in misplaced_definitions(root):
+        place = entry.first_misplaced
+        _warning(
+            issues,
+            part_name,
+            f"the {entry.kind} list holds id {entry.ids[place]!r} at place {place} (from 0), where Hancom reads "
+            f"it as id {entry.first + place} (header-definition-ids-not-places): Hancom finds a {entry.kind} by "
+            "its place in the list, not by its id, so it shows other formats than the ids name; "
+            "doc.styles.put_definitions_in_id_order() sorts the list",
+        )
+
+
 def _char_properties(root: ET.Element) -> dict[str, ET.Element]:
     return {
         element.get("id", ""): element
@@ -1015,6 +1047,37 @@ def _check_required_table_structure(
         _error(issues, part_name, "hp:tbl has a missing hp:tr or hp:tc; Hancom refuses to open the document")
 
 
+def _picture_rect_problem(picture: Any) -> str | None:
+    """The message for an ``hp:pic`` whose ``hp:imgRect`` makes Hancom draw it nowhere, or ``None``.
+
+    Hancom 2022 opens the document and draws the picture 0 by 0, on screen and in its PDF, when a corner
+    point is missing (#936), when the points are not in the core namespace (``hp:pt0`` for ``hc:pt0``) and
+    when they span no area (all four at one place; #943).
+
+    Hancom 2024 draws the image upright whatever the order of the points, cut to their outline, and as far
+    right of the outline's left edge as the left side (the smaller x of ``pt0`` and ``pt3``) is from 0, and
+    as far below its top edge as the top side (the smaller y of ``pt0`` and ``pt1``) is from 0 (34 point
+    sets, #956). With either as large as the outline is wide or high nothing is left inside: the points
+    Hancom writes turned half round or mirrored, or moved by their own width.
+    """
+
+    image_rect = next((child for child in picture if _local_name(child) == "imgRect"), None)
+    corners = [] if image_rect is None else [image_rect.find(f"{HC}{pt}") for pt in _RECT_CORNERS]
+    if not corners or any(corner is None for corner in corners):
+        return PICTURE_RECT_MISSING_MESSAGE
+    try:
+        xs = [int(corner.get("x", "")) for corner in corners]
+        ys = [int(corner.get("y", "")) for corner in corners]
+    except ValueError:
+        return None
+    width, height = max(xs) - min(xs), max(ys) - min(ys)
+    if not width or not height:
+        return PICTURE_RECT_EMPTY_MESSAGE
+    if abs(min(xs[0], xs[3])) >= width or abs(min(ys[0], ys[1])) >= height:
+        return PICTURE_RECT_OFF_IMAGE_MESSAGE
+    return None
+
+
 def _check_required_drawing_structure(
     issues: list[PackageValidationIssue], part_name: str, root: ET.Element
 ) -> None:
@@ -1031,10 +1094,9 @@ def _check_required_drawing_structure(
             if name == "pic" and _first_child_by_local(element, "img") is None:
                 _error(issues, part_name, "hp:pic missing hc:img; Hancom refuses to open the document")
         if name == "pic":
-            image_rect = _first_child_by_local(element, "imgRect")
-            if image_rect is None or any(_first_child_by_local(image_rect, pt) is None for pt in _RECT_CORNERS):
-                # Hancom 2022 opens the document and draws the picture 0 by 0, on screen and in its PDF (#936).
-                _error(issues, part_name, PICTURE_RECT_MISSING_MESSAGE)
+            problem = _picture_rect_problem(element)
+            if problem is not None:
+                _error(issues, part_name, problem)
         if name == "connectLine":
             original = _first_child_by_local(element, "orgSz")
             if original is not None and "0" in (original.get("width"), original.get("height")):
@@ -1337,6 +1399,7 @@ def _parse_all_xml(
             _check_section_properties_location(issues, name, root)
             _check_header_editor_acceptance(issues, name, root)
             _check_bold_fontref_axis(issues, name, root)
+            _check_header_definition_order(issues, name, root)
             _check_hancom_required_structure(issues, name, root)
         except ValueError as exc:
             _error(issues, name, str(exc))

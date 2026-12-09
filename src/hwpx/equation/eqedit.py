@@ -100,31 +100,37 @@ _QUOTE_PREFIXES = tuple(
 )
 
 
-def _keyword(word: str) -> str | None:
-    """The name the reader knows *word* as (``ANGLE`` → ``angle``), or ``None`` for an ordinary word."""
+# The limit words are keywords in lower case and capitalised, and letters in capitals: Hangul 2024 saved
+# ``LIM x``, ``LIMSUP x`` and ``LIMINF x`` as wide as their letters set apart (#944, #957).
+_NOT_IN_CAPITALS = frozenset({"LIM", "LIMSUP", "LIMINF"})
+
+
+def _keyword(word: str, as_spelled: frozenset[str] = frozenset()) -> str | None:
+    """The name the reader knows *word* as (``ANGLE`` → ``angle``), or ``None`` for an ordinary word.
+    A keyword in *as_spelled* keeps its spelling (the measurer's ``Lim``, wider than ``lim``)."""
 
     if word in _KEYWORDS:
         return word
     lower = word.lower()
-    if lower in _CASELESS and (word.isupper() or word.istitle()):
-        return lower
+    if lower in _CASELESS and (word.isupper() or word.istitle()) and word not in _NOT_IN_CAPITALS:
+        return word if word in as_spelled else lower
     return None
 
 
-def _split_word(run: str) -> list[str]:
+def _split_word(run: str, as_spelled: frozenset[str] = frozenset()) -> list[str]:
     """An ASCII letter run as Hancom reads it: keyword names at its front split off, the rest read again."""
 
     if not run.isascii():
         return [run]
     parts: list[str] = []
     while run:
-        name = _keyword(run)
+        name = _keyword(run, as_spelled)
         if name is not None:
             parts.append(name)
             break
         for size in range(min(len(run) - 1, _LONGEST_KEYWORD), 1, -1):
-            name = _keyword(run[:size])
-            if name is not None and name not in _NO_PREFIX:
+            name = _keyword(run[:size], as_spelled)
+            if name is not None and name.lower() not in _NO_PREFIX:
                 break
         else:
             parts.append(run)
@@ -196,7 +202,7 @@ def _needs_literal_quotes(word: str) -> bool:
     return word.isascii() and word.lower().startswith(_QUOTE_PREFIXES)
 
 
-def _tokenize(source: str) -> list[str]:
+def _tokenize(source: str, as_spelled: frozenset[str] = frozenset()) -> list[str]:
     tokens: list[str] = []
     i = 0
     n = len(source)
@@ -221,7 +227,7 @@ def _tokenize(source: str) -> list[str]:
                     break
             else:
                 i = _lex_run(source, i, tokens, str.isalpha)
-                tokens.extend(_split_word(tokens.pop()))
+                tokens.extend(_split_word(tokens.pop(), as_spelled))
         else:
             # Any other single character (operators like + - = < > , ! ; :).
             tokens.append(ch)
