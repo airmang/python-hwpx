@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 더함
+
+- `paragraph.add_auto_number(kind="PAGE" | "TOTAL_PAGE", *, offset=None, format_type="DIGIT")` — 쪽 번호·전체 쪽 수
+  (`hp:autoNum`)를 문단 글 사이(*offset*)에 넣는다. 머리말·꼬리말의 문단에도 쓴다. 한/글이 스스로 세므로 "(3쪽 중 2쪽)"의
+  전체 쪽수가 한/글 렌더 없이(브라우저 등) 만든 문서에서도 맞다. 들어간 자리의 글자 모양을 따르고, 한/글이 저장한 양식의
+  TOTAL_PAGE와 같은 꼴로 쓴다. 다른 `numType`(각주·표 번호 등)은 `paragraph-auto-number-kind-invalid`로 거부한다.
+
 ### 고침
 
 - 수식 크기 추정이 좁은 공백 `` ` `` 뒤를 `~` 뒤와 같게 읽는다(#937 후속). 7.2.1은 식 맨 앞이나 `=`, `(` 바로 뒤의 `` ` `` 다음에

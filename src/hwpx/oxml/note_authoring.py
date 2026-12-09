@@ -34,7 +34,7 @@ from ._paragraph_text_edit import set_text_with_tabs
 from .memo import HwpxOxmlNote
 
 if TYPE_CHECKING:
-    from ..objects.results import NumberRestart
+    from ..objects.results import AutoNumber, NumberRestart
     from .paragraph import HwpxOxmlParagraph
     from .section import HwpxOxmlSection
 
@@ -283,6 +283,61 @@ def _paragraph_add_number_restart(
 # The name it had as a method of the paragraph class, before it moved here beside the numbering.
 _paragraph_add_number_restart.__name__ = "add_number_restart"
 _paragraph_add_number_restart.__qualname__ = "HwpxOxmlParagraph.add_number_restart"
+
+
+#: The counts :func:`_paragraph_add_auto_number` writes: the page's own number and the number of pages.
+#: The other ``numType`` values count notes, pictures, tables and equations; each of those belongs to its
+#: object (its caption or note), not to free text.
+PAGE_NUMBER_KINDS = ("PAGE", "TOTAL_PAGE")
+
+
+def _paragraph_add_auto_number(
+    self: "HwpxOxmlParagraph",
+    kind: str = "PAGE",
+    *,
+    offset: int | None = None,
+    format_type: str = "DIGIT",
+) -> "AutoNumber":
+    """Insert an automatic page number -- ``kind="PAGE"`` (쪽 번호) or ``kind="TOTAL_PAGE"`` (전체 쪽 수) -- and
+    return it as the :class:`~hwpx.objects.AutoNumber` ``doc.page.auto_numbers()`` reads.
+
+    Hancom counts the number itself when it lays the document out, so a "(전체 3쪽 중 2쪽)" written with
+    two of these is right on every page whatever the page count turns out to be; a number typed as text
+    is right only if the count was known when it was written. Written as Hancom writes one
+    (``<hp:ctrl><hp:autoNum num="1" numType="..."><hp:autoNumFormat type="DIGIT" .../></hp:autoNum></hp:ctrl>``).
+
+    At the end of the paragraph, or with *offset* at that character of ``paragraph.text``: after the
+    controls already there, before the character -- in the middle of a run's text between two ``hp:t`` of
+    that run. The number takes the character shape of the run it lands in, so it looks like the text
+    around it. In a header or footer it is drawn on every page; in body text it shows the page it
+    stands on. *format_type* is the number's shape (``DIGIT``, ``ROMAN_SMALL``, ``HANGUL_SYLLABLE`` ...).
+    """
+
+    from .._document.ns.page import auto_number
+    from ..errors import HwpxValueError
+    from .numbering_kinds import number_format
+    from .section_story import _append_auto_number
+    from .text_ranges import place_created
+
+    normalized_kind = str(kind or "").strip().upper()
+    if normalized_kind not in PAGE_NUMBER_KINDS:
+        raise HwpxValueError(
+            f"unsupported automatic number kind {kind!r}",
+            code="paragraph-auto-number-kind-invalid",
+            context={"kind": str(kind), "allowed": list(PAGE_NUMBER_KINDS)},
+            suggestion='Use "PAGE" for the page number or "TOTAL_PAGE" for the number of pages.',
+        )
+    shape = number_format(format_type)  # checked before anything is written
+    run = self._create_run_for_object()
+    ctrl = _append_child(run, f"{_HP}ctrl", {})
+    element = _append_auto_number(ctrl, normalized_kind, shape)
+    place_created(self, len(self.text) if offset is None else offset, ctrl, run)
+    self.section.mark_dirty()
+    return auto_number(element, self)
+
+
+_paragraph_add_auto_number.__name__ = "add_auto_number"
+_paragraph_add_auto_number.__qualname__ = "HwpxOxmlParagraph.add_auto_number"
 
 
 def _direct_notes(paragraph: ET.Element, tag: str) -> list[ET.Element]:
