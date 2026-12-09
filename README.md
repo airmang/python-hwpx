@@ -19,18 +19,18 @@
   </p>
 </p>
 
-python-docx가 `.docx`를 다루듯, python-hwpx는 한/글 문서를 다룹니다. 한컴오피스도, 다른 언어의 실행 환경도 필요 없이
-`pip install` 한 줄이면 되고, 함께 설치되는 패키지는 `lxml` 하나뿐입니다. Windows·macOS·Linux, CI와 서버, AI 채팅의
-파이썬 환경에서 그대로 돌아갑니다. HWP 5.0(`.hwp`) 파일도 같은 API로 열어 HWPX로 저장할 수 있습니다.
+python-docx가 `.docx`를 다루듯, python-hwpx는 한/글 문서를 다룹니다. 한컴오피스 없이 `pip install` 한 줄이면
+Windows·macOS·Linux, CI·서버, AI 채팅의 파이썬 환경 어디서나 바로 돌아갑니다. 구버전 HWP 5.0(`.hwp`)도 같은 API로 열어 HWPX로 저장합니다.
 
-- **값만 바꾸고 나머지는 원본 그대로 둡니다.** `mode="patch"`로 저장하면 손대지 않은 부분은 압축된 바이트까지 원본과
-  같습니다. 열고 고치지 않고 저장하면 파일 전체가 같습니다.
-- **한/글이 받아들이지 않을 파일은 쓰지 않습니다.** 한/글이 저장한 파일에서 근거를 찾지 못한 XML 조합은 저장 전에
-  `code`가 붙은 오류로 거부합니다. 저장할 때마다 무엇이 바뀌었는지 보고서(`MutationReport`)를 돌려줍니다.
-- **실제 한/글로 열어 보고 적습니다.** 7.0.3으로 실제 문서 1,352건을 한 낱말씩 고쳐 저장한 결과를 Windows 한/글 2024가
-  모두 열었습니다. 판과 날짜는 [한/글에서 열리는가](#한글에서-열리는가)에 남깁니다.
-- **공개 API는 고정했습니다.** 7.0에서 이름을 한 가지 규칙으로 정리했고, 다음 major 판까지 바꾸지 않습니다
-  ([안정 API 표면](https://github.com/airmang/python-hwpx/blob/main/docs/stable-api.md)).
+- **원본 페이로드는 그대로, 고친 값만 패치** — `mode="patch"`로 저장하면 손대지 않은 본문·자산 페이로드는 원본과 같습니다(ZIP64 등 컨테이너 재기록 여부는 `MutationReport`에 기록됩니다).
+- **한/글이 거부할 파일은 쓰지 않습니다** — 한/글이 저장한 파일에서 근거를 찾지 못한 XML 조합은 쓰기 전에 `code`가 붙은 오류로 막고, 바뀐 내역은 `MutationReport`로 돌려줍니다.
+- **실제 한/글 2024로 1,352건을 열어 검증했습니다** — `python-hwpx 7.0.3`으로 코퍼스 1,352건(공개·기능별·비공개 복제본)의 첫 낱말을 패치해 저장한 파일을 Windows 한/글 2024가 모두 열었습니다([검증 기록](#한글에서-열리는가)).
+- **의존성은 `lxml` 하나, 공개 API는 고정** — 가볍게 설치되고, 다음 major 판까지 공개 API를 바꾸지 않습니다([안정 API 표면](https://github.com/airmang/python-hwpx/blob/main/docs/stable-api.md)).
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/airmang/python-hwpx/main/docs/assets/hancom-7.0-form-fill.png" width="760" alt="빈 방과후학교 참가 신청서와, python-hwpx가 칸에 값만 채운 같은 신청서를 한컴오피스가 그린 쪽">
+</p>
+<p align="center"><sub>빈 양식(왼쪽)과 <code>mode="patch"</code>로 값만 채운 양식(오른쪽). 둘 다 한컴오피스가 그린 쪽입니다.</sub></p>
 
 ## 설치
 
@@ -38,7 +38,7 @@ python-docx가 `.docx`를 다루듯, python-hwpx는 한/글 문서를 다룹니�
 pip install -U python-hwpx      # Python 3.10+
 ```
 
-하려는 일에 따라 고르세요. 아래 두 저장소는 이 엔진 위에서 돌아갑니다.
+엔진만으로 충분할 때도 있고, 보고서 서식이나 AI 에이전트 연동이 필요할 때도 있습니다. 아래 두 저장소는 이 엔진 위에서 돌아갑니다.
 
 | | 저장소 | 역할 |
 |---|---|---|
@@ -46,10 +46,8 @@ pip install -U python-hwpx      # Python 3.10+
 | 🔌 | [`python-hwpx-automation`](https://github.com/airmang/python-hwpx-automation) | 변환·양식 채움·메일 머지·미리보기·보고서 서식, `hwpx` CLI, MCP 서버, Claude Code·Codex 플러그인 |
 | 🏫 | [`hwpx-school`](https://github.com/airmang/hwpx-school) | 학교 문서(지필평가 원안지·학습지·수행평가 문제지·보고서)를 학교 서식 그대로 만드는 도구 |
 
-설치 명령과 AI 도구에서 쓰는 법은 [함께 쓰는 패키지](#함께-쓰는-패키지)에 있습니다.
-
-> **6.x에서 올리나요?** 7.0에서 저장 함수와 공개 이름이 바뀌었고, 일부 기능은 python-hwpx-automation으로 옮겼습니다.
-> [7.0에서 무엇이 왜 바뀌었나](#70에서-무엇이-왜-바뀌었나)와 [7.0 이주 가이드](https://github.com/airmang/python-hwpx/blob/main/docs/migration-7.0.md)를 먼저 읽어 주세요.
+설치 명령과 AI 도구에서 쓰는 법은 [함께 쓰는 패키지](#함께-쓰는-패키지)에 있습니다. 6.x에서 올린다면
+[7.0에서 바뀐 것](#70에서-바뀐-것)을 먼저 보세요.
 
 ## 빠른 시작
 
@@ -69,16 +67,11 @@ doc.tables[0].cell(1, 1).text = "플랫폼팀"
 report = doc.save("신청서-작성완료.hwpx", mode="patch", fallback="error")
 ```
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/airmang/python-hwpx/main/docs/assets/hancom-7.0-form-fill.png" width="760" alt="빈 방과후학교 참가 신청서와, python-hwpx가 칸에 값만 채운 같은 신청서를 한컴오피스가 그린 쪽">
-</p>
-<p align="center"><sub>빈 양식(왼쪽)과 <code>mode="patch"</code>로 값만 채운 양식(오른쪽). 둘 다 한컴오피스가 그린 쪽입니다.</sub></p>
-
 무엇이 바뀌었는지는 `save()`가 돌려주는 보고서(`MutationReport`)에서 확인할 수 있습니다.
 
-칸 안에 표가 들어 있는 양식이라면 주의할 점이 하나 있습니다. `doc.tables.map()`의 표 번호(`table_index`)는 안쪽 표까지 센
-번호이므로, 표를 고를 때는 `doc.tables.with_nested[table_index]`를 쓰세요. 이름표 글자로 칸을 찾아 채우는 기능은
-[python-hwpx-automation](#함께-쓰는-패키지)에 있습니다.
+> **중첩 표 주의:** 칸 안에 표가 들어 있는 양식에서는 `doc.tables.map()`의 표 번호(`table_index`)가 안쪽 표까지 함께 셉니다.
+> 표를 고를 때는 `doc.tables.with_nested[table_index]`를 쓰세요. 이름표 글자로 칸을 찾아 채우는 기능은
+> [python-hwpx-automation](#함께-쓰는-패키지)에 있습니다.
 
 ### 새 문서 만들기
 
@@ -113,14 +106,6 @@ for place in doc.text.iter_paragraphs(where={"cell"}):
     print(place.row, place.col, place.paragraph.text)
 doc.save("계획.hwpx")
 ```
-
-Markdown 원고 한 장으로 보고서를 만들려면 python-hwpx-automation의 `from_markdown`을 쓰세요. 아래는 그 보고서 서식으로
-만든 문서입니다.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/airmang/python-hwpx/main/docs/assets/hancom-7.0-report.png" width="640" alt="정부 보고서 서식으로 만든 2026년 디지털 교육 운영 계획을 한컴오피스가 그린 쪽. 색 띠 제목, 남색 칸의 장 번호, □와 - 위계, 위아래 굵은 선의 표가 있다">
-</p>
-<p align="center"><sub>python-hwpx 7.0.0 위에서 python-hwpx-automation 8.0의 보고서 서식(<code>from_markdown(md, style="report")</code>)으로 만든 문서를 한컴오피스 12.30.0이 그린 쪽(PDF로 내보낸 것).</sub></p>
 
 <sub>새 문서 예제 두 개는 그대로 실행됩니다. 양식 채우기처럼 내 문서가 있어야 돌아가는 조각까지, 예제마다의 Python 블록 판정은
 [실행 기록](https://github.com/airmang/python-hwpx/blob/main/docs/python-example-ledger.json)에 남겨 둡니다.</sub>
@@ -163,6 +148,27 @@ python-hwpx로 만든 파일을 실제 한컴오피스에서 열어 보고, 확�
 
 ## 함께 쓰는 패키지
 
+### 엔진 위에서 만드는 보고서와 AI 자동화
+
+엔진 API로 문단·표·도형을 직접 조합하지 않아도, [python-hwpx-automation](https://github.com/airmang/python-hwpx-automation)을 얹으면
+Markdown·JSON 데이터로 바로 보고서를 만들고, 이름표로 양식 칸을 채우고, 메일 머지와 미리보기까지 자동화할 수 있습니다.
+
+<p align="center">
+  <a href="https://github.com/airmang/python-hwpx-automation/blob/main/docs/assets/design-showcase.png"><img src="https://raw.githubusercontent.com/airmang/python-hwpx-automation/main/docs/assets/design-showcase.png" width="980" alt="교무문서 표준화 추진계획의 개요와 월별 일정·예산, 운영성과 보고서의 실적 비교를 보여 주는 HWPX 세 쪽"></a>
+</p>
+<p align="center"><sub>python-hwpx 엔진 위에서 python-hwpx-automation으로 만든 추진계획서·결과보고서 HWPX를 한컴오피스 한글 12.30.0(macOS)으로 렌더한 쪽입니다. 글꼴은 함초롬바탕·함초롬돋움 그대로이며, 기관·수치는 가상 예시입니다.</sub></p>
+
+[계획서 HWPX](https://raw.githubusercontent.com/airmang/python-hwpx-automation/main/examples/design_showcase/samples/annual_plan.hwpx)
+· [결과보고서 HWPX](https://raw.githubusercontent.com/airmang/python-hwpx-automation/main/examples/design_showcase/samples/results_report.hwpx)
+· [입력 데이터와 생성 코드](https://github.com/airmang/python-hwpx-automation/tree/main/examples/design_showcase)
+· [문서 스펙(`design`) 가이드](https://github.com/airmang/python-hwpx-automation/blob/main/docs/design-presets.md)
+
+<sub>디자인 프리셋은 아직 공개 배포판에 들어가지 않은 python-hwpx-automation 개발 기능입니다.</sub>
+
+파이썬 코드에서 자동화 기능까지 쓰려면 `pip install -U python-hwpx-automation` 하나면 됩니다. 엔진도 함께 설치됩니다.
+
+### Claude Code·Codex·ChatGPT에서 쓰기
+
 Claude Code·Codex에서는 python-hwpx-automation 저장소 주소 하나로 플러그인을 설치합니다. 플러그인이 엔진과 자동화 패키지를
 검증한 판으로 설치하고 MCP 도구와 작업 안내를 붙입니다([uv](https://docs.astral.sh/uv/)가 필요합니다).
 에이전트에게 "https://github.com/airmang/python-hwpx-automation 플러그인을 설치해 줘"라고 부탁해도 되고, 직접 설치하려면 아래와 같습니다.
@@ -172,8 +178,6 @@ claude plugin marketplace add airmang/python-hwpx-automation && claude plugin in
 codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add hwpx-plugin@hwpx
 ```
 
-파이썬 코드에서 자동화 기능까지 쓰려면 `pip install -U python-hwpx-automation` 하나면 됩니다. 엔진도 함께 설치됩니다.
-
 일반 ChatGPT 대화에서도 쓸 수 있습니다. 채팅 속 파이썬 환경은 PyPI에 접속할 수 없으므로,
 [최신 Release](https://github.com/airmang/python-hwpx/releases/latest)의 `python_hwpx-*.whl` 파일을 문서와 함께 올린 뒤
 "첨부한 whl을 pip로 설치하고, 이 .hwpx를 python-hwpx로 열어서 작업해 줘"라고 요청하면 됩니다. 자세한 지시문은
@@ -182,7 +186,6 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 
 > 예전 설치 명령과의 호환을 위해 `pip install "python-hwpx[visual]"`도 그대로 동작합니다. 다만 이 extra는 비어 있어
 > 렌더·PDF 의존성을 설치하지 않습니다. 그 일은 `python-hwpx-automation[oracle]`이 맡습니다.
-
 
 ## 알려진 제약
 
@@ -194,82 +197,25 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 
 남은 과제와 알려진 결함은 [이슈](https://github.com/airmang/python-hwpx/issues)에서 확인할 수 있습니다.
 
-## 7.0에서 무엇이 왜 바뀌었나
+## 7.0에서 바뀐 것
 
-7.0에서 지킨 원칙은 하나입니다. **엔진은 파일에 적힌 것과 다른 값을 돌려주지 않고, 한/글이 받아들이지 않을 파일을 쓰지
-않습니다.** 같은 파일에는 언제나 같은 결과를 내고, 한/글에서 확인한 근거가 없는 쓰기는 하지 않습니다. 아래 여섯 가지 변경은
-모두 이 원칙에서 나왔습니다.
+원칙은 하나입니다. **파일에 적힌 것과 다른 값을 돌려주지 않고, 한/글이 받아들이지 않을 파일을 쓰지 않습니다.**
 
-### 1. 짐작이 필요한 기능은 python-hwpx-automation으로 옮겼습니다
+- 짐작이 필요한 기능(Markdown·HTML 변환, 이름표로 칸 찾기, 메일 머지, 미리보기 등)은 python-hwpx-automation 8.0으로 옮겼습니다.
+- 저장은 `doc.save()` 하나로 합쳤고, 언제나 `MutationReport`를 돌려줍니다.
+- 공개 이름을 한 가지 규칙(줄이지 않기·단위는 이름에·인자 없는 읽기는 속성)으로 정리해 고정했습니다.
+- 한/글이 저장한 파일에 근거가 없는 쓰기는 `code`가 붙은 오류로 거부하고, 거부된 호출은 문서를 바꾸지 않습니다.
+- 표 구조·개체 위치·서식·누름틀·각주·차례·변경 추적을 `.element` 없이 공개 API로 다룹니다.
+- `HwpxDocument.new()`에서 문단이나 제목을 먼저 넣으면 `doc.paragraphs[0]`이 됩니다(표·개체를 먼저 넣으면 빈 문단 뒤에 붙고, 6.x처럼 빈 줄로 시작하려면 `empty_first_line=True`).
 
-**바뀐 것:** Markdown·HTML 변환, 다른 형식 가져오기, LangChain·LlamaIndex 연동, 이름표로 양식 칸 찾기, 메일 머지, 미리보기,
-서식 규칙 검사를 [python-hwpx-automation](https://github.com/airmang/python-hwpx-automation) 8.0으로 옮겼습니다.
+**올리는 법**
 
-**왜:** 이런 기능에는 정답이 하나로 정해져 있지 않습니다. 이름표 옆 칸이 정말 그 항목을 적는 칸인지, Markdown 제목을 어떤
-모양으로 옮길지는 결국 짐작이나 취향의 문제입니다. 엔진 안에 짐작이 섞이면 "파일에 적힌 그대로"라는 약속을 기계로 검증할 수
-없게 됩니다. 그래서 파일에 적힌 것을 읽고 쓰는 일은 엔진에, 짐작하고 고르는 일은 자동화 패키지에 두었습니다.
+1. `pip install -U python-hwpx`로 올리고 테스트를 돌립니다. 지운 이름을 부르면 오류가 새 이름을 알려 줍니다.
+2. 옮긴 기능을 쓰고 있다면 `pip install -U "python-hwpx-automation>=8"`도 설치합니다.
+3. 오류 없이 결과만 달라지는 경우는 이주 가이드의 표로 확인합니다.
 
-기능이 사라진 것은 아닙니다. 인자와 결과는 6.x와 같고, 옛 이름을 부르면 새 위치를 알려 주는 오류가 납니다. 엔진이 의존하는
-패키지는 여전히 `lxml` 하나입니다.
-
-### 2. 저장은 `doc.save()` 하나로 합쳤습니다
-
-**바뀐 것:** `save_to_path`·`save_to_stream`·`save_report`를 `doc.save(target)` 하나로, `from_package`를 `open()`으로 합쳤습니다.
-`save()`는 경로와 스트림을 모두 받고, 언제나 `MutationReport`를 돌려줍니다.
-
-**왜:** 네 함수는 하는 일이 겹치는데도 돌려주는 값이 `None`, 경로, 보고서로 제각각이었습니다. 저장 결과를 확인하려면 어떤
-함수를 써야 하는지부터 기억해야 했습니다. 이제는 어떻게 저장하든 결과가 같은 형태로 돌아오고, 스트림에 저장하다 실패하면
-쓰기 전 상태로 되돌립니다.
-
-### 3. 공개 이름을 한 가지 규칙으로 정리하고 고정했습니다
-
-**바뀐 것:** `row_index=` → `row=`, `horz_rel_to=` → `horizontal_relative_to=`, `line_width='33'` → `line_width_mm=0.12`,
-`table.get_cell_map()` → `table.cell_map`처럼 이름을 고쳤습니다. 6.0에서 경고와 함께 남겨 두었던 루트의 옛 이름 79개도 지웠습니다.
-
-**왜:** 6.x에는 줄임말, XML 속성 이름을 그대로 옮긴 이름, 단위 없는 숫자, `get_` 접두사가 뒤섞여 있어 이름을 하나하나 외워야
-했습니다. `'33'`만 봐서는 무슨 단위인지 알 수 없는 식입니다. 이제 규칙은 세 가지입니다. 이름은 줄이지 않고 풀어 쓰고, 단위는
-이름에 붙이고, 인자가 없는 읽기는 속성으로 둡니다.
-
-이번이 마지막 이름 변경입니다. 공개 이름은 `tests/data/public_surface.json`에 고정해 두었고, 다음 major 판까지 바꾸지 않습니다.
-한꺼번에 정리하면서 6.x에서 미리 경고하지 않았던 이름(저장 함수 등)도 함께 지웠는데, 이는
-[안정 API 규칙](https://github.com/airmang/python-hwpx/blob/main/docs/stable-api.md)의 예외입니다. 그 대신 지운 이름을 부르면
-새 이름과 한 줄짜리 예시를 바로 알려 줍니다.
-
-### 4. 한/글이 받아들이지 않을 쓰기는 거부합니다
-
-**바뀐 것:** 엔진이 새로 쓰는 XML은 모두 한/글이 실제로 저장한 파일을 근거로 삼습니다. 근거가 없는 조합은 쓰기 전에 `code`가
-붙은 오류로 거부하며, 거부된 호출은 문서를 전혀 바꾸지 않습니다. 문서에서 떼어 낸 표나 문단을 통해 문서를 고치려 해도 거부하고,
-읽기만 해서 문서가 바뀌는 일도 없습니다. `.hwp`로 쓰기는 실험 기능으로 두되, 원본을 덮어쓰거나 옮기지 못한 내용이 있는 경우에는
-쓰지 않습니다.
-
-**왜:** 가장 나쁜 실패는 오류 없이 저장됐는데 한/글에서 열리지 않거나 다르게 보이는 파일입니다. 틀린 파일을 조용히 만드느니,
-분명하게 거부하고 이유를 알려 주는 편이 낫습니다.
-
-### 5. XML을 직접 고쳐야 했던 일을 공개 API로 열었습니다
-
-**바뀐 것:** 표 구조 편집, 개체의 위치·회전·뒤집기, 글자·문단 서식, 누름틀, 각주·미주, 차례, 상호 참조, 변경 추적을 공개 API로
-다룰 수 있습니다.
-
-**왜:** 6.x에서는 이런 작업을 하려면 `.element`로 XML을 직접 고쳐야 했고, 그렇게 고친 내용은 엔진의 검사를 거치지 않았습니다.
-공개 API를 쓰면 4번의 거부와 검사가 함께 적용됩니다. 본체 코드가 6.12.0보다 약 2만 1천 줄(23%) 늘어난 것도 대부분 이
-때문입니다. `.element`는 탈출구로 남겨 두었지만 호환을 약속하는 표면은 아닙니다.
-
-### 6. 새 문서가 빈 줄로 시작하지 않습니다
-
-**바뀐 것:** `HwpxDocument.new()`로 만든 문서에 처음 더한 문단이 `doc.paragraphs[0]`이 됩니다.
-
-**왜:** 6.x에서는 새 문서가 늘 빈 줄로 시작해서, 완성한 문서 맨 위에 쓸모없는 빈 줄이 남았습니다. 이 변경은 오류 없이 문단
-번호만 하나씩 당겨지므로 [이주 가이드](https://github.com/airmang/python-hwpx/blob/main/docs/migration-7.0.md) 맨 앞에 따로
-적어 두었습니다. 6.x처럼 빈 줄로 시작하려면 `HwpxDocument.new(empty_first_line=True)`를 쓰세요.
-
-### 올리는 법
-
-1. `pip install -U python-hwpx`로 올립니다.
-2. 테스트를 돌립니다. 지운 이름을 쓰는 곳에서는 오류가 새 이름을 알려 줍니다.
-3. 오류 없이 결과만 달라지는 경우는 [7.0 이주 가이드](https://github.com/airmang/python-hwpx/blob/main/docs/migration-7.0.md)의 표로 확인합니다.
-4. 1번에서 옮긴 기능을 쓰고 있다면 `pip install -U "python-hwpx-automation>=8"`도 설치합니다.
-
-바뀐 내용 전체는 [변경 기록](https://github.com/airmang/python-hwpx/blob/main/CHANGELOG.md)에 있습니다.
+변경 이유와 이름 대응표는 [7.0 이주 가이드](https://github.com/airmang/python-hwpx/blob/main/docs/migration-7.0.md)에, 전체 변경은
+[변경 기록](https://github.com/airmang/python-hwpx/blob/main/CHANGELOG.md)에 있습니다.
 
 ## 문서
 
