@@ -189,8 +189,13 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 
 파이썬이나 플러그인을 설치할 수 없는 환경(학교 PC, 교육청 Google 계정 등)에서는 [hwpx-web](https://github.com/airmang/hwpx-web)을 통해 브라우저 안에서 이 엔진을 바로 실행할 수 있습니다. 문서 처리와 `.hwpx` 생성이 브라우저 안(Pyodide)에서 동작하므로 파일이 외부 서버로 전송되지 않습니다.
 
-- **[학교 문서 도우미 사용 안내 (Gemini Canvas)](https://airmang.github.io/hwpx-web/landing/)** — 시작 문구 복사 한 번으로 Gemini 채팅에서 가정통신문·학습지·시험지 `.hwpx` 생성·미리보기·내려받기
+<p align="center">
+  <a href="https://hwpx-playground.pages.dev/"><img src="https://raw.githubusercontent.com/airmang/python-hwpx/main/docs/assets/playground-preview.png" width="900" alt="브라우저에서 python-hwpx 코드를 실행해 HWPX 문서 미리보기까지 바로 확인하는 python-hwpx 놀이터(Playground) 화면"></a>
+</p>
+<p align="center"><sub><a href="https://hwpx-playground.pages.dev/">python-hwpx 놀이터 (Playground)</a> — 설치·로그인 없이 브라우저(Pyodide)에서 코드를 실행하고 HWPX 쪽 모양을 바로 미리 볼 수 있습니다.</sub></p>
+
 - **[브라우저 놀이터 (Playground)](https://hwpx-playground.pages.dev/)** — 로그인·설치 없이 브라우저에서 바로 체험
+- **[학교 문서 도우미 사용 안내 (Gemini Canvas)](https://airmang.github.io/hwpx-web/landing/)** — 시작 문구 복사 한 번으로 Gemini 채팅에서 가정통신문·학습지·시험지 `.hwpx` 생성·미리보기·내려받기
 
 > 예전 설치 명령과의 호환을 위해 `pip install "python-hwpx[visual]"`도 그대로 동작합니다. 다만 이 extra는 비어 있어
 > 렌더·PDF 의존성을 설치하지 않습니다. 그 일은 `python-hwpx-automation[oracle]`이 맡습니다.
