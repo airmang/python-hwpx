@@ -580,18 +580,21 @@ def test_a_split_cell_set_at_its_top_starts_each_part_below_its_top_margin():
         table.cell(0, 0).element.find(f"{HP}subList").set("vertAlign", where)
         layout = estimate_layout(doc)
         assert layout.estimate == estimate_pages(doc) and layout.estimate.pages > 2
-        return [row.cells[0] for row in layout.tables[0].rows]
+        return [(row, row.cells[0]) for row in layout.tables[0].rows]
 
-    parts = split_cell("TOP")
+    parts = [cell for _, cell in split_cell("TOP")]
     margin = parts[0].lines[0].top
     for part in parts:
         tops = [line.top for line in part.lines]
         assert tops[0] == margin and part.unavailable == ()
         assert all(below - above == tops[1] - tops[0] for above, below in zip(tops, tops[1:]))
 
-    for part in split_cell("CENTER"):  # where Hancom stands the lines of each part is not laid out
-        assert all(line.top is None and line.text for line in part.lines)
-        assert part.unavailable == ("cell line tops not measured: the cell is split over pages and not set at its top",)
+    for row, part in split_cell("CENTER"):  # each part's lines centred in it, as Hancom sets a school letter's
+        tops = [line.top for line in part.lines]  # framed body cell running past the page
+        assert part.unavailable == () and tops[0] >= margin
+        assert all(below - above == tops[1] - tops[0] for above, below in zip(tops, tops[1:]))
+        above, below = tops[0] - margin, row.height - margin - (tops[-1] + part.lines[-1].height)
+        assert 0 <= above - below <= 1 + (tops[1] - tops[0] - part.lines[0].height)  # the last line's spacing
 
 
 def test_a_table_placed_from_its_column_keeps_its_left_edge():
@@ -1355,3 +1358,5 @@ def test_a_letter_framed_by_a_table_behind_the_text_goes_on_to_the_next_page_wit
     rows = layout.tables[0].rows
     assert rows[-1].page == 1 and rows[-2].page == 0 and rows[-2].row == rows[-1].row
     assert rows[-1].top == layout.pages[1].body[1] + 283  # below its top outer margin
+    assert all(line.top is not None for row in rows[-2:] for line in row.cells[0].lines)  # its body cell, set at
+    # its centre, sets the lines of each part in that part
