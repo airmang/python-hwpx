@@ -15,6 +15,13 @@
 - `add_equation(font=)`이 그 글꼴의 상자를 쓴다. 전에는 두 글꼴에 같은 상자를 썼다. `measure_equation`과
   `estimate_equation_size`는 글꼴 인자가 없어 기본 글꼴 `HancomEQN`의 상자를 준다.
 
+### 고침
+
+- experimental `estimate_layout`의 쪽 번호(`PagePlacement.number`)가 한 구역 파일 안 뒤 문단의 구역 설정(`hp:secPr`)이 정한
+  쪽 번호를 따른다(#971). 전에는 구역 파일 첫 문단의 설정만 읽어, 뒤 문단의 `hp:startNum@page="7"`로 한/글 2024가 7을 찍는
+  쪽에 2를 주었다. 뒤 문단 설정이 홀수(짝수) 쪽 시작이고 이어지는 번호가 맞지 않으면, 구역 파일이 나뉜 문서에서와 같이
+  번호를 주지 않는다(`None`). 쪽 수와 배치, 공개 API 형태는 그대로다.
+
 ### 문서
 
 - `merge_cells()`가 행·열을 줄이면 뒤 좌표가 당겨진다는 것과, 원본 격자 좌표를 지금 표의 좌표로 옮기는 방법을
