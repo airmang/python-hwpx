@@ -17,7 +17,9 @@ at base sizes 1000, 1100 and 1200 in ``HancomEQN`` and ``HYhwpEQ``; see the seco
 ``tests/data/equation_hancom_2024_saved_widths.json``). ``measure_equation`` takes no font and gives the
 ``HancomEQN`` box, the font ``add_equation`` writes unless told otherwise. A script, size or font that was not
 checked against Hangul -- another base size, a matrix, ``cases``, a line break, ``root ... of`` and so on --
-keeps the estimate described below, and so do the height and the baseline of every equation.
+keeps the estimate described below, and so do the height and the baseline of every equation -- except that
+an equation of one line gets the height Hangul 2024 saves for one line at its size (``_line_height``;
+``tests/data/equation_hancom_2024_followup_boxes.json``).
 
 The estimate lays the script out as boxes (width, ascent, descent) by its
 structure -- characters by glyph, ``over`` and ``atop`` fractions, ``choose``/
@@ -1108,9 +1110,9 @@ _SAVED_FUNCTIONS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin",
 _FUNCTION_SET = frozenset(_SAVED_FUNCTIONS)
 #: The only spellings with a capital that are still the function, drawn upright as spelled.
 _CASED_FUNCTIONS = frozenset({"Exp", "EXP", "Ln"})
-_BINARY = frozenset({"+", "-", "times", "div", "+-", "-+", "!=", "neq", "approx", "sim", "simeq", "equiv", "cong",
+_BINARY = frozenset({"+", "-", "times", "div", "+-", "-+", "!=", "neq", "ne", "approx", "sim", "simeq", "equiv", "cong",
                      "notin", "circ", "bullet", "ast", "star", "=="})
-_SAVED_RELATIONS = frozenset({"=", "<", ">", "<=", ">=", "leq", "geq", "LEQ", "GEQ", "subset", "supset", "subseteq",
+_SAVED_RELATIONS = frozenset({"=", "<", ">", "<=", ">=", "leq", "geq", "LEQ", "GEQ", "le", "ge", "subset", "supset", "subseteq",
                         "supseteq", "cdots", "ldots", "vdots", "ddots", ":"})
 #: Signs drawn with no room of their own on either side.
 _SAVED_SIGNS = frozenset({"->", "cdot", "in", "ni", "exists", "nabla", "inf", "rarrow", "larrow", "lrarrow", "RARROW",
@@ -1118,7 +1120,7 @@ _SAVED_SIGNS = frozenset({"->", "cdot", "in", "ni", "exists", "nabla", "inf", "r
                     "downarrow", "propto", "oplus", "otimes", "partial", "hbar", "ell", "cap", "cup", "deg",
                     "dagger", "parallel", "infty", "LINE", "vert", "|", ".", ";", "!", "/", "%", "?"})
 #: A token and the key its width is stored under, where they differ.
-_KEY = {"<=": "leq", ">=": "geq", "LEQ": "leq", "GEQ": "geq", "!=": "neq", "prime": "'", "deg": "DEG",
+_KEY = {"<=": "leq", ">=": "geq", "LEQ": "leq", "GEQ": "geq", "le": "leq", "ge": "geq", "ne": "neq", "!=": "neq", "prime": "'", "deg": "DEG",
         "LINE": "|", "vert": "|", "LBRACE": "lbrace", "RBRACE": "rbrace"}
 _BAR_ACCENTS = frozenset({"overline", "bar", "vec", "dyad", "underline", "under"})
 _PLAIN_ACCENTS = frozenset({"hat", "tilde", "dot", "ddot", "check", "acute", "grave", "arch"})
@@ -1170,6 +1172,20 @@ def _saved_tokens(script: str) -> list[str]:
     after_word = False  # the token before was a word read as its letters
     while index < len(tokens):
         token = tokens[index]
+        if index and tokens[index - 1] in ("limsup", "Limsup") and token.isascii() and token.isalnum():
+            # ``limsup`` takes the whole word or number after it (``limsup WWWW``), not its first character.
+            following = tokens[index + 1] if index + 1 < len(tokens) else ""
+            if following.isascii() and following.isalnum() and (
+                following[:1].isdigit() != token[:1].isdigit() or len(following) > 1 < len(token)
+            ):
+                # ``a1`` is one word to Hangul and two tokens here; a second word was saved narrower than
+                # its letters (``limsup abc def``). Neither can be told apart here: left to the estimate.
+                raise _Unmodelled(token)
+            if len(token) > 1 and (token.isdigit() or _keyword(token, _AS_SPELLED) is None):
+                out.extend(("{", *token, "}"))
+                index += 1
+                after_word = False
+                continue
         if _is_letter(token):
             # Letters set apart that start with a function name are the function: ``s i n x`` is sin x,
             # ``E x p x`` exp x. A run that does not start with one is its letters (``x s i n x``).
@@ -1219,6 +1235,9 @@ class _SavedBox:
         self._tokens, self._pos = tokens, 0
         self._upright = False
         self._fractions = 0
+        #: Whether the row has a space or an upright letter by a font switch: a one-line box is then at
+        #: least as high as the base size.
+        self.full_line = False
 
     # -- sizes ---------------------------------------------------------------------------------------------
     def _size(self, level: int) -> int:
@@ -1286,6 +1305,9 @@ class _SavedBox:
         return math.floor(width + 0.5)
 
     def _row(self, level: int, stops: tuple[str, ...], depth: int) -> float:
+        return self._join(self._items(level, stops, depth), level)
+
+    def _items(self, level: int, stops: tuple[str, ...], depth: int) -> list[_SavedItem]:
         if depth > MAX_GROUP_DEPTH:
             raise _Unmodelled("depth")
         items: list[_SavedItem] = []
@@ -1307,11 +1329,22 @@ class _SavedBox:
                 self._fractions += 1
                 # [rhwp] [kordoc]: the wider part and half an em; measured here: never narrower than an em.
                 items.append(_SavedItem("frac", max(max(numerator.width, denominator.width) + 0.5 * unit, unit)))
+            elif token == "{":
+                # Braces only hold a script's base or a fraction's part together. Otherwise what is in
+                # them stands in the row as if they were not there: ``a = {} - b`` is ``a = - b``,
+                # ``a {+} b`` is ``a + b`` and ``{a} ( b )`` is ``a ( b )``.
+                inner = self._items(level, ("}",), depth + 1)
+                if self._next() != "}":
+                    raise _Unmodelled("{")
+                if self._peek() in ("^", "_", "over"):
+                    items.append(_SavedItem("group", self._join(inner, level)))
+                else:
+                    items.extend(inner)
             else:
                 item = self._item(token, level, depth)
                 if item is not None:
                     items.append(item)
-        return self._join(items, level)
+        return items
 
     def _operand(self, level: int, depth: int) -> _SavedItem:
         """What ``over``, ``sqrt`` or an accent takes: a group or one glyph, with its scripts."""
@@ -1376,10 +1409,13 @@ class _SavedBox:
             return _SavedItem("group", self._group(level, depth))
         if token in _FONT_UPRIGHT or token in _FONT_ITALIC:
             self._upright = token in _FONT_UPRIGHT
+            self.full_line = self.full_line or self._upright
             # A font switch stands between its neighbours as an empty item: the gap between a letter and a
             # bracket goes (``rm A it ( 1 , 2 )``, ``B rm )``), and so does the room before an operator
             # (``) it =``).
             return _SavedItem("switch", 0.0)
+        if token in ("`", "~"):
+            self.full_line = True
         if token == "`":
             return _SavedItem("thin", self._thin(level))  # [rhwp]: an eighth of the size
         if token == "~":
@@ -1398,7 +1434,7 @@ class _SavedBox:
                 raise _Unmodelled(token)
             if self._peek() not in (None, "}", "over"):
                 self._item(self._next() or "", level + 1, depth)
-            return _SavedItem("ord", width)
+            return _SavedItem("ord", width, "lim")
         if token in ("sum", "prod"):
             return _SavedItem("bigop", self._width(token, level))
         if token in ("int", "oint", "dint"):
@@ -1487,6 +1523,8 @@ class _SavedBox:
                 if before is not None and before.kind not in ("bin", "rel", "open", "comma", "switch"):  # [rhwp]
                     if before.kind in ("frac", "lr", "struct"):  # [kordoc] for fractions and LEFT...RIGHT
                         left = 0.0
+                    elif before.kind in ("bigop", "int", "lim") or before.name == "lim":
+                        left = 0.0  # measured: none after a sum, an integral or a limit, with or without limits
                     elif before.kind == "scripted" or before.name == "scripted":
                         left = max(pad[item.kind], after_script[item.kind])
                     else:
@@ -1494,21 +1532,17 @@ class _SavedBox:
                     total += math.floor(left + 1e-6) if level == 0 else left
                 if after is not None and after.kind not in ("bin", "rel", "close", "comma"):
                     total += math.floor(pad[item.kind] + 1e-6) if level == 0 else pad[item.kind]
-            elif item.kind == "open" and before is not None:
-                if before.kind in ("ord", "digit", "func", "prime", "thin", "space"):
+            elif item.kind in ("open", "close") and before is not None:
+                if before.kind in ("ord", "digit", "func", "prime", "thin", "space", "sym"):
                     total += gap
-                elif before.kind == "scripted":
-                    total += 0.1 * unit
-            elif item.kind == "close" and before is not None:
-                if before.kind in ("ord", "digit", "prime"):
-                    total += gap
-                elif before.kind == "scripted":
+                elif before.kind == "scripted" or before.name == "scripted":  # also ``( x ) ^{2} (``
                     total += 0.1 * unit
             elif (item.kind == "func" or item.name == "func") and before is not None:
                 if before.kind == "prime":  # ``x ' sin x`` was saved wider than its parts; why is not known
                     raise _Unmodelled("prime")
                 if before.kind in ("ord", "func"):
                     total += self._thin(level)
+                    self.full_line = True
             elif item.kind == "comma" and after is not None and after.kind != "bin":
                 total += gap
         return total
@@ -1518,17 +1552,36 @@ def _stored_width(script: str, base_unit: int, font: str) -> int | None:
     """The ``<hp:sz>`` width Hangul 2024 saves for *script* at *base_unit* in *font*, or ``None`` when the
     script, the size or the font has something that was not checked against Hangul."""
 
+    saved = _stored_box(script, base_unit, font)
+    return saved[0] if saved else None
+
+
+def _stored_box(script: str, base_unit: int, font: str) -> tuple[int, bool] | None:
+    """:func:`_stored_width`, and whether a one-line box is at least as high as the base size."""
+
     if base_unit not in _SAVED_SIZES or font not in _SAVED_FONTS:
         return None
     try:
         tokens = _saved_tokens(script)
         if not tokens:
             return None
-        return _SavedBox(font, base_unit, tokens).measure()
+        box = _SavedBox(font, base_unit, tokens)
+        width = box.measure()
+        # Nothing drawn (``{}``, ``rm``): no box of Hangul's to give, and a box must have a width.
+        return (width, box.full_line) if width > 0 else None
     except _Unmodelled:
         return None
     except RecursionError:
         return None
+
+
+def _line_height(base_unit: int, full_line: bool) -> int:
+    """The height Hangul 2024 saves for an equation of one line: the size to the nearest screen pixel
+    (75 HWPUNIT, halves down), measured at 93 sizes from 300 to 2400. With a space or an upright letter
+    by ``rm`` in it the box is never lower than the size itself."""
+
+    height = _PIXEL * ((2 * base_unit + _PIXEL) // (2 * _PIXEL))
+    return max(height, base_unit) if full_line else max(height, 1)
 
 
 # ---- end of the box Hangul 2024 itself saves -----------------------------------------------------------------------
@@ -1575,9 +1628,15 @@ def _measure(script: str, base_unit: int, font: str) -> EquationSize:
         box = _Box(max(1, visible) * _LOWER, _ASCENT, _DESCENT)
     height = max(box.height, _ASCENT + _DESCENT)
     # The box Hangul itself saves, where the script is one whose width was checked against Hangul.
-    saved = _stored_width(text, base_unit, font) if kind is EquationSize else None
+    saved = _stored_box(text, base_unit, font) if kind is EquationSize else None
+    if height > _ASCENT + _DESCENT + 1e-9:
+        stored_height = max(1, round(height * base_unit))
+    else:  # one line
+        tokens = _tokenize(text, frozenset({"Lim"})) if len(text) <= MAX_SOURCE_LENGTH else []
+        full_line = saved[1] if saved else any(token in ("`", "~") or token in _FONT_UPRIGHT for token in tokens)
+        stored_height = _line_height(base_unit, full_line)
     return kind(
-        width=saved or max(1, round((box.width + _SAFETY) * base_unit * _size_factor(base_unit))),
-        height=max(1, round(height * base_unit)),
+        width=saved[0] if saved else max(1, round((box.width + _SAFETY) * base_unit * _size_factor(base_unit))),
+        height=stored_height,
         base_line=max(1, min(100, round(100 * box.ascent / height))),
     )
