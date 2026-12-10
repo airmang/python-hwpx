@@ -1386,3 +1386,60 @@ def test_a_negative_cell_height_takes_the_cells_top_and_bottom_margins(
     assert (has_margin, margin.get("top"), margin.get("bottom")) == margins
     assert int(height) == int(margins[1]) + int(margins[2])
     assert all(int(other) < 1 << 31 for _, other, _ in cells)
+
+
+def _numbered_hwp(start: int, level_starts: list[int] | None) -> bytes:
+    """A two-item numbered document whose ``NUMBERING`` records are rewritten."""
+
+    from hwpx.hwp5.reader import read_hwp5
+
+    document = HwpxDocument.new()
+    para_pr_id = document.parts.headers[0].ensure_numbering(kind="NUMBER")[0]
+    document.add_paragraph("첫째", para_pr_id_ref=para_pr_id)
+    document.add_paragraph("둘째", para_pr_id_ref=para_pr_id)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        source = read_hwp5(document.to_bytes(format="hwp"))
+    for record in source.docinfo.records:
+        if record.tag == rec.NUMBERING:
+            numbering = di.Numbering.decode(record.payload)
+            numbering.start = start
+            numbering.level_starts = level_starts
+            if level_starts is None:
+                # A record from before 5.0.2.5 ends at the one start number.
+                numbering.extended_heads, numbering.extended_starts, numbering.extra = [], None, b""
+            record.payload = numbering.encode()
+    streams = []
+    for name in source.compound.stream_paths():
+        data = source.compound.read(name)
+        if name == "DocInfo":
+            data = rec.deflate(rec.serialize_records(source.docinfo.records))
+        streams.append((name, data))
+    return cfb.build_compound_file(streams)
+
+
+def _level_starts(data: bytes) -> list[list[str | None]]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        document = HwpxDocument.open(data)
+    header = document.parts.headers[0].element
+    return [
+        [numbering.get("start")] + [head.get("start") for head in numbering.iter(f"{HH}paraHead")][:7]
+        for numbering in header.iter(f"{HH}numbering")
+    ]
+
+
+def test_a_numbering_without_level_starts_starts_level_one_at_its_start() -> None:
+    """#968: Hancom numbers such a list from the record's one start number."""
+
+    numberings = _level_starts(_numbered_hwp(26, None))
+    assert numberings
+    for starts in numberings:
+        assert starts == ["26", "26", "1", "1", "1", "1", "1", "1"]
+
+
+def test_a_numbering_with_level_starts_keeps_them() -> None:
+    numberings = _level_starts(_numbered_hwp(26, [3, 4, 5, 6, 7, 8, 9]))
+    assert numberings
+    for starts in numberings:
+        assert starts == ["26", "3", "4", "5", "6", "7", "8", "9"]
