@@ -1566,7 +1566,9 @@ def _stored_box(script: str, base_unit: int, font: str) -> tuple[int, bool] | No
         if not tokens:
             return None
         box = _SavedBox(font, base_unit, tokens)
-        return box.measure(), box.full_line
+        width = box.measure()
+        # Nothing drawn (``{}``, ``rm``): no box of Hangul's to give, and a box must have a width.
+        return (width, box.full_line) if width > 0 else None
     except _Unmodelled:
         return None
     except RecursionError:

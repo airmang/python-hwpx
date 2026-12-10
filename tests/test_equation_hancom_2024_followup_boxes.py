@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from hwpx.document import HwpxDocument
 from hwpx.equation.measure import _measure, _stored_width, measure_equation
 
 DATA = Path(__file__).parent / "data" / "equation_hancom_2024_followup_boxes.json"
@@ -152,3 +153,15 @@ def test_the_reported_scripts(script: str, hancom_eqn: int, hy_hwp_eq: int) -> N
 def test_braces_still_hold_a_fraction_together() -> None:
     assert _stored_width("{a + b} over {c}", 1100, "HancomEQN") != _stored_width("a + {b} over {c}", 1100, "HancomEQN")
     assert _stored_width("{a} = {b}", 1100, "HancomEQN") == _stored_width("a = b", 1100, "HancomEQN")
+
+
+@pytest.mark.parametrize("script", ["{}", "{ }", "{{}}", "{} {}", "rm", "it", "rm {}"])
+def test_a_script_that_draws_nothing_keeps_a_box_with_a_width(script: str) -> None:
+    """Braces alone add up to no width: the estimate's box stands, as before, and the equation can be added."""
+
+    assert _stored_width(script, 1100, "HancomEQN") is None
+    size = measure_equation(script)
+    assert size.width > 0 and size.height > 0
+    document = HwpxDocument.new()
+    equation = document.shapes.add_equation(script)
+    assert equation is not None
