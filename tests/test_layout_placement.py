@@ -1,4 +1,6 @@
 """The experimental placement API follows the existing page estimator."""
+import copy
+
 import pytest
 from pathlib import Path
 
@@ -1033,6 +1035,42 @@ def test_odd_and_even_headers_follow_the_page_numbers_the_section_sets():
     assert numbers == [None, None, 6] and found == {0: [2], 1: [None]}  # 6 is even: the one for every page
     reason, = [area.unavailable for area in estimate_layout(doc).areas if area.area == 1]
     assert reason == ("header for odd or even pages, or before one: the page numbers of its section are not counted",)
+
+
+def _later_section(page="0", side="BOTH"):
+    """Two paragraphs, the second holding section settings of its own (a copy of the first's) with *page* and
+    *side* as its ``hp:startNum``: Hancom starts a section there, on a second page (#971)."""
+
+    doc = HwpxDocument.new()
+    doc.add_paragraph("첫 구역")
+    later = doc.add_paragraph("뒤 문단에서 시작하는 구역")
+    second = later.element.find(f"{HP}run")
+    settings = copy.deepcopy(doc.sections[0].element.find(f"{HP}p/{HP}run/{HP}secPr"))
+    settings.find(f"{HP}startNum").attrib.update({"page": page, "pageStartsOn": side})
+    second.insert(0, settings)
+    return doc, second
+
+
+def _numbers(doc):
+    layout = estimate_layout(doc)
+    assert layout.estimate.pages == len(layout.pages)
+    return [page.number for page in layout.pages]
+
+
+def test_section_settings_in_a_later_paragraph_number_the_pages_of_their_section():
+    # Measured on Hancom 2024 (#971): the later settings' startNum@page="7" prints 7 on the second page.
+    doc, run = _later_section(page="7")
+    assert _numbers(doc) == [1, 7]
+    doc.add_paragraph("같은 구역").element.set("pageBreak", "1")
+    assert _numbers(doc) == [1, 7, 8]
+    assert _numbers(_later_section()[0]) == [1, 2]  # 0: on from the page before
+    assert _numbers(_later_section(side="EVEN")[0]) == [1, 2]  # 2 is even: nothing skipped
+    # an odd start after page 1: Hancom skips to 3; not counted, as for a section file of its own
+    assert _numbers(_later_section(side="ODD")[0]) == [1, None]
+    assert _numbers(_later_section(page="7", side="ODD")[0]) == [1, 7]
+    control = etree.SubElement(run, f"{HP}ctrl")  # a new number in the paragraph starting the section wins
+    etree.SubElement(control, f"{HP}newNum", num="4", numType="PAGE")
+    assert _numbers(doc) == [1, 4, 5]
 
 
 def test_a_header_set_in_a_table_cell_starts_on_the_page_of_its_cell():

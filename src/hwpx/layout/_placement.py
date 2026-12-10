@@ -390,7 +390,9 @@ def _page_numbers(sources: list[list[Any]], origins: dict[tuple[int, int], Estim
     holding an ``hp:newNum`` control of page numbers (``numType="PAGE"``) its ``num``. ``None`` from a section set
     to start on an odd or even page whose first number is not one (Hancom adds a page there that the layout does
     not), from a page holding a control the count does not follow (``hp:pageNumCtrl``, ``hp:newNum`` whose page is
-    not known), and on."""
+    not known), and on. A later paragraph of a section holding section settings starts a section of its own on
+    the page of its first line (see :func:`~hwpx.layout.pages._section_parts`), numbered by its settings as a
+    section's first page is."""
 
     numbers: list[int | None] = [None] * len(pages)
     number: int | None = 0
@@ -399,17 +401,13 @@ def _page_numbers(sources: list[list[Any]], origins: dict[tuple[int, int], Estim
         if not own:
             continue
         settings = next(paragraphs[0].iter(f"{HP}secPr"), None) if paragraphs else None
-        start = settings.find(f"{HP}startNum") if settings is not None else None
-        first = _stored_number(start.get("page", "0")) if start is not None else 0
-        opening = first if first != 0 else None if number is None else number + 1
-        side = start.get("pageStartsOn", "BOTH") if start is not None else "BOTH"
-        if opening is not None and side != "BOTH" and (opening % 2 == 1) != (side == "ODD"):
-            opening = None
-        resets: dict[int, int | None] = {own[0]: opening}
+        resets: dict[int, int | None | tuple[int | None, str]] = {own[0]: _first_number(settings)}
         for index, paragraph in enumerate(paragraphs):
             origin = origins.get((section, index))
             if origin is None:
                 continue
+            if index and paragraph.find(f"{HP}run/{HP}secPr") is not None:
+                resets[origin.page] = _first_number(paragraph.find(f"{HP}run/{HP}secPr"))
             for control, node in _page_controls(paragraph, ("newNum", "pageNumCtrl")):
                 if _local(node) == "newNum" and node.get("numType", "PAGE") != "PAGE":
                     continue
@@ -419,12 +417,29 @@ def _page_numbers(sources: list[list[Any]], origins: dict[tuple[int, int], Estim
                 else:
                     resets[at] = _stored_number(node.get("num", "")) if _local(node) == "newNum" else None
         for page in own:
-            if page in resets:
-                number = resets[page]
+            reset = resets.get(page, number)
+            if isinstance(reset, tuple):  # a section's first page, as its settings say
+                first, side = reset
+                number = first if first != 0 else None if number is None else number + 1
+                if number is not None and side != "BOTH" and (number % 2 == 1) != (side == "ODD"):
+                    number = None
+            elif page in resets:
+                number = reset
             elif number is not None:
                 number += 1
             numbers[page] = number
     return numbers
+
+
+def _first_number(settings: Any) -> tuple[int | None, str]:
+    """What section settings (``hp:secPr``, or None) say of their section's first page: its number
+    (``hp:startNum@page``, 0 to go on from the page before, None when not a number) and the side it starts on
+    (``@pageStartsOn``)."""
+
+    start = settings.find(f"{HP}startNum") if settings is not None else None
+    if start is None:
+        return 0, "BOTH"
+    return _stored_number(start.get("page", "0")), start.get("pageStartsOn", "BOTH")
 
 
 def _stored_number(value: str) -> int | None:
