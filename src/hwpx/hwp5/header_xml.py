@@ -394,7 +394,11 @@ def _para_head(
 
 def _numbering(parent: etree._Element, index: int, numbering: di.Numbering) -> None:
     element = sub(parent, "hh:numbering", (("id", index + 1), ("start", numbering.start)))
-    starts = list(numbering.level_starts or [1] * 7) + list(numbering.extended_starts or [1] * 3)
+    # Records from before 5.0.2.5 end at the one start number, which is level 1's.
+    level_starts = numbering.level_starts
+    if level_starts is None:
+        level_starts = [numbering.start, *([1] * 6)]
+    starts = list(level_starts) + list(numbering.extended_starts or [1] * 3)
     heads = numbering.heads + numbering.extended_heads
     for level, head in enumerate(heads):
         _para_head(element, head, level + 1, starts[level] if level < len(starts) else 1, head.format)
