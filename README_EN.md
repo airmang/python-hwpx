@@ -197,6 +197,28 @@ there is an [llms.txt](https://airmang.github.io/python-hwpx/llms.txt) for AI to
 > `python-hwpx-automation[oracle]`.
 
 
+## Projects built with python-hwpx
+
+Public projects that depend on python-hwpx or use it as a reference for checking their own HWPX implementation.
+If you use python-hwpx, send a PR to add your project here.
+
+**Depend on python-hwpx**
+
+- [jkf87/hwpx-skill](https://github.com/jkf87/hwpx-skill): HWPX document generation skill for AI agents
+- [yoorrard/hangeul-gosu](https://github.com/yoorrard/hangeul-gosu): builds and checks HWPX documents with AI
+- [kist-aix/hwpx](https://github.com/kist-aix/hwpx): Claude Code skill for public-sector HWPX reports
+- [sinmb79/GongMun-Doctor-MCP](https://github.com/sinmb79/GongMun-Doctor-MCP): MCP server for drafting official letters with AI
+- [reallygood83/hwpx-cli](https://github.com/reallygood83/hwpx-cli): command-line HWPX tool
+- [JinHo-von-Choi/iron-laws](https://github.com/JinHo-von-Choi/iron-laws): CLI that reviews AI-written code; uses python-hwpx for its report output
+
+**Use python-hwpx as a reference**
+
+- [edwardkim/rhwp](https://github.com/edwardkim/rhwp): Rust/WASM HWP viewer and editor; checked its HWPX parser against python-hwpx
+- [DoHyun468/claw-hwp](https://github.com/DoHyun468/claw-hwp): treats python-hwpx's package validator as the bar for its HWPX output
+- [ohah/hwpjs](https://github.com/ohah/hwpjs): includes python-hwpx material, credited in THIRD_PARTY_NOTICES
+
+See [GitHub Dependents](https://github.com/airmang/python-hwpx/network/dependents) for every repository that depends on it.
+
 ## Known limits
 
 - The engine does not lay out pages. Page numbers in tables of contents and cross references are filled in by Hangul

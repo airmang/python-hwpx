@@ -200,6 +200,28 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 > 예전 설치 명령과의 호환을 위해 `pip install "python-hwpx[visual]"`도 그대로 동작합니다. 다만 이 extra는 비어 있어
 > 렌더·PDF 의존성을 설치하지 않습니다. 그 일은 `python-hwpx-automation[oracle]`이 맡습니다.
 
+## python-hwpx로 만든 프로젝트
+
+python-hwpx를 의존성으로 쓰거나, HWPX 구현을 검증하는 기준으로 쓰는 공개 프로젝트입니다.
+python-hwpx를 쓰고 있다면 이 목록에 추가하는 PR을 보내 주세요.
+
+**의존성으로 사용**
+
+- [jkf87/hwpx-skill](https://github.com/jkf87/hwpx-skill): AI 에이전트용 HWPX 문서 생성 스킬
+- [yoorrard/hangeul-gosu](https://github.com/yoorrard/hangeul-gosu): HWPX 문서를 AI로 만들고 점검하는 도구
+- [kist-aix/hwpx](https://github.com/kist-aix/hwpx): 공공기관 양식 HWPX 보고서를 만드는 Claude Code 스킬
+- [sinmb79/GongMun-Doctor-MCP](https://github.com/sinmb79/GongMun-Doctor-MCP): AI와 공문을 작성하는 MCP 서버
+- [reallygood83/hwpx-cli](https://github.com/reallygood83/hwpx-cli): HWPX 명령줄 도구
+- [JinHo-von-Choi/iron-laws](https://github.com/JinHo-von-Choi/iron-laws): AI가 만든 코드를 점검하는 CLI. 점검 보고서 출력에 사용
+
+**검증·참조 기준으로 사용**
+
+- [edwardkim/rhwp](https://github.com/edwardkim/rhwp): Rust/WASM HWP 뷰어·편집기. HWPX 파서를 python-hwpx와 대조해 검증
+- [DoHyun468/claw-hwp](https://github.com/DoHyun468/claw-hwp): python-hwpx의 패키지 검증기를 HWPX 출력의 기준으로 사용
+- [ohah/hwpjs](https://github.com/ohah/hwpjs): python-hwpx 자료를 포함하고 THIRD_PARTY_NOTICES에 표기
+
+전체 의존 저장소는 [GitHub Dependents](https://github.com/airmang/python-hwpx/network/dependents)에서 볼 수 있습니다.
+
 ## 알려진 제약
 
 - 엔진은 쪽 배치를 하지 않습니다. 차례나 상호 참조에 들어가는 쪽 번호는 한/글이 파일을 열 때 채웁니다.
