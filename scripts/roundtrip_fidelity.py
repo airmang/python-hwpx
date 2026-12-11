@@ -92,6 +92,26 @@ KNOWN_NON_ORACLE_EXCLUSIONS: dict[str, str] = {
     "reader_robustness/irb_form_filled.hwpx": (
         "NOTICE.md 명시: 실한컴이 손상으로 거부 — 오라클 입력 아님(irb_form_blank와 동일 사유)"
     ),
+    "tests-data/encrypted/dist.hwpx": (
+        "한/글 2024 배포용 문서 — 암호 없이는 본문을 읽을 수 없어 왕복 대상 아님"
+        "(tests/data/encrypted/README.md, 복호화는 tests/test_open_with_password.py 가 검증)"
+    ),
+    "tests-data/encrypted/pw-ascii.hwpx": (
+        "한/글 2024 문서 암호 저장본 — 암호 없이는 본문을 읽을 수 없어 왕복 대상 아님"
+        "(tests/data/encrypted/README.md, 복호화는 tests/test_open_with_password.py 가 검증)"
+    ),
+    "tests-data/encrypted/pw-korean.hwpx": (
+        "한/글 2024 문서 암호 저장본 — 암호 없이는 본문을 읽을 수 없어 왕복 대상 아님"
+        "(tests/data/encrypted/README.md, 복호화는 tests/test_open_with_password.py 가 검증)"
+    ),
+    "tests-data/encrypted/pw-multi.hwpx": (
+        "한/글 2024 문서 암호 저장본 — 암호 없이는 본문을 읽을 수 없어 왕복 대상 아님"
+        "(tests/data/encrypted/README.md, 복호화는 tests/test_open_with_password.py 가 검증)"
+    ),
+    "tests-data/encrypted/pw-nonkr.hwpx": (
+        "한/글 2024 문서 암호 저장본 — 암호 없이는 본문을 읽을 수 없어 왕복 대상 아님"
+        "(tests/data/encrypted/README.md, 복호화는 tests/test_open_with_password.py 가 검증)"
+    ),
 }
 
 _XML_MEMBER_RE = re.compile(r"\.(xml|hpf)$", re.IGNORECASE)

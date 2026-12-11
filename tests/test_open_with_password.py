@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A password-protected HWPX opens with ``password=``; what it saves is not encrypted.
 
-Two kinds of input. ``tests/fixtures/encrypted`` holds what Hancom Office Hangul 2024
+Two kinds of input. ``tests/data/encrypted`` holds what Hancom Office Hangul 2024
 (13.0.0.653) saved with a document password and as a distribution document, plus the part hashes
 of the same documents saved without protection. The packages built here follow the same scheme
 (``docs/encrypted-hwpx-feasibility.md``) for the cases Hancom gave no sample of.
@@ -28,7 +28,7 @@ from hwpx.opc.package import HwpxPackage
 pytest.importorskip("cryptography")
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes  # noqa: E402
 
-FIXTURES = Path(__file__).parent / "fixtures" / "encrypted"
+FIXTURES = Path(__file__).parent / "data" / "encrypted"
 ODF = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
 AES = "http://www.w3.org/2001/04/xmlenc#aes256-cbc"
 _ENCRYPTED_PREFIXES = ("Contents/header", "Contents/section", "BinData/", "Preview/PrvText")
