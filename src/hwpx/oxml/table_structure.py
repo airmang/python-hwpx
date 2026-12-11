@@ -11,9 +11,9 @@ result back into the table's element. A cell taken from the table before an edit
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping
 
-from ._document_primitives import _HP, _clear_paragraph_layout_cache
+from ._document_primitives import _HH, _HP, _clear_paragraph_layout_cache
 
 if TYPE_CHECKING:
     from .paragraph import HwpxOxmlParagraph
@@ -122,6 +122,12 @@ class TableStructureEdits:
         instead (text, objects, fields; a nested table with fresh numbers). A cell merged across the
         new rows grows over them, and next to a merged cell that ends (above: starts) at *ref_row* each
         new row gets an empty cell of its format either way.
+
+        The line between the new rows and *ref_row* is Hancom's: a new cell's line on the side facing
+        *ref_row* is the line of its opposite side, so rows below a row with a double top line do not
+        repeat the double line. Past the table's top or bottom the outermost new row keeps the outer
+        line, and the cells that were at the edge (and the new rows between) draw that side as their
+        opposite side.
         """
 
         self._restructure({
@@ -138,7 +144,8 @@ class TableStructureEdits:
         paragraph of that format; with *copy_content* it holds a copy of that cell's content instead.
         A cell merged across the new columns grows over them, and next to a merged cell that ends
         (left: starts) at *ref_col* each new column gets an empty cell of its format. Cell zones move
-        with their columns.
+        with their columns. The line between the new columns and *ref_col* is drawn as
+        :meth:`insert_rows` draws the one between rows.
         """
 
         self._restructure({
@@ -314,7 +321,7 @@ class TableStructureEdits:
                 cell.attrib.pop(_CELL_KEY, None)
         context = "".join(etree.tostring(part.element, encoding="unicode") for part in sections) \
             if op.get("op") in _CLONE_OPS else ""
-        new = etree.fromstring(_restructure_table(xml, op, used_ids=used, context=context))
+        new = etree.fromstring(_restructure_table(xml, op, used_ids=used, context=context, joined=self._border_join()))
         measured: dict[Any, Any] = {}  # the cells the edit leaves alone are measured once
         # (a table saved shorter than its rows keeps its height: then they need no measuring whole)
         kept = _kept_short(element, new) or self._rows_pass(new, measured)
@@ -337,6 +344,36 @@ class TableStructureEdits:
         # deleted left the numbers after them as they were: number the kinds the table held or holds.
         renumber_note_kinds(section, note_kinds | note_kinds_in((element,)))
         remove_orphaned_images(section, images)
+
+    def _border_join(self) -> Callable[[str, str], str] | None:
+        """Gives the border fill a row or column insertion joins its new cells with
+        (:func:`hwpx.table_patch._join_side`): the one named, with the line of the side named drawn as
+        the line of its opposite side. ``None`` for a table outside a document with a header."""
+
+        from .formatting import derive_definition, find_definition
+        from .table_format import _SIDE_ELEMENTS, _set_sides
+
+        document = self.paragraph.section.document
+        if document is None or not document.headers:
+            return None
+        header = document.headers[0]
+        opposite = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
+        memo: dict[tuple[str, str], str] = {}
+
+        def joined(reference: str, side: str) -> str:
+            key = (reference, side)
+            if key not in memo:
+                memo[key] = reference
+                base = find_definition(header, "borderFill", reference)
+                source = None if base is None else base.find(f"{_HH}{_SIDE_ELEMENTS[opposite[side]]}")
+                if base is not None and source is not None and base.find(f"{_HH}{_SIDE_ELEMENTS[side]}") is not None:
+                    line = {name: value for name in ("type", "width", "color") if (value := source.get(name)) is not None}
+                    if len(line) == 3:
+                        memo[key] = derive_definition(
+                            header, "borderFill", reference, lambda copy: _set_sides(copy, (side,), line))
+            return memo[key]
+
+        return joined
 
     def _rows_height(self, measured: dict[Any, Any] | None = None) -> int | None:
         """The table's rows' height as the page estimate measures them (:mod:`hwpx.layout.pages`), or None
