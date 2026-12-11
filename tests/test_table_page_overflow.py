@@ -1,5 +1,5 @@
 """Tables Hancom cuts at a page end: ``doc.tables.fix_page_overflow()`` lets them run across pages,
-and ``doc.save()`` warns about one in an edited section (Mac Hancom, 2026-11-30: a table set as a
+and ``doc.save()`` does so for one this session's edits made too tall, in an edited section (Mac Hancom, 2026-11-30: a table set as a
 character never splits; ``NONE`` moves whole; ``TABLE`` splits only between rows; ``CELL`` also
 inside a row)."""
 
@@ -57,24 +57,97 @@ def test_a_table_that_fits_or_already_flows_is_left_as_it_is() -> None:
     assert doc.to_bytes() == before
 
 
-def test_save_warns_about_a_cut_table_in_an_edited_section(tmp_path: Path) -> None:
+def test_save_lets_a_table_that_grew_past_the_page_run_across_pages(tmp_path: Path) -> None:
     doc = _filled(treat_as_char=True, page_split="NONE")
-    with pytest.warns(UserWarning, match=r"fix_page_overflow\(\).*table-taller-than-page"):
-        doc.save(tmp_path / "cut.hwpx")
-    doc.tables.fix_page_overflow()
+    with pytest.warns(UserWarning, match=r"set it to run across pages.*table-page-overflow-fixed"):
+        report = doc.save(tmp_path / "grown.hwpx")
+    table = doc.tables.all[0]
+    assert (table.treat_as_char, table.page_split) == (False, "CELL")
+    assert any("table-page-overflow-fixed" in notice for notice in report.notices)
+    assert _taller((tmp_path / "grown.hwpx").read_bytes()) == []
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        doc.save(tmp_path / "flowing.hwpx")
+        doc.save(tmp_path / "again.hwpx")  # nothing left to fix
+
+
+def test_save_fixes_a_small_table_once_rows_are_put_in(tmp_path: Path) -> None:
+    source = tmp_path / "form.hwpx"
+    doc = HwpxDocument.new()
+    doc.add_paragraph("명단")
+    table = doc.add_table(2, 2)
+    table.cell(0, 0).text = "이름"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # it fits: saved as it is, set as a character
+        doc.save(source)
+    assert table.treat_as_char is True
+
+    with HwpxDocument.open(source) as opened:
+        table = opened.tables.all[0]
+        table.insert_rows(1, 80)
+        for row in range(1, 81):
+            table.cell(row, 0).text = f"{row}번"
+        with pytest.warns(UserWarning, match="table-page-overflow-fixed"):
+            opened.save(tmp_path / "long.hwpx")
+    with HwpxDocument.open(tmp_path / "long.hwpx") as saved:
+        table = saved.tables.all[0]
+        assert (table.treat_as_char, table.page_split, table.row_count) == (False, "CELL", 82)
+
+
+def test_save_leaves_a_small_table_set_as_a_character(tmp_path: Path) -> None:
+    doc = HwpxDocument.new()
+    table = doc.add_table(3, 2, page_split="NONE")
+    table.cell(0, 0).text = "칸"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        report = doc.save(tmp_path / "small.hwpx")
+    assert (table.treat_as_char, table.page_split) == (True, "NONE")
+    assert not any("table-page-overflow" in notice for notice in report.notices)
+
+
+def test_to_bytes_does_not_change_a_cut_table() -> None:
+    doc = _filled(treat_as_char=True, page_split="NONE")
+    assert len(_cut(doc)) == 1
+    table = doc.tables.all[0]
+    assert (table.treat_as_char, table.page_split) == (True, "NONE")
+
+
+def _read_with_a_cut_table(tmp_path: Path) -> Path:
+    source = tmp_path / "cut.hwpx"
+    source.write_bytes(_filled(treat_as_char=True, page_split="NONE").to_bytes())
+    return source
+
+
+def test_save_leaves_a_table_that_was_read_cut_and_did_not_grow(tmp_path: Path) -> None:
+    with HwpxDocument.open(_read_with_a_cut_table(tmp_path)) as doc:
+        doc.add_paragraph("덧붙임")  # the section is edited, the table is not
+        with pytest.warns(UserWarning, match=r"leaves it as it is.*fix_page_overflow\(\).*table-taller-than-page"):
+            report = doc.save(tmp_path / "left.hwpx")
+        table = doc.tables.all[0]
+        assert (table.treat_as_char, table.page_split) == (True, "NONE")
+        assert not any("table-page-overflow" in notice for notice in report.notices)
+        table.cell(0, 0).text = "0행 고침"  # same height as it was read with
+        with pytest.warns(UserWarning, match="table-taller-than-page"):
+            doc.save(tmp_path / "left-again.hwpx")
+        assert table.treat_as_char is True
+    assert len(_taller((tmp_path / "left-again.hwpx").read_bytes())) == 1
+
+
+def test_save_fixes_a_table_that_was_read_cut_and_grew(tmp_path: Path) -> None:
+    with HwpxDocument.open(_read_with_a_cut_table(tmp_path)) as doc:
+        table = doc.tables.all[0]
+        table.insert_rows(3, 5)
+        for row in range(4, 9):
+            table.cell(row, 0).text = f"{row}행"
+        with pytest.warns(UserWarning, match="table-page-overflow-fixed"):
+            doc.save(tmp_path / "grown.hwpx")
+        assert (table.treat_as_char, table.page_split) == (False, "CELL")
 
 
 def test_save_does_not_measure_sections_it_did_not_change(tmp_path: Path) -> None:
-    source = tmp_path / "cut.hwpx"
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        _filled(treat_as_char=True, page_split="NONE").save(source)
-    with HwpxDocument.open(source) as doc, warnings.catch_warnings():
+    with HwpxDocument.open(_read_with_a_cut_table(tmp_path)) as doc, warnings.catch_warnings():
         warnings.simplefilter("error")
         doc.save(tmp_path / "again.hwpx")  # nothing edited: the save reports nothing about the table
+    assert len(_taller((tmp_path / "again.hwpx").read_bytes())) == 1
 
 
 def test_live_check_places_a_table_as_the_lint_of_the_saved_file_does() -> None:
