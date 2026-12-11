@@ -105,6 +105,16 @@ def test_a_section_the_manifest_does_not_list_is_an_error() -> None:
     assert not validate_editor_open_safety(damaged).ok
 
 
+def test_a_manifest_with_no_readable_item_stays_a_warning() -> None:
+    # the other spelling of the OPF namespace: this reader finds no item; Hancom was not measured on it
+    other = _with_part(_table_document(), MANIFEST, lambda text: text.replace("http://www.idpf.org/2007/opf/", "http://www.idpf.org/2007/opf"))
+
+    report = validate_package(other)
+
+    assert any("does not resolve any section parts" in issue.message for issue in report.warnings), report.issues
+    assert not any("does not resolve any section parts" in issue.message for issue in report.errors)
+
+
 def test_a_root_without_the_hwpunitchar_declaration_is_not_reported() -> None:
     older = _with_part(_table_document(), SECTION, _once(r'\sxmlns:hwpunitchar="[^"]*"', ""))
 

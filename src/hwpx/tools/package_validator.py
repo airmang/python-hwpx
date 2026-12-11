@@ -1589,12 +1589,22 @@ def _resolve_section_paths(
             resolved_section_paths = fallback_sections
             # Measured on Hancom 2024 (2026-12-10, 40 documents with the section's manifest item
             # removed): none opens.  This reader still finds the sections by their file names.
-            _error(
-                issues,
-                selected_rootfile.full_path,
-                "manifest spine does not resolve any section parts; engine will fall back "
-                "to filename-based section discovery, and Hancom refuses to open the document",
-            )
+            # A manifest this reader finds no item in at all (another namespace spelling) was
+            # not measured, and stays the warning it was.
+            if relationships.items:
+                _error(
+                    issues,
+                    selected_rootfile.full_path,
+                    "manifest spine does not resolve any section parts; engine will fall back "
+                    "to filename-based section discovery, and Hancom refuses to open the document",
+                )
+            else:
+                _warning(
+                    issues,
+                    selected_rootfile.full_path,
+                    "manifest spine does not resolve any section parts; engine will fall back "
+                    "to filename-based section discovery",
+                )
         else:
             resolved_section_paths = []
             _error(
