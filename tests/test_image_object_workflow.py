@@ -193,7 +193,8 @@ def test_id_integrity_detects_orphan_bindata() -> None:
 
     report = check_id_integrity(document)
 
-    assert report.ok is False
+    # listed, and no reason to fail the document: Hancom opens and draws it the same
+    assert report.ok is True
     assert report.dangling == []
     assert any(item.item_id == "BIN0001" for item in report.orphan_bin_data)
 

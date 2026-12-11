@@ -1,0 +1,316 @@
+"""``hwpx.tools.check``: one check, each finding graded by what Hancom 2024 does with the document."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from hwpx import HwpxDocument
+from hwpx.tools.check import LEVELS, CheckReport, check, main
+
+SECTION = "Contents/section0.xml"
+HEADER = "Contents/header.xml"
+
+
+def _document() -> bytes:
+    document = HwpxDocument.new()
+    document.add_paragraph("first")
+    table = document.add_table(3, 3)
+    table.cell(0, 0).text = "cell"
+    buffer = io.BytesIO()
+    document.save(buffer)
+    document.close()
+    return buffer.getvalue()
+
+
+def _with_part(package: bytes, name: str, pattern: str, replacement: str) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == name:
+                text, count = re.subn(pattern, replacement, payload.decode("utf-8"), count=1)
+                assert count, f"{pattern} not in {name}"
+                payload = text.encode("utf-8")
+            target.writestr(info, payload, compress_type=info.compress_type)
+    return out.getvalue()
+
+
+def _codes(report: CheckReport) -> list[tuple[str, str]]:
+    return [(finding.code, finding.level) for finding in report.findings]
+
+
+def test_a_document_this_library_wrote_has_no_findings() -> None:
+    report = check(_document())
+
+    assert report.ok and report.worst is None and report.findings == ()
+    assert report.to_dict()["counts"] == {level: 0 for level in LEVELS}
+
+
+def test_the_report_says_which_checks_ran_and_which_did_not() -> None:
+    ran = {run.name: run for run in check(_document()).checks}
+
+    assert [name for name, run in ran.items() if run.ran] == ["package", "schema", "references", "table-layout", "pictures"]
+    # what no check here looks at is listed, so a pass is not read as more than it is
+    assert not ran["hancom-render"].ran and ran["hancom-render"].reason
+    assert not ran["content"].ran and ran["content"].reason
+
+    broken = {run.name: run for run in check(b"not a zip file").checks}
+    assert [name for name, run in broken.items() if run.ran] == ["package"]  # which reports the file as unreadable
+    assert broken["schema"].reason == "the document could not be opened"
+
+
+@pytest.mark.parametrize(
+    ("part", "pattern", "replacement", "code", "level", "passes"),
+    [
+        (SECTION, r'rowCnt="3"', 'rowCnt="5"', "table-row-count", "cannot-open", False),
+        (SECTION, r'colSpan="1"', 'colSpan="9"', "table-cell-outside-grid", "cannot-open", False),
+        (SECTION, r'colAddr="1" rowAddr="0"', 'colAddr="0" rowAddr="0"', "table-cell-address-twice", "cannot-open", False),
+        (SECTION, r'(<hp:run charPrIDRef=")\d+("><hp:t>first)', r"\g<1>987\2", "reference-dangling", "repaired", True),
+        (SECTION, r'\sxmlns:hc="[^"]*"', "", "package-form", "note", True),
+    ],
+)
+def test_a_defect_is_graded_by_what_hancom_does(
+    part: str, pattern: str, replacement: str, code: str, level: str, passes: bool
+) -> None:
+    report = check(_with_part(_document(), part, pattern, replacement))
+
+    assert (code, level) in _codes(report)
+    assert report.ok is passes
+    assert report.worst == level
+
+
+def test_findings_come_worst_first_and_fail_on_moves_the_line() -> None:
+    damaged = _with_part(_document(), SECTION, r'(<hp:run charPrIDRef=")\d+("><hp:t>first)', r"\g<1>987\2")
+    damaged = _with_part(damaged, SECTION, r'\sxmlns:hc="[^"]*"', "")
+
+    lenient = check(damaged)
+    strict = check(damaged, fail_on="repaired")
+
+    assert [finding.level for finding in lenient.findings] == ["repaired", "note"]
+    assert lenient.ok and not strict.ok
+    assert check(damaged, fail_on="cannot-open").ok
+
+
+def test_a_document_that_cannot_be_read_is_a_finding_not_an_exception() -> None:
+    truncated = _with_part(_document(), SECTION, r"</hs:sec>\s*$", "")
+
+    report = check(truncated)
+
+    assert not report.ok and report.worst == "cannot-open"
+    assert "unreadable" in {finding.code for finding in report.findings}
+    assert check(b"not a zip file").worst == "cannot-open"
+
+
+def test_an_unknown_fail_on_is_refused() -> None:
+    with pytest.raises(ValueError, match="fail_on"):
+        check(_document(), fail_on="warning")  # type: ignore[arg-type]
+
+
+def test_the_command_prints_findings_and_exits_by_the_result(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    good = tmp_path / "good.hwpx"
+    good.write_bytes(_document())
+    bad = tmp_path / "bad.hwpx"
+    bad.write_bytes(_with_part(_document(), SECTION, r'rowCnt="3"', 'rowCnt="5"'))
+
+    assert main([str(good)]) == 0
+    out = capsys.readouterr().out
+    assert "PASS: nothing found" in out
+    assert "checked: package, schema, references, table-layout" in out
+    assert "not checked: hancom-render" in out
+
+    assert main([str(bad)]) == 1
+    out = capsys.readouterr().out
+    assert "[cannot-open] table-row-count" in out and "FAIL: 1 cannot-open" in out
+
+    assert main([str(bad), "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"] is False and result["worst"] == "cannot-open"
+    assert result["findings"][0]["code"] == "table-row-count"
+
+    assert main([str(tmp_path / "missing.hwpx")]) == 2
+
+
+def test_a_document_past_the_reading_limits_is_not_called_unopenable() -> None:
+    """Hancom opens documents holding a picture larger than this library reads; the check says it did
+    not look, not that the document cannot be opened."""
+
+    from hwpx.opc import security
+
+    package = _document()
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            target.writestr(info, source.read(info.filename), compress_type=info.compress_type)
+        target.writestr("BinData/big.bmp", b"\x01\x02\x03\x07" * (security.MAX_ZIP_MEMBER_BYTES // 4 + 8),
+                        compress_type=zipfile.ZIP_STORED)
+
+    report = check(out.getvalue())
+
+    assert report.ok and not report.complete
+    assert {finding.code for finding in report.findings} == {"size-limit"}
+    assert report.worst == "note"
+    ran = {run.name: run.ran for run in report.checks}
+    assert ran["package"] and not ran["schema"] and not ran["table-layout"]
+
+
+def _tall_table(rows: int, *, page_split: str = "CELL", lines_in_row: int = 1) -> bytes:
+    document = HwpxDocument.new()
+    table = document.add_table(rows, 1, treat_as_char=True, page_split=page_split)
+    for row in range(rows):
+        table.cell(row, 0).text = "\n".join(["line"] * lines_in_row)
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the save warns about this very table
+        return document.to_bytes()
+
+
+def test_a_table_into_the_bottom_margin_is_a_note() -> None:
+    """Taller than the page body, every row starting above the paper's edge: Hancom draws them all."""
+
+    report = check(_tall_table(4, lines_in_row=12))
+
+    [finding] = [f for f in report.findings if f.code.startswith("table-")]
+    assert (finding.code, finding.level) == ("table-into-margin", "note")
+    assert finding.where["min_height"] > finding.where["page_body"]
+    assert finding.where["rows_dropped"] == 0
+    assert report.ok
+
+
+def test_rows_starting_past_the_paper_edge_are_content_loss() -> None:
+    """Hancom 2024 leaves out, whole, each row whose top is past the paper's bottom edge."""
+
+    report = check(_tall_table(200))
+
+    [finding] = [f for f in report.findings if f.code.startswith("table-")]
+    assert (finding.code, finding.level) == ("table-past-paper-edge", "content-loss")
+    assert finding.where["rows_dropped"] > 0
+    assert not report.ok
+
+
+def _picture_document(state: str, quote: str = '"') -> bytes:
+    saved = (Path(__file__).parent / "fixtures" / "hancom_saved" / "flip_picture_both_ways.hwpx").read_bytes()
+    assert check(saved).ok
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(saved)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info)
+            if info.filename.startswith("BinData/"):
+                if state == "missing":
+                    continue
+                if state == "empty":
+                    payload = b""
+            elif info.filename == SECTION:
+                text = payload.decode("utf-8")
+                if state == "unlisted":
+                    text, count = re.subn(r'binaryItemIDRef="[^"]*"', 'binaryItemIDRef="nowhere"', text)
+                    assert count
+                text, count = re.subn(r'binaryItemIDRef="([^"]*)"', rf"binaryItemIDRef={quote}\1{quote}", text)
+                assert count
+                payload = text.encode("utf-8")
+            target.writestr(info, payload)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+@pytest.mark.parametrize("state", ["missing", "empty", "unlisted"])
+def test_a_picture_without_its_data_is_content_loss(state: str, quote: str) -> None:
+    report = check(_picture_document(state, quote))
+
+    assert not report.ok
+    assert {finding.code for finding in report.at("content-loss")} == {"picture-data-missing"}
+    assert any(run.name == "pictures" and run.ran for run in report.checks)
+
+
+def test_a_picture_with_its_data_is_not_reported_however_its_attribute_is_quoted() -> None:
+    report = check(_picture_document("whole", "'"))
+
+    assert report.ok and report.complete
+    assert "picture-data-missing" not in {finding.code for finding in report.findings}
+
+
+@pytest.mark.parametrize(
+    ("fixture", "code", "ok"),
+    [
+        # Hancom's saved height passes the paper's edge although the saved row heights do not
+        ("pages_char_table_taller_than_a_page.hwpx", "table-past-paper-edge", False),
+        # the saved height ends a hair above the edge
+        ("table_page_filled_rows.hwpx", "table-near-paper-edge", True),
+    ],
+)
+def test_a_table_is_graded_by_its_saved_height_against_the_paper_edge(fixture: str, code: str, ok: bool) -> None:
+    report = check(Path(__file__).parent / "fixtures" / "hancom_saved" / fixture)
+
+    assert {finding.code for finding in report.findings if finding.code.startswith("table-")} == {code}
+    assert report.ok is ok
+
+
+def test_a_package_issue_carries_a_code_that_outlives_its_wording() -> None:
+    from hwpx.tools.package_validator import PackageValidationIssue, validate_package
+
+    assert PackageValidationIssue("part", "message").code is None  # as built before the field
+    assert PackageValidationIssue("part", "message", "warning") == PackageValidationIssue("part", "message", "warning", None)
+    assert [issue.code for issue in validate_package(b"not a zip").issues] == ["unreadable"]
+
+
+def test_a_schema_warning_is_a_note_and_the_schema_check_ran() -> None:
+    # an attribute the schema does not have: validate_document warns
+    document = _with_part(_document(), SECTION, r'pageBreak="0"', 'pageBreak="0" unheardOf="1"')
+
+    report = check(document)
+
+    assert any(run.name == "schema" and run.ran for run in report.checks), report.checks
+    assert "schema-deviation" in {finding.code for finding in report.at("note")}
+    assert report.ok
+
+
+def test_a_table_without_its_size_is_repaired_by_hancom() -> None:
+    document = _with_part(_document(), SECTION, r"<hp:sz [^>]*/>", "")
+
+    report = check(document)
+
+    assert "table-size-missing" in {finding.code for finding in report.at("repaired")}, report.findings
+    assert not report.at("cannot-open")
+    assert report.ok and not check(document, fail_on="repaired").ok
+
+
+def test_the_extraction_rules_manual_says_what_the_extractor_does(tmp_path: Path) -> None:
+    # docs/text-extraction-rules.md: order, breaks, special spaces, notes after their paragraph
+    from hwpx.tools.text_extractor import TextExtractor
+
+    document = HwpxDocument.new()
+    document.add_paragraph("first")
+    table = document.add_table(1, 2)
+    table.cell(0, 0).text = "left"
+    table.cell(0, 1).text = "right"
+    document.add_paragraph("last")
+    source = zipfile.ZipFile(io.BytesIO(document.to_bytes()))
+    target = tmp_path / "made.hwpx"
+    note = (
+        '<hp:ctrl><hp:footNote number="1" instId="5"><hp:subList><hp:p id="9" paraPrIDRef="0" styleIDRef="0">'
+        '<hp:run charPrIDRef="0"><hp:t>note</hp:t></hp:run></hp:p></hp:subList></hp:footNote></hp:ctrl>'
+    )
+    with zipfile.ZipFile(target, "w") as made:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == SECTION:
+                text = data.decode("utf-8")
+                assert "<hp:t>first</hp:t>" in text and "<hp:t>last</hp:t>" in text
+                text = text.replace(
+                    "<hp:t>first</hp:t>",
+                    '<hp:t>a<hp:lineBreak/>b<hp:fwSpace/>c<hp:nbSpace/>d<hp:tab width="1" leader="0" type="1"/>e</hp:t>',
+                )
+                text = text.replace("<hp:t>last</hp:t>", f"<hp:t>la</hp:t>{note}<hp:t>st</hp:t>")
+                data = text.encode("utf-8")
+            made.writestr(info, data)
+
+    with TextExtractor(target) as extractor:
+        assert extractor.extract_text() == "a\nb　c d\te\nleft\nright\nlast\nnote"
+        assert extractor.extract_text(preserve_breaks=False) == "ab c d e\nleft\nright\nlast\nnote"
+        assert extractor.extract_text(include_nested=False) == "a\nb　c d\te\nlast"

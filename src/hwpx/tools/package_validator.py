@@ -131,6 +131,9 @@ class PackageValidationIssue:
     part_name: str
     message: str
     level: IssueLevel = "error"
+    #: A name for the kind of problem that stays the same when the message is reworded, such as
+    #: ``table-row-count``; ``None`` for a kind that has no name yet.
+    code: str | None = None
 
     @property
     def is_error(self) -> bool:
@@ -522,11 +525,10 @@ def _check_line_seg_tail_coverage(
     :func:`narrowed_char_shapes`), so a valid cache of small glyphs is kept.
     """
 
-    # Hancom 2024 trusts a cache of one line and draws the whole paragraph on it, re-saving the
-    # cache as it is (108 of 108 paragraphs); a cache of two or more lines that does not fit the
-    # text it lays out again by itself (418 of 418), so that one loses nothing.
-    if len(line_segs) != 1:
-        return
+    # A cache of any number of lines is judged.  Hancom 2024 for Windows was seen to trust only a
+    # cache of one line (108 of 108) and to lay a longer one out again (418 of 418), but Hancom for
+    # macOS 12.30 draws from a cache of two or more lines as well (64 of 64 documents whose header
+    # says trackchageConfig flags="56", the value Hancom's own documents carry).
     last: tuple[int, int, int] | None = None
     for seg in line_segs:
         try:
@@ -1344,14 +1346,40 @@ def _unpaired_field_end_hint(root: ET.Element, end: ET.Element) -> str:
     )
 
 
+_CODE_IN_MESSAGE = re.compile(r"\(([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\)")
+
+#: The codes of messages that do not carry theirs in brackets, by the words that begin or mark them.
+_CODES_BY_WORDS: tuple[tuple[str, str], ...] = (
+    ("stale lineseg textpos", "line-cache-out-of-range"),
+    ("lineseg cache lacks lines", "line-cache-stale"),
+    ("does not resolve any section parts", "section-not-listed"),
+    ("no section parts found", "section-not-listed"),
+    ("malformed XML", "unreadable"),
+    ("root namespace declarations", "package-form"),
+    ('standalone="yes"', "package-form"),
+    ("must be the first ZIP entry", "package-form"),
+    ("must use ZIP_STORED", "package-form"),
+    ("manifest href missing from archive", "manifest-part-missing"),
+    ("missing Hancom-required hp:sz", "table-size-missing"),
+    ("a master page the package does not have", "master-page-missing"),
+)
+
+
+def _issue_code(message: str) -> str | None:
+    named = _CODE_IN_MESSAGE.search(message)
+    if named is not None:
+        return named.group(1)
+    return next((code for words, code in _CODES_BY_WORDS if words in message), None)
+
+
 def _error(issues: list[PackageValidationIssue], part_name: str, message: str) -> None:
-    issues.append(PackageValidationIssue(part_name, message, "error"))
+    issues.append(PackageValidationIssue(part_name, message, "error", _issue_code(message)))
 
 
 def _warning(
     issues: list[PackageValidationIssue], part_name: str, message: str
 ) -> None:
-    issues.append(PackageValidationIssue(part_name, message, "warning"))
+    issues.append(PackageValidationIssue(part_name, message, "warning", _issue_code(message)))
 
 
 def _safe_read(
@@ -1846,7 +1874,7 @@ def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidation
     except BadZipFile:
         return PackageValidationReport(
             checked_parts=(),
-            issues=(PackageValidationIssue("archive", "not a valid ZIP archive"),),
+            issues=(PackageValidationIssue("archive", "not a valid ZIP archive", "error", "unreadable"),),
         )
 
     with archive as zf:

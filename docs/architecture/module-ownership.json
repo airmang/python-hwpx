@@ -860,6 +860,12 @@
       "disposition": "core",
       "approvedBy": "owner-approved structural defect-class work (2026-12-07)",
       "rationale": "One table of what every *IDRef attribute of a HWPX document names (a header definition list, a package item, a field begin, a shape), held against the vendored OWPML schema and the Hancom-saved corpus by tests. The document merge, definition folding and the id-integrity check each kept their own attribute-name table and missed different references (compose charPr prIDRef, a video's imageIDRef/fileIDRef, hp:t charStyleIDRef). Format-level only."
+    },
+    {
+      "path": "src/hwpx/tools/check.py",
+      "disposition": "core",
+      "approvedBy": "owner decision 2026-12-11 (unified check as an additive 7.x feature)",
+      "rationale": "One entry point over the existing checks (package, schema, ID references, table layout, picture data) for callers that judge HWPX written by other engines: it runs them, grades each finding by what Hancom does with the file (cannot open, content lost, repaired on open, note) and says which checks ran. It adds no rule of its own beyond that grading and holds no workflow, genre or agent policy."
     }
   ],
   "removed": [
