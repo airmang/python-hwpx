@@ -1214,7 +1214,7 @@ class HwpxPackage:
         """
 
         if password is not None:
-            return cls._open_with_password(pkg_file, password)
+            return cls._open_protected(pkg_file, password)
         cls._check_open_source(pkg_file)
         if isinstance(pkg_file, (bytes, bytearray)):
             stream: str | Path | BinaryIO = io.BytesIO(pkg_file)
@@ -1293,7 +1293,7 @@ class HwpxPackage:
         return package
 
     @classmethod
-    def _open_with_password(
+    def _open_protected(
         cls, pkg_file: str | Path | bytes | bytearray | BinaryIO, password: str
     ) -> HwpxPackage:
         """:meth:`open` for a caller that gave a password."""

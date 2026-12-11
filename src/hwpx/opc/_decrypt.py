@@ -185,6 +185,17 @@ def _hancom_password_bytes(password: str) -> bytes:
     return bytes(out)
 
 
+def _start_key(password_bytes: bytes) -> bytes:
+    """The start key the manifest names (``start-key-generation`` = SHA-256) for *password_bytes*.
+
+    The file format prescribes this single SHA-256; it is not how the password is protected.
+    The key that decrypts a part is PBKDF2-HMAC-SHA1 over this digest with the manifest's salt
+    and iteration count, and nothing here is stored. A file Hancom wrote cannot be read with a
+    slower hash in this place."""
+
+    return hashlib.sha256(password_bytes).digest()
+
+
 def _password_encodings(password: str) -> list[bytes]:
     """The byte spellings of *password* to try, Hancom's own first.
 
@@ -277,7 +288,7 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
     if total > limits.max_total_uncompressed_bytes:
         raise _unsupported("암호화된 파트의 선언 크기 합이 읽기 상한을 넘습니다.", size=total)
 
-    start_keys = [hashlib.sha256(encoded).digest() for encoded in _password_encodings(password)]
+    start_keys = [_start_key(encoded) for encoded in _password_encodings(password)]
     first = declarations[0]
     opened: tuple[bytes, bytes] | None = None
     for start_key in start_keys:

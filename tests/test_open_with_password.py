@@ -23,6 +23,7 @@ from lxml import etree
 
 from hwpx import HwpxDocument
 from hwpx.errors import HwpxEncryptionError, HwpxTypeError, SaveError
+from hwpx.opc._decrypt import _start_key
 from hwpx.opc.package import HwpxPackage
 
 pytest.importorskip("cryptography")
@@ -49,7 +50,7 @@ def _encrypt(
     """*plain* (an HWPX archive) protected the way Hancom protects a document with a password."""
 
     iv = bytes(range(16))
-    start_key = hashlib.sha256(password.encode(encoding)).digest()
+    start_key = _start_key(password.encode(encoding))
     key = hashlib.pbkdf2_hmac("sha1", start_key, iv, min(iterations, 4096), 32)
     out = io.BytesIO()
     entries = []
