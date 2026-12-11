@@ -22,7 +22,7 @@ it. In normal Hancom Office installations this avoids file-path security
 prompts. It also attempts:
 
 ```powershell
-RegisterModule("FilePathCheckerModule", "FilePathCheckerModuleExample")
+RegisterModule("FilePathCheckDLL", "FilePathCheckerModuleExample")
 ```
 
 If the module registration is unavailable, the script continues and reports the

@@ -29,7 +29,8 @@ width742, height1125 and baseline85; the former estimator assigned2431 to
 metrics remain approximate; it does not fit every stored box exactly or
 establish behavior on every Hancom platform. No PDF export was used.
 
-General keyword-prefix tokenization beyond font commands remains separate:
-Hancom displays `boldness` and `bold ness` as a bold not-equal symbol followed
-by `ss` because of `ne`; the general `ne` prefix rule is not added here.
+General keyword-prefix tokenization beyond font commands was added later
+(`_split_word` in `src/hwpx/equation/eqedit.py`): Hancom displays `boldness`
+and `bold ness` as a bold not-equal symbol followed by `ss` because of `ne`,
+and `eqedit_to_latex` now reads both as `\neq ss` (`F_{net}` as `F_{\neq t}`).
 Quoted-text font semantics outside the affected identifiers are unchanged.

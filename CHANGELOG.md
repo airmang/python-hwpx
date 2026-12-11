@@ -17,6 +17,9 @@
 
 ### 고침
 
+- 저장 영수증(`MutationReport`)의 `verification`이 같은 영수증의 `editor_open_safety`와 어긋나지 않는다(#941, 제보와 수정
+  kyu7002). 테두리 꼭짓점이 빠진 그림처럼 저장은 되지만 열기 안전 검사가 실패한 문서에서, 전에는 `package`와
+  `openSafety`를 `passed`로 적었다. 이제 `failed`로 적는다. 저장을 거부하는 조건은 그대로다.
 - 표에 행·열을 넣을 때 새 칸과 이웃 칸 사이의 선을 한/글 2024의 "줄/칸 추가하기"와 같게 긋는다(#980). `Table.insert_rows`·
   `insert_columns`(`doc.tables`의 것 포함)와 `apply_table_ops`의 `insert_row_by_clone`·`insert_column_by_clone`이 대상이고,
   `copy_content=True`도 같다. 전에는 기준 칸의 테두리를 그대로 복사해, 제목 행 아래 이중선을 윗선으로 가진 행 아래에 넣은
@@ -26,7 +29,6 @@
   - 표 가장자리 밖: 가장 바깥 새 칸이 기준 칸의 테두리를 그대로 갖고, 가장자리였던 칸과 그 사이 새 칸은 옛 가장자리 쪽 선이
     맞은편 선과 같아진다.
   - `apply_table_ops`는 새 테두리 정의가 필요할 때 `Contents/header.xml`도 바꾼다(`changed_parts`에 나온다).
-
 - 수식 상자 너비가 한/글 2024가 저장하는 너비와 어긋나던 경우를 고쳤다(#967, #973). 한/글 2024(13.0.0.653)에 222개 수식을
   다시 넣어 잰 값과 견주었고, 글자 크기 10·11·12pt와 두 글꼴에서 규칙이 다루는 것은 모두 같다. 공개 API 형태는 그대로다.
   - 괄호 앞 간격: 띄움(`` ` ``, `~`), 기호(`infty`, `in`, `cdot`, `!` …), 함수 이름 뒤의 닫는 괄호와 기호 뒤의 여는 괄호에
@@ -82,6 +84,11 @@
 
 ### 문서
 
+- `scripts/hancom_com_open_verify.ps1`이 보안 모듈을 `FilePathCheckDLL`로 등록하고 쪽 글을 0쪽부터 읽는다(#945, 제보와 수정
+  kyu7002). 전에는 등록이 조용히 실패했고 첫 쪽을 건너뛰어 한 쪽 문서의 글이 비어 나왔다.
+- 지금 동작과 달라진 문서 네 곳을 고쳤다(#945): `.element`로 고친 문단의 줄 캐시를 저장이 지운다는 것
+  (`docs/known-traps.md`, `docs/internals/lineseg.md`), mimetype의 자리와 압축은 경고라는 것
+  (`docs/internals/opc-packaging.md`), 수식의 `ne` 접두 규칙이 들어갔다는 것(`docs/equation-font-boundaries.md`).
 - `merge_cells()`가 행·열을 줄이면 뒤 좌표가 당겨진다는 것과, 원본 격자 좌표를 지금 표의 좌표로 옮기는 방법을
   `docs/usage.md` 예제 33에 예제로 넣었다(#950). 동작은 그대로다.
 

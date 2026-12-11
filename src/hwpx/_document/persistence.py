@@ -526,7 +526,12 @@ def _resolve_grade(
     return "rebuild", False
 
 
-def _verification_summary(report: "VisualCompleteReport", *, hwp5: bool = False) -> VerificationSummary:
+def _verification_summary(
+    report: "VisualCompleteReport",
+    *,
+    hwp5: bool = False,
+    editor_open_safety: "EditorOpenSafetyReport | None" = None,
+) -> VerificationSummary:
     """Reflect what the pipeline actually ran; never fabricate a pass (§2).
 
     *hwp5* is a save that wrote HWP 5.0: the four words are about that file, not about the HWPX
@@ -541,11 +546,14 @@ def _verification_summary(report: "VisualCompleteReport", *, hwp5: bool = False)
         return VerificationSummary(
             package="passed", open_safety="not_performed", reopen="passed", visual="not_performed"
         )
-    package: VerificationValue = "passed" if report.ok else "failed"
-    open_safety: VerificationValue = "passed" if report.open_safety.ok else "failed"
-    # Open-safety validation (which includes the reopen probe) already ran during
-    # serialize and raised on failure, so reaching here means reopen passed.
-    reopen: VerificationValue = "passed"
+    # Non-refusing open-safety failures (e.g. picture-rect-missing, #938) allow the save to finish
+    # so callers can edit and repair, while still failing EditorOpenSafetyReport.ok; reflect that
+    # verdict here rather than letting the transparent quality gate fabricate a pass.
+    eos_ok = True if editor_open_safety is None else bool(editor_open_safety.ok)
+    eos_reopen_ok = True if editor_open_safety is None else bool(editor_open_safety.reopen_ok)
+    package: VerificationValue = "passed" if (report.ok and eos_ok) else "failed"
+    open_safety: VerificationValue = "passed" if (report.open_safety.ok and eos_ok) else "failed"
+    reopen: VerificationValue = "passed" if eos_reopen_ok else "failed"
     status = report.visual_complete_status
     visual: VerificationValue = (
         "passed"
@@ -578,7 +586,7 @@ def _compose_mutation_report(
         fallback_used=fallback_used,
         changed_parts=measurement.changed_parts,
         preservation=measurement.preservation,
-        verification=_verification_summary(report, hwp5=hwp5),
+        verification=_verification_summary(report, hwp5=hwp5, editor_open_safety=editor_open_safety),
         path=path,
         quality=quality,
         editor_open_safety=editor_open_safety,
