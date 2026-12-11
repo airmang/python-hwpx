@@ -537,8 +537,12 @@ def _check_line_seg_tail_coverage(
     last_pos, horzsize, textheight = last
     if horzsize <= 0 or textheight <= 0 or not 0 <= last_pos <= len(text):
         return
-    tail = text[last_pos:]
-    if len(tail) < _STALE_TAIL_MIN_CHARS:
+    # Spaces at a line's end hang past it and take no room, and a run of one mark (a dotted
+    # leader) is far narrower than letters: Hancom 2024 keeps such tails on the cached line and
+    # writes the same cache again on re-save (the only 3 of 661,107 paragraphs it saved that
+    # measured past the factor).  So the tail is judged by its letters and digits.
+    tail = text[last_pos:].rstrip()
+    if sum(1 for char in tail if char.isalnum()) < _STALE_TAIL_MIN_CHARS:
         return
     from hwpx.form_fit.measure import estimate_text_width
 
@@ -1156,6 +1160,11 @@ def _picture_rect_problem(picture: Any) -> str | None:
         return None
     width, height = max(xs) - min(xs), max(ys) - min(ys)
     if not width or not height:
+        # A picture sized 1 by 1 was never to be seen: Hancom 2024 writes its points at one place
+        # itself, and its PDF is the same with the picture taken out.
+        size = next((child for child in picture if _local_name(child) == "sz"), None)
+        if size is not None and size.get("width") in ("0", "1") and size.get("height") in ("0", "1"):
+            return None
         return PICTURE_RECT_EMPTY_MESSAGE
     if abs(min(xs[0], xs[3])) >= width or abs(min(ys[0], ys[1])) >= height:
         return PICTURE_RECT_OFF_IMAGE_MESSAGE

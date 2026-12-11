@@ -214,6 +214,32 @@ def test_a_line_starting_past_the_text_is_still_stale() -> None:
     assert any("stale lineseg textpos=14 beyond text length 12" in issue.message for issue in report.errors)
 
 
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "가나다" + " " * 400,  # spaces at the line's end hang past it
+        "." * 400,  # a dotted leader: far narrower than letters
+        " ※" + " " * 400,
+    ],
+)
+def test_a_tail_of_spaces_or_one_mark_is_not_a_cache_lacking_lines(tail: str) -> None:
+    text = "가나다라마바사아자차" + tail
+    saved = _with_part(_text_document(text), SECTION, _with_cache_on(text, _line_cache(0, 10)))
+
+    report = validate_package(saved)
+
+    assert not [issue for issue in report.issues if "lineseg" in issue.message], report.issues
+
+
+def test_a_tail_of_letters_wider_than_twice_its_line_still_lacks_lines() -> None:
+    text = "가나다라마바사아자차" + "가나다라 마바사 " * 60
+    saved = _with_part(_text_document(text), SECTION, _with_cache_on(text, _line_cache(0, 10)))
+
+    report = validate_package(saved)
+
+    assert any("lacks lines for its tail" in issue.message for issue in report.errors), report.issues
+
+
 def test_a_paragraph_holding_a_tracked_deletion_mark_is_not_judged() -> None:
     # as Hancom saves a tracked deletion: the text is gone from the XML, its lines are still cached
     text = "placeholder"

@@ -116,6 +116,30 @@ def test_validate_document_warns_about_them_and_passes(saved: bytes, change: str
     assert [issue.severity for issue in report.issues if marker in issue.message] == ["warning"]
 
 
+def test_a_picture_one_by_one_with_points_at_one_place_is_not_reported(saved: bytes) -> None:
+    # as Hancom 2024 saves a picture that was never to be seen: its PDF is the same without the picture
+    def invisible(rect: str) -> str:
+        return re.sub(r'\b([xy])="-?\d+"', r'\1="0"', rect)
+
+    data = _rewrite_rect(saved, invisible)
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info)
+            if info.filename == SECTION:
+                text = payload.decode("utf-8")
+                start = text.index("<hp:pic")
+                size = re.search(r"<hp:sz [^>]*>", text[start:])
+                assert size is not None
+                shrunk = re.sub(r'\b(width|height)="\d+"', r'\1="1"', size.group(0))
+                payload = (text[:start] + text[start:].replace(size.group(0), shrunk, 1)).encode("utf-8")
+            target.writestr(info, payload)
+
+    report = validate_package(out.getvalue())
+
+    assert not [issue for issue in report.issues if "picture-rect" in issue.message], report.issues
+
+
 def test_a_document_with_such_points_still_saves(saved: bytes) -> None:
     document = HwpxDocument.open(_rewrite_rect(saved, DRAWN_NOWHERE["all-at-zero"][1]))
     document.add_paragraph("edited")
