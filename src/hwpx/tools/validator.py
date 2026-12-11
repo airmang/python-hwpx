@@ -154,6 +154,7 @@ _KNOWN_OWPML_DEVIATIONS = frozenset(
         "section | paragraph:memogroup: element not expected",
         "section | paragraph:newNum: missing child",
         "section | paragraph:noteLine@color: value not allowed",
+        "section | paragraph:numbering@newNum: value not allowed",
         "section | paragraph:p: missing child",
         "section | paragraph:p: required attribute missing: 'id'",
         "section | paragraph:p@id: value not allowed",

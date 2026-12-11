@@ -52,8 +52,10 @@ RECOMMENDED_HANCOM_TARGET = "HWP201X"
 # Both markers appear in real Hancom output across versions/filters: HWP2018 in
 # some converted corpora, HWP201X in current Hancom-saved files and our captured
 # Skeleton.hwpx (the from-scratch template every new document clones). Accept
-# either so our own canonical output does not trip a false warning.
-ACCEPTED_HANCOM_TARGETS = frozenset({"HWP2018", "HWP201X"})
+# either so our own canonical output does not trip a false warning. MS_WORD is
+# what Hancom writes for a document that came from Word, and Hancom 2024 keeps it
+# on re-save (10 of 5,757 documents it saved).
+ACCEPTED_HANCOM_TARGETS = frozenset({"HWP2018", "HWP201X", "MS_WORD"})
 # hh:head version: 1.4 was the original measured baseline; current Hancom emits
 # 1.5 (our Skeleton.hwpx is 1.5). 1.1 and 1.2 are what Hancom 2014 to 2022 wrote
 # (version.xml appVersion 9.6, 10.0, 11.0): 100 of 3,595 public documents agencies

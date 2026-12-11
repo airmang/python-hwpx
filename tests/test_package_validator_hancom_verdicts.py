@@ -140,6 +140,14 @@ def test_a_head_version_older_hancom_wrote_is_not_reported(version: str) -> None
     assert report.ok and not report.issues, report.issues
 
 
+def test_a_document_hancom_marks_as_coming_from_word_is_not_reported() -> None:
+    from_word = _with_part(_table_document(), "Contents/header.xml", _once(r'targetProgram="[^"]*"', 'targetProgram="MS_WORD"'))
+
+    report = validate_package(from_word)
+
+    assert report.ok and not report.issues, report.issues
+
+
 def test_an_unknown_head_version_is_a_warning() -> None:
     other = _with_part(_table_document(), "Contents/header.xml", _once(r'(<hh:head\b[^>]*?\sversion=")[^"]*"', r'\g<1>9.9"'))
 
@@ -216,6 +224,8 @@ def test_a_paragraph_holding_a_tracked_deletion_mark_is_not_judged() -> None:
         ("Contents/header.xml", r"<hh:layoutCompatibility/>",
          "<hh:layoutCompatibility><hh:adjustMarginFromAdjustLineheight/></hh:layoutCompatibility>"),
         ("Contents/header.xml", r"<hh:paraHead ", '<hh:paraHead xml:space="preserve" '),
+        # a note numbering that restarts at 0
+        (SECTION, r'(<hp:numbering [^>]*?newNum=")\d+"', r'\g<1>0"'),
         (SECTION, r"(<hp:colPr [^>]*)/>", r'\g<1>><hp:colLine type="SOLID" width="0.12 mm" color="none"/></hp:colPr>'),
     ],
 )
