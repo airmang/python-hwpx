@@ -91,9 +91,10 @@ def test_a_switch_in_an_operand_measures_the_letter_it_switches(attached: str, b
     # row and the script, radicand or denominator too short (issue #591 review).
     # Since the width is the box Hangul 2024 saves wherever that was checked, the braced spelling gets that box
     # and the attached one -- not checked: Hangul 2024 saved ``x^rmA`` 1425 wide at 1100, an upright A on the
-    # line -- keeps the estimate, which is the wider of the two. The heights still agree.
+    # line -- keeps the estimate, which is the wider of the two. The braced one has Hangul's height too (issue
+    # 973), so the two heights are close, no longer equal.
     for base in (1000, 1100):
         attached_width, attached_height = estimate_equation_size(attached, font_size=base / 100)
         braced_width, braced_height = estimate_equation_size(braced, font_size=base / 100)
-        assert attached_height == braced_height
+        assert abs(attached_height - braced_height) <= 0.05 * base
         assert attached_width >= braced_width
