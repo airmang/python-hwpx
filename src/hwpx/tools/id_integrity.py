@@ -49,6 +49,12 @@ _FONTFACE_LANG_TO_ATTR = {
     "USER": "user",
 }
 
+#: References Hancom writes as ``0`` for "none" where the list's ids start at 1: a bullet or number
+#: heading of a paragraph shape that is not a list item, and a section's page border.  Seen in documents
+#: Hancom wrote (2026-12-11: 14 of 5,757 for the heading, 1 for the page border); a ``0`` that names
+#: a definition is still followed.
+_ZERO_NAMES_NOTHING = frozenset({("heading", "idRef"), ("pageBorderFill", "borderFillIDRef")})
+
 #: A memo shape reference with no memo shapes defined names nothing to check.
 _EMPTY_TABLE_IS_ALLOWED = {"memoShape"}
 
@@ -115,7 +121,14 @@ class IdIntegrityReport:
 
     @property
     def ok(self) -> bool:
-        return not self.dangling and not self.orphan_bin_data
+        """Whether no reference dangles.
+
+        Picture data no picture uses (``orphan_bin_data``) is listed and does not fail the
+        report: Hancom 2024 opens and draws such a document the same (documents agencies posted
+        carry it).
+        """
+
+        return not self.dangling
 
 
 def check_id_integrity(document: Any) -> IdIntegrityReport:
@@ -171,6 +184,17 @@ def check_id_integrity(document: Any) -> IdIntegrityReport:
                     )
                     continue
                 if not _contains_id(tables.get(table, set()), value):
+                    if value == "0" and (reference.owner, reference.attribute) in _ZERO_NAMES_NOTHING:
+                        ignored.append(
+                            IgnoredIDRef(
+                                attr=attr,
+                                value=value,
+                                part=part_name,
+                                element=element_name,
+                                reason="zero_names_nothing",
+                            )
+                        )
+                        continue
                     dangling.append(
                         DanglingIDRef(
                             attr=attr,
@@ -371,7 +395,9 @@ def _table_for_reference(element: Any, reference: "refs.Reference | None") -> st
 
     if reference is None:
         return None
-    if reference.owner == "style" and reference.attribute == "paraPrIDRef":
+    if reference.owner == "style" and reference.attribute in ("paraPrIDRef", "nextStyleIDRef"):
+        # A character style has no next style either: Hancom 2024 opens one naming a style past the
+        # list and saves the value back unchanged (115 of 2,162 documents measured 2026-12-11).
         if (element.get("type") or "").upper() == "CHAR":
             return None
     if reference.kind == "heading" and (element.get("type") or "").upper() not in ("BULLET", "NUMBER"):

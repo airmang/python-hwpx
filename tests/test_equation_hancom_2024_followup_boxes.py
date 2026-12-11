@@ -10,8 +10,8 @@ a few scripts at more sizes.
 Widths: at the three sizes the measurer has the rules for, it must give exactly
 the width Hangul saved, or leave the script to the estimate; which scripts are
 left is pinned. Heights: an equation of one line must get the height Hangul
-saves for one line at every size measured. Taller equations keep the estimated
-height, and so does every baseline.
+saves for one line at every size measured. Taller equations and baselines are
+checked in ``test_equation_height_hancom_2024_saved.py``.
 """
 from __future__ import annotations
 

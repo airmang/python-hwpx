@@ -16,6 +16,11 @@ python-hwpx는 HWPX 컨테이너를 검증하고 편집하기 위한 여러 계�
 라이브러리 API 외에도 템플릿 보존형 작업 흐름을 위한 CLI를 제공합니다.
 
 ```bash
+# 한/글에서 열리는지, 내용이 빠지는지 한 번에 점검 (종료 코드 0 통과, 1 실패, 2 파일 없음)
+hwpx-check sample.hwpx
+hwpx-check sample.hwpx --json
+hwpx-check sample.hwpx --fail-on repaired
+
 # 패키지 구조 점검
 hwpx-validate-package sample.hwpx
 
@@ -39,6 +44,8 @@ hwpx-page-guard --reference sample.hwpx --output edited.hwpx
 7.0에서 Markdown 추출(`hwpx-text-extract --format markdown`)과 서식 규칙 점검(`hwpx-check-format`)은
 [`python-hwpx-automation`](https://github.com/airmang/python-hwpx-automation)으로 옮겼습니다
 (`pip install -U python-hwpx-automation`). 이 패키지의 CLI는 파일에 적힌 내용을 읽고 쓰는 일만 합니다.
+
+`hwpx-check`는 패키지·스키마·참조·표 배치 검사를 한 번에 돌리고, 항목마다 한/글 2024에서 실제로 벌어지는 일로 등급을 붙입니다: `cannot-open`(열지 못함), `content-loss`(열리지만 내용 일부가 보이지 않음), `repaired`(한/글이 고쳐 읽음), `note`(차이 없음). 앞의 둘이 없으면 통과입니다. 한/글로 문서를 열어 보지는 않으며, 돌리지 못한 검사는 `not checked:` 줄에 사유와 함께 나옵니다. 파이썬에서는 `from hwpx.tools.check import check`로 같은 결과(`report.ok`, `report.findings`, `report.checks`, `report.to_dict()`)를 받습니다. 다른 도구가 만든 HWPX를 검증할 때는 이 명령을 쓰십시오. 문서 서식 규칙 점검은 python-hwpx-automation의 `hwpx-check-format`입니다.
 
 `hwpx-page-guard`는 실제 렌더러의 쪽수를 계산하지 않고, 구조 및 텍스트 통계를 비교해 편집 전후 변화 징후를 점검하는 도구입니다.
 

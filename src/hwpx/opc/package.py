@@ -32,7 +32,7 @@ from lxml import etree  # type: ignore[reportAttributeAccessIssue]
 
 from ..errors import HwpxError
 from ..oxml.namespaces import serialize_compat_root
-from ..oxml.utils import hancom_text_length
+from ..oxml.utils import hancom_text_length, holds_tracked_deletion_mark
 
 if TYPE_CHECKING:
     from .zip_records import ZipRecords, ZipRecordsUnsupported
@@ -839,6 +839,8 @@ def _paragraph_plain_text_length(paragraph: etree._Element) -> int | None:
         for run_child in child:
             run_child_name = _local_name(run_child).lower()
             if run_child_name == "t":
+                if holds_tracked_deletion_mark(run_child):
+                    return None
                 total += hancom_text_length(run_child)
             elif run_child_name in {"tab", "linebreak", "hyphen", "nbspace"}:
                 total += 1

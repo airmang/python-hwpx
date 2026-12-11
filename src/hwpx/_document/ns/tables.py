@@ -173,7 +173,9 @@ class TablesNamespace(_Namespace):
         """``ref_row`` 행 아래(``side="above"``면 위)에 빈 행 ``count``개를 한/글처럼 넣는다.
 
         새 칸은 같은 열 기준 칸의 서식(칸 속성·테두리/배경·여백·크기·문단 모양·글자 모양)만 받고 빈 문단 하나를 둔다.
-        ``copy_content=True``면 기준 칸의 글·개체까지 복사한다.
+        ``copy_content=True``면 기준 칸의 글·개체까지 복사한다. 새 행과 기준 행 사이의 선은 한/글처럼 긋는다:
+        새 칸에서 기준 행 쪽 선은 그 칸의 맞은편 선과 같다(윗선이 이중선인 행 아래에 넣은 행은 이중선을 되풀이하지 않는다).
+        표의 맨 위·맨 아래 밖으로 넣으면 가장 바깥 새 행이 바깥 선을 갖고, 가장자리였던 칸의 그쪽 선이 맞은편 선과 같아진다.
         """
 
         table.insert_rows(ref_row, count, side=side, copy_content=copy_content)
@@ -183,7 +185,8 @@ class TablesNamespace(_Namespace):
     ) -> None:
         """``ref_col`` 열 오른쪽(``side="left"``면 왼쪽)에 빈 열 ``count``개를 한/글처럼 넣는다(표가 넓어진다).
 
-        ``copy_content=True``면 기준 칸의 글·개체까지 복사한다.
+        ``copy_content=True``면 기준 칸의 글·개체까지 복사한다. 새 열과 기준 열 사이의 선은 ``insert_rows``처럼
+        한/글이 긋는 대로다(새 칸에서 기준 열 쪽 선은 맞은편 선과 같고, 표 밖으로 넣으면 가장자리였던 칸이 바뀐다).
         """
 
         table.insert_columns(ref_col, count, side=side, copy_content=copy_content)

@@ -5,8 +5,8 @@ Hangul on Windows lays a line out with the stored ``<hp:sz>`` width but draws
 the equation at its own size: a stored width below what the equation needs lets
 the next characters run into it. ``tests/data/equation_windows_needed_widths.json``
 holds 1,800 needed widths of synthetic scripts in the two equation fonts
-(``HYhwpEQ``, which python-hwpx writes, and ``HancomEQN``, which Hangul's own
-editor writes), read off pages drawn by Hangul 2024 (see the file's
+(``HYhwpEQ``, which python-hwpx wrote before 7.0, and ``HancomEQN``, which Hangul's
+own editor and python-hwpx since 7.0 write), read off pages drawn by Hangul 2024 (see the file's
 description). The estimate must never be narrower in either font.
 
 Since 2026-12 the width is the box Hangul 2024 itself saves wherever that was

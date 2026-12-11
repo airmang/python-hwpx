@@ -136,3 +136,12 @@ left out and the metadata listed above emptied, every other part keeps Hangul's 
   saved as HWPX by Hangul. Its list heads say `useInstWidth="1" autoIndent="0" textOffset="110"`, and the section
   numbers its outline with a numbering Hangul made for Word's headings (`outlineShapeIDRef="3"`)
   (`tests/test_list_definitions_7_0.py`).
+
+## Cell lines after a row or column insertion (`table_insert_lines.txt`)
+
+Not a document: the cell lines Hangul 2024 (13.0.0.653, Windows) stored after its own row and column
+insertion (`TableInsertRowColumn`), measured on 2026-12-11 for #980. Each `== name` section lists a
+table's rows; a cell reads `[row,col rowSpan x colSpan 'text' T: B: L: R:]` with the type (first six
+letters) and width in mm of its top, bottom, left and right line. The `*_base` sections are the tables
+the scenarios start from (built by `tests/test_insert_lines_as_hancom.py`, unchanged by a save in Hangul);
+the others are the same tables after Hangul inserted rows or columns as that test lists them.

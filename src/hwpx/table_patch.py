@@ -1690,6 +1690,89 @@ def _number_clones(table: str, context: str) -> str:
     return xt.number_clones(table, context)
 
 
+#: Gives the id of the border fill that is the one named, with the line of the side named drawn as
+#: the line of its opposite side (see :func:`_join_side`).
+BorderJoin = Callable[[str, str], str]
+
+_OPPOSITE_SIDE = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
+
+
+def _join_side(tc: str, side: str, joined: BorderJoin | None) -> str:
+    """*tc* with the line of its *side* drawn as the line of its opposite side, as Hancom draws the
+    line between a row or column it inserts and the one it was inserted next to.
+
+    Measured on Hancom 2024 (#980, ``tests/fixtures/hancom_saved/table_insert_lines.txt``): a new row
+    below a row takes that row's border fill with its top line drawn as its bottom line (above: the
+    bottom line as the top line; a column right: the left line as the right line; left: the right
+    line as the left line), so the line a heading row draws under itself is not drawn again between
+    the new rows. Past the table's edge the new cells keep the border fill as it is and the cells
+    that were at the edge change instead: their line at the old edge becomes the line of their
+    opposite side. *joined* makes the border fill; without one the cell stays as it is."""
+    if joined is None:
+        return tc
+    opening = tc[: tc.index(">") + 1]  # the cell's start tag
+    reference = xt.attributes(opening).get("borderFillIDRef")
+    if not reference:
+        return tc
+    new = joined(reference, side)
+    if new == reference:
+        return tc
+    return xt.set_attribute(opening, "borderFillIDRef", new) + tc[len(opening):]
+
+
+def _header_border_join(header: list[str]) -> BorderJoin:
+    """A :data:`BorderJoin` over the header XML in ``header[0]``, which it replaces when it adds a
+    border fill. A border fill the header lacks, or one without the two lines, stays as it is."""
+    memo: dict[tuple[str, str], str] = {}
+
+    def line(item: str, side: str) -> tuple[int, int] | None:
+        found = xt.find_element(item, f"{side}Border")
+        return None if found is None else (found[0], found[1])  # its start tag
+
+    def body(item: str) -> str:
+        opening = item[: item.index(">") + 1]
+        return re.sub(r'\sid="[^"]*"', "", opening, count=1) + item[len(opening):]
+
+    def joined(reference: str, side: str) -> str:
+        key = (reference, side)
+        if key in memo:
+            return memo[key]
+        memo[key] = reference
+        found = xt.find_element(header[0], "borderFill", attribute=("id", reference))
+        if found is None:
+            return reference
+        item = header[0][found[0]:found[2]]
+        target, source = line(item, side), line(item, _OPPOSITE_SIDE[side])
+        if target is None or source is None:
+            return reference
+        values = xt.attributes(item[source[0]:source[1]])
+
+        def edit(copy: str) -> str:
+            place = line(copy, side)
+            assert place is not None  # the copy has the lines of the item
+            tag = copy[place[0]:place[1]]
+            for name in ("type", "width", "color"):
+                if name in values:
+                    tag = xt.set_attribute(tag, name, values[name])
+            return copy[: place[0]] + tag + copy[place[1]:]
+
+        want = body(edit(item))
+        if want == body(item):
+            return reference
+        listed = xt.find_element(header[0], "borderFills")
+        if listed is not None:
+            position = listed[1]
+            while (other := xt.find_element(header[0], "borderFill", start=position, end=listed[2])) is not None:
+                if body(header[0][other[0]:other[2]]) == want:
+                    memo[key] = xt.attributes(header[0][other[0]:other[1]]).get("id", reference)
+                    return memo[key]
+                position = other[2]
+        header[0], memo[key] = xt.clone_list_item(header[0], "borderFills", "borderFill", reference, edit)
+        return memo[key]
+
+    return joined
+
+
 def _insert_row_by_clone(
     table: str,
     ref_row: int,
@@ -1698,6 +1781,7 @@ def _insert_row_by_clone(
     side: str = "below",
     blank: bool = False,
     used_ids: set[int] | None = None,
+    joined: BorderJoin | None = None,
 ) -> str:
     """Insert *count* rows after (or with *side* ``"above"``, before) physical row
     *ref_row* by cloning it (formatting preserved, paragraph ids refreshed). Rows past
@@ -1709,7 +1793,10 @@ def _insert_row_by_clone(
     Merged cells follow Hancom's row insertion: a cell running on across the new rows
     grows its rowSpan over them instead of being cloned, and next to a merged cell
     that ends (or, above, starts) at *ref_row* each new row gets an empty cell of its
-    format and width."""
+    format and width.
+
+    With *joined* the line between the new rows and *ref_row* is drawn as Hancom draws it
+    (:func:`_join_side`)."""
     _guard_flat(table)
     if side not in ("above", "below"):
         raise TableStructureError(f"insert_row_by_clone: side must be 'above' or 'below', got {side!r}")
@@ -1732,11 +1819,26 @@ def _insert_row_by_clone(
 
     # build the clones from the ORIGINAL rows, before the shift
     ref = _clone_row_template(rows, ref_row, side=side, blank=blank)
+    facing = "bottom" if side == "above" else "top"  # the side of a new row that faces ref_row
+    past_edge = first == (0 if side == "above" else len(rows))
+    inner = ref
+    if not past_edge:
+        ref = inner = _map_cells(ref, lambda tc: _join_side(tc, facing, joined))
+    else:  # the new rows are the table's edge now: the cells that were there join them instead
+        def join_edge(tc: str) -> str:
+            ra, rs = _si(tc, "cellAddr", "rowAddr") or 0, _si(tc, "cellSpan", "rowSpan") or 1
+            at_edge = ra == 0 if side == "above" else ra + rs - 1 == ref_row
+            return _join_side(tc, _OPPOSITE_SIDE[facing], joined) if at_edge else tc
+
+        rows = [_map_cells(r, join_edge) for r in rows]
+        inner = _map_cells(ref, lambda tc: _join_side(tc, _OPPOSITE_SIDE[facing], joined))
+    outermost = count - 1 if side == "below" else 0  # past the edge, the new row that is the edge
     shifted = [_map_cells(r, shift) for r in rows]
     fresh_id = _fresh_ids(table, used_ids)
     clones = []
     for k in range(count):
-        clone = _map_cells(ref, lambda tc: _ss(tc, "cellAddr", "rowAddr", first + k))
+        source = ref if k == outermost else inner
+        clone = _map_cells(source, lambda tc: _ss(tc, "cellAddr", "rowAddr", first + k))
         clone = _clone_content(clone, fresh_id)
         clones.append(clone)
     new_rows = shifted[:first] + clones + shifted[first:]
@@ -1793,6 +1895,7 @@ def _insert_column_by_clone(
     side: str = "right",
     blank: bool = False,
     used_ids: set[int] | None = None,
+    joined: BorderJoin | None = None,
 ) -> str:
     """Insert *count* columns right (or with *side* ``"left"``, left) of grid column *ref_col*
     by cloning it (formatting preserved, paragraph ids refreshed). Columns past them shift,
@@ -1805,7 +1908,10 @@ def _insert_column_by_clone(
     Merged cells follow Hancom's insertion as in :func:`_insert_row_by_clone`: a cell running
     on across the new columns grows its colSpan and width over them instead of being cloned,
     and next to a merged cell that ends (or, on the left, starts) at *ref_col* each new
-    column gets an empty cell of its format and rows."""
+    column gets an empty cell of its format and rows.
+
+    With *joined* the line between the new columns and *ref_col* is drawn as Hancom draws it
+    (:func:`_join_side`)."""
     _guard_flat(table)
     if side not in ("left", "right"):
         raise TableStructureError(f"insert_column_by_clone: side must be 'left' or 'right', got {side!r}")
@@ -1823,12 +1929,18 @@ def _insert_column_by_clone(
     width = widths[ref_col]
     first = ref_col + 1 if side == "right" else ref_col  # the first new column
     fresh_id = _fresh_ids(table, used_ids)
+    facing = "right" if side == "left" else "left"  # the side of a new column that faces ref_col
+    past_edge = first == (0 if side == "left" else columns)
+    outermost = count - 1 if side == "right" else 0  # past the edge, the new column that is the edge
 
     def clones(tc: str) -> str:
         if blank or (_si(tc, "cellSpan", "colSpan") or 1) > 1:
             tc = _ss(_ss(_empty_cell_like(tc), "cellSpan", "colSpan", 1), "cellSz", "width", width)
+        inner = _join_side(tc, _OPPOSITE_SIDE[facing] if past_edge else facing, joined)
         return "".join(
-            _clone_content(_ss(tc, "cellAddr", "colAddr", first + k), fresh_id) for k in range(count)
+            _clone_content(
+                _ss(tc if past_edge and k == outermost else inner, "cellAddr", "colAddr", first + k), fresh_id)
+            for k in range(count)
         )
 
     def widen(tc: str) -> str:
@@ -1838,6 +1950,9 @@ def _insert_column_by_clone(
             tc = _ss(tc, "cellSpan", "colSpan", span + count)
             return _ss(tc, "cellSz", "width", (_si(tc, "cellSz", "width") or 0) + count * width)
         moved = _ss(tc, "cellAddr", "colAddr", col + count) if col >= first else tc
+        if past_edge and (col == 0 if side == "left" else col + span - 1 == ref_col):
+            # the new columns are the table's edge now: the cells that were there join them
+            moved = _join_side(moved, _OPPOSITE_SIDE[facing], joined)
         if side == "right" and col + span - 1 == ref_col:
             return moved + clones(tc)
         if side == "left" and col == ref_col:
@@ -2138,20 +2253,22 @@ _STRUCT_OPS = {
 
 
 #: The ops whose new paragraphs take ids unused in the whole document.
-_CLONE_OPS = {
+_CLONE_OPS: dict[str, Callable[..., str]] = {
     "split_cell": lambda t, o, ids: _split_cell(
         t, int(o["row"]), int(o["col"]), rows=int(o.get("rows", 1)), cols=int(o.get("cols", 1)), used_ids=ids),
-    "insert_row_by_clone": lambda t, o, ids: _insert_row_by_clone(
+    "insert_row_by_clone": lambda t, o, ids, joined=None: _insert_row_by_clone(
         t, o["ref_row"], int(o.get("count", 1)), side=str(o.get("side", "below")),
-        blank=bool(o.get("blank", False)), used_ids=ids),
-    "insert_column_by_clone": lambda t, o, ids: _insert_column_by_clone(
+        blank=bool(o.get("blank", False)), used_ids=ids, joined=joined),
+    "insert_column_by_clone": lambda t, o, ids, joined=None: _insert_column_by_clone(
         t, int(o["ref_col"]), int(o.get("count", 1)), side=str(o.get("side", "right")),
-        blank=bool(o.get("blank", False)), used_ids=ids),
+        blank=bool(o.get("blank", False)), used_ids=ids, joined=joined),
     "insert_block_by_clone": lambda t, o, ids: _insert_block_by_clone(
         t, int(o["ref_rows"][0]), int(o["ref_rows"][1]), int(o.get("count", 1)), used_ids=ids),
     "split_cell_vertical": lambda t, o, ids: _split_cell_vertical(
         t, int(o["row"]), int(o["col"]), o["sizes"], used_ids=ids),
 }
+#: The ops that draw the line between what they insert and what was there (:func:`_join_side`).
+_JOINING_OPS = frozenset({"insert_row_by_clone", "insert_column_by_clone"})
 
 
 def _check_grid_copies(table: str, op: Mapping[str, Any]) -> None:
@@ -2177,15 +2294,19 @@ def _check_grid_copies(table: str, op: Mapping[str, Any]) -> None:
 
 def _restructure_table(
     table: str, op: Mapping[str, Any], *, used_ids: set[int] | None = None, context: str = "",
+    joined: BorderJoin | None = None,
 ) -> str:
     """One table's XML after *op*, an :func:`apply_table_ops` op dict naming one of its row,
     column and cell edits, with the grid checked. New paragraphs take ids neither in the
     table nor in *used_ids*; copied objects, fields and memos take numbers not in *context*
-    (the document's sections) either. A refused edit raises :class:`TableStructureError`."""
+    (the document's sections) either. A row or column insertion draws the line between the new
+    cells and their neighbours through *joined* (:func:`_join_side`). A refused edit raises
+    :class:`TableStructureError`."""
     name = op.get("op")
     _check_grid_copies(table, op)
     if name in _CLONE_OPS:
-        new_table = _with_nested_hidden(table, lambda t: _CLONE_OPS[name](t, op, set(used_ids or ())),
+        extra = (joined,) if name in _JOINING_OPS else ()
+        new_table = _with_nested_hidden(table, lambda t: _CLONE_OPS[name](t, op, set(used_ids or ()), *extra),
                                         used_ids=set(used_ids or ()))
         new_table = _number_clones(new_table, context)
     elif name == "autofit_columns":
@@ -2656,6 +2777,11 @@ def apply_table_ops(
                 for o in ops if o.get("op") == "fill_cell"]
 
     sections = _sections(source_bytes)
+    # The header an inserted row or column takes its joining border fills from (:func:`_join_side`):
+    # read at the first such op, and replaced only by an op that applied.
+    header_name: str | None = None
+    header_text: str | None = None
+    header_read = header_changed = False
     table_height = None
     skipped: list[CellSkipped] = []
     changed: set[str] = set()
@@ -2704,6 +2830,7 @@ def apply_table_ops(
             continue
         ts, te = spans[ti]
         dims_before = _table_dims(section[ts:te])
+        staged_header: list[str] | None = None
         try:
             if name == "delete_table":
                 new_section = _delete_table(section, ts, te)
@@ -2733,8 +2860,18 @@ def apply_table_ops(
                 used_ids = {int(m.group(2)) for data in sections.values()
                             for m in _PARA_ID_RE.finditer(data.decode("utf-8"))} if name in _CLONE_OPS else None
                 context = "".join(data.decode("utf-8") for data in sections.values()) if name in _CLONE_OPS else ""
-                new_table = _restructure_table(section[ts:te].decode("utf-8"), op, used_ids=used_ids,
-                                               context=context)
+                if name in _JOINING_OPS:
+                    if not header_read:
+                        header_read = True
+                        with ArchiveReader(source_bytes) as archive:
+                            header_name = _header_part_name(dict.fromkeys(archive.zipfile.namelist(), b""))
+                            if header_name is not None:
+                                header_text = archive.read_all([header_name])[header_name].decode("utf-8")
+                    if header_text is not None:
+                        staged_header = [header_text]
+                new_table = _restructure_table(
+                    section[ts:te].decode("utf-8"), op, used_ids=used_ids, context=context,
+                    joined=_header_border_join(staged_header) if staged_header is not None else None)
                 if name in {"delete_column", "delete_row", "insert_row_by_clone", "insert_column_by_clone",
                             "insert_block_by_clone", "split_cell"}:
                     if table_height is None:
@@ -2763,15 +2900,21 @@ def apply_table_ops(
                 continue
         sections[sp] = new_section
         changed.add(sp)
+        if staged_header is not None and staged_header[0] != header_text:
+            header_text, header_changed = staged_header[0], True
         _log(name, sp, ti, "would_apply" if dry_run else "applied",
              resolvedBy=resolved_by, dims=f"{dims_before}→{dims_after}")
 
     intermediate = source_bytes
     if changed:
+        replacements = {sp: sections[sp] for sp in changed}
+        if header_changed and header_name is not None and header_text is not None:
+            replacements[header_name] = header_text.encode("utf-8")
+            changed.add(header_name)
         try:
-            intermediate = _patch_zip_entries(source_bytes, {sp: sections[sp] for sp in changed})
+            intermediate = _patch_zip_entries(source_bytes, replacements)
         except ValueError:
-            intermediate = _rewrite_zip_entries(source_bytes, {sp: sections[sp] for sp in changed})
+            intermediate = _rewrite_zip_entries(source_bytes, replacements)
 
     if spacing_ops:
         intermediate, sp_transcript, sp_skips = _apply_cell_line_spacing(intermediate, spacing_ops)

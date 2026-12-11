@@ -30,7 +30,7 @@ from .namespaces import (
 )
 from .color import normalize_color
 from .utils import (
-    hancom_text_length, holding_paragraphs, line_seg_past_text, normalize_line_width, tab_elements_in,
+    hancom_text_length, holding_paragraphs, holds_tracked_deletion_mark, line_seg_past_text, normalize_line_width, tab_elements_in,
     tabs_as_elements, without_markup_nodes,
 )
 
@@ -606,6 +606,8 @@ def _simple_paragraph_text_length(paragraph: ET.Element) -> int | None:
         for run_child in child:
             run_child_name = _element_local_name(run_child).lower()
             if run_child_name == "t":
+                if holds_tracked_deletion_mark(run_child):
+                    return None
                 total += hancom_text_length(run_child)
             elif run_child_name in {
                 "tab",

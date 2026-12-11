@@ -17,7 +17,7 @@ from ..oxml.field_marks import FIELD_TYPE_CONTROL_IDS
 from ..oxml.definition_order import misplaced_definitions
 from ..oxml.namespaces import HC, HWPML_COMPAT_ROOT_NAMESPACES
 from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
-from ..oxml.utils import hancom_text_length, line_seg_past_text
+from ..oxml.utils import hancom_text_length, holds_tracked_deletion_mark, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
 from ..opc.security import (
     _DEFAULT_PACKAGE_DOCUMENT_PATH,
@@ -58,11 +58,17 @@ RECOMMENDED_HANCOM_TARGET = "HWP201X"
 # Both markers appear in real Hancom output across versions/filters: HWP2018 in
 # some converted corpora, HWP201X in current Hancom-saved files and our captured
 # Skeleton.hwpx (the from-scratch template every new document clones). Accept
-# either so our own canonical output does not trip a false warning.
-ACCEPTED_HANCOM_TARGETS = frozenset({"HWP2018", "HWP201X"})
+# either so our own canonical output does not trip a false warning. MS_WORD is
+# what Hancom writes for a document that came from Word, and Hancom 2024 keeps it
+# on re-save (10 of 5,757 documents it saved).
+ACCEPTED_HANCOM_TARGETS = frozenset({"HWP2018", "HWP201X", "MS_WORD"})
 # hh:head version: 1.4 was the original measured baseline; current Hancom emits
-# 1.5 (our Skeleton.hwpx is 1.5). Accept both measured baselines.
-ACCEPTED_HEAD_VERSIONS = frozenset({"1.4", "1.5"})
+# 1.5 (our Skeleton.hwpx is 1.5). 1.1 and 1.2 are what Hancom 2014 to 2022 wrote
+# (version.xml appVersion 9.6, 10.0, 11.0): 100 of 3,595 public documents agencies
+# posted in 2025-2026, all of which Hancom 2024 opens. Counted over 11,470 documents Hancom
+# wrote: 1.0 (2), 1.1 (80), 1.2 (20), 1.31 (39), 1.4 (1,577), 1.5 (9,752); there is no "1.3".
+# Up to 1.2 the roots carry no ``hwpunitchar`` declaration, from 1.31 on they all do.
+ACCEPTED_HEAD_VERSIONS = frozenset({"1.0", "1.1", "1.2", "1.31", "1.4", "1.5"})
 
 _XML_DECLARATION_RE = re.compile(rb"^<\?xml\s+([^?]*?)\?>", re.IGNORECASE)
 _STANDALONE_YES_RE = re.compile(rb"\bstandalone\s*=\s*(['\"])yes\1", re.IGNORECASE)
@@ -131,6 +137,9 @@ class PackageValidationIssue:
     part_name: str
     message: str
     level: IssueLevel = "error"
+    #: A name for the kind of problem that stays the same when the message is reworded, such as
+    #: ``table-row-count``; ``None`` for a kind that has no name yet.
+    code: str | None = None
 
     @property
     def is_error(self) -> bool:
@@ -374,6 +383,12 @@ def _has_standalone_yes_declaration(payload: bytes) -> bool:
     return bool(match and _STANDALONE_YES_RE.search(match.group(1)))
 
 
+#: Root declarations a Hancom release before the namespace existed does not write.  Agencies still post
+#: documents saved that way and Hancom 2024 opens them (100 of 3,595 public documents collected
+#: 2026-12 lack ``hwpunitchar`` only), so leaving one out is not reported; binding it to another URI is.
+_ROOT_NAMESPACES_OLDER_HANCOM_LEAVES_OUT = frozenset({"hwpunitchar"})
+
+
 def _check_hwpml_compat_root(
     issues: list[PackageValidationIssue],
     part_name: str,
@@ -399,6 +414,7 @@ def _check_hwpml_compat_root(
         prefix
         for prefix, uri in HWPML_COMPAT_ROOT_NAMESPACES.items()
         if declared.get(prefix) != uri
+        and not (prefix in _ROOT_NAMESPACES_OLDER_HANCOM_LEAVES_OUT and prefix not in declared)
     ]
     if missing:
         _error(
@@ -461,6 +477,8 @@ def _simple_paragraph_text(paragraph: ET.Element) -> str | None:
         for run_child in child:
             run_child_name = _local_name(run_child).lower()
             if run_child_name == "t":
+                if holds_tracked_deletion_mark(run_child):
+                    return None
                 pieces.append("".join(run_child.itertext()))
             elif run_child_name in {"tab", "linebreak", "hyphen", "nbspace"}:
                 pieces.append(" ")
@@ -513,6 +531,10 @@ def _check_line_seg_tail_coverage(
     :func:`narrowed_char_shapes`), so a valid cache of small glyphs is kept.
     """
 
+    # A cache of any number of lines is judged.  Hancom 2024 for Windows was seen to trust only a
+    # cache of one line (108 of 108) and to lay a longer one out again (418 of 418), but Hancom for
+    # macOS 12.30 draws from a cache of two or more lines as well (64 of 64 documents whose header
+    # says trackchageConfig flags="56", the value Hancom's own documents carry).
     last: tuple[int, int, int] | None = None
     for seg in line_segs:
         try:
@@ -528,8 +550,12 @@ def _check_line_seg_tail_coverage(
     last_pos, horzsize, textheight = last
     if horzsize <= 0 or textheight <= 0 or not 0 <= last_pos <= len(text):
         return
-    tail = text[last_pos:]
-    if len(tail) < _STALE_TAIL_MIN_CHARS:
+    # Spaces at a line's end hang past it and take no room, and a run of one mark (a dotted
+    # leader) is far narrower than letters: Hancom 2024 keeps such tails on the cached line and
+    # writes the same cache again on re-save (the only 3 of 661,107 paragraphs it saved that
+    # measured past the factor).  So the tail is judged by its letters and digits.
+    tail = text[last_pos:].rstrip()
+    if sum(1 for char in tail if char.isalnum()) < _STALE_TAIL_MIN_CHARS:
         return
     from hwpx.form_fit.measure import estimate_text_width
 
@@ -561,8 +587,8 @@ def squeezed_paragraph_shapes(header_root: ET.Element | None) -> frozenset[str]:
 
 def narrowed_char_shapes(header_root: ET.Element | None) -> dict[str, float]:
     """The character shapes whose glyphs Hancom lays out narrower than their size, by id: the smallest share
-    of the size over their scripts, 상대 크기 (``hh:relSz``) times 장평 (``hh:ratio``); shapes at full width
-    or wider are left out."""
+    of the size over their scripts, 상대 크기 (``hh:relSz``) times 장평 (``hh:ratio``) less a 자간
+    (``hh:spacing``) below 0; shapes at full width or wider are left out."""
 
     if header_root is None:
         return {}
@@ -572,14 +598,17 @@ def narrowed_char_shapes(header_root: ET.Element | None) -> dict[str, float]:
             continue
         sizes = next((node for node in shape if _local_name(node) == "relSz"), None)
         ratios = next((node for node in shape if _local_name(node) == "ratio"), None)
+        spacings = next((node for node in shape if _local_name(node) == "spacing"), None)
         share = 1.0
         for script in ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user"):
             try:
                 size = int(sizes.get(script, 100)) if sizes is not None else 100
                 ratio = int(ratios.get(script, 100)) if ratios is not None else 100
+                # 자간 below 0 draws each glyph that share of its size closer to the next
+                spacing = min(int(spacings.get(script, 0)), 0) if spacings is not None else 0
             except ValueError:
                 continue
-            share = min(share, size * ratio / 10000)
+            share = min(share, size * ratio / 10000 + spacing / 100)
         if share < 1.0:
             shares[shape.get("id") or ""] = max(share, 0.01)
     return shares
@@ -1051,6 +1080,72 @@ def _check_required_table_structure(
     rows = _children_by_local(table, "tr")
     if not rows or any(not _children_by_local(row, "tc") for row in rows):
         _error(issues, part_name, "hp:tbl has a missing hp:tr or hp:tc; Hancom refuses to open the document")
+        return
+    problem = _table_grid_problem(table, rows)
+    if problem is not None:
+        _error(issues, part_name, problem)
+
+
+def _whole_number(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+def _table_grid_problem(table: ET.Element, rows: list[ET.Element]) -> str | None:
+    """Return what in the table's grid Hancom does not open, or ``None``.
+
+    Measured on Hancom 2024 with one value changed in tables Hancom wrote (2026-12-10, 40 documents
+    each): a ``rowCnt`` that is not the number of rows is refused on open; a ``colCnt`` that is not
+    the number of columns the cells reach, a cell whose span runs past the grid and two cells at one
+    address open and then fail or never finish laying the table out.  One message for one table: the first one found.
+    """
+
+    row_count = _whole_number(table.get("rowCnt"))
+    column_count = _whole_number(table.get("colCnt"))
+    if row_count is None or column_count is None:
+        return None  # a missing count is reported above; a count that is no number, by the schema
+    if row_count != len(rows):
+        return (
+            f"hp:tbl rowCnt is {row_count} and the table has {len(rows)} hp:tr (table-row-count); "
+            "Hancom refuses to open the document"
+        )
+    taken: set[tuple[int, int]] = set()
+    reach = 0
+    for row in rows:
+        for cell in _children_by_local(row, "tc"):
+            address = _first_child_by_local(cell, "cellAddr")
+            span = _first_child_by_local(cell, "cellSpan")
+            if address is None or span is None:
+                continue  # reported by the checks for the cell's parts
+            column = _whole_number(address.get("colAddr"))
+            row_index = _whole_number(address.get("rowAddr"))
+            if column is None or row_index is None or column < 0 or row_index < 0:
+                continue
+            across = max(_whole_number(span.get("colSpan")) or 1, 1)
+            down = max(_whole_number(span.get("rowSpan")) or 1, 1)
+            if column + across > column_count or row_index + down > row_count:
+                return (
+                    f"hp:tc at row {row_index}, column {column} spans {down} by {across} cells, past the "
+                    f"table's {row_count} rows and {column_count} columns (table-cell-outside-grid); "
+                    "Hancom fails or never finishes laying out the table"
+                )
+            if (row_index, column) in taken:
+                return (
+                    f"two hp:tc have the address row {row_index}, column {column} (table-cell-address-twice); "
+                    "Hancom never finishes laying out the table"
+                )
+            taken.add((row_index, column))
+            reach = max(reach, column + across)
+    if taken and reach != column_count:
+        return (
+            f"hp:tbl colCnt is {column_count} and its cells reach {reach} columns (table-column-count); "
+            "Hancom fails or never finishes laying out the table"
+        )
+    return None
 
 
 def _picture_rect_problem(picture: Any) -> str | None:
@@ -1078,6 +1173,11 @@ def _picture_rect_problem(picture: Any) -> str | None:
         return None
     width, height = max(xs) - min(xs), max(ys) - min(ys)
     if not width or not height:
+        # A picture sized 1 by 1 was never to be seen: Hancom 2024 writes its points at one place
+        # itself, and its PDF is the same with the picture taken out.
+        size = next((child for child in picture if _local_name(child) == "sz"), None)
+        if size is not None and size.get("width") in ("0", "1") and size.get("height") in ("0", "1"):
+            return None
         return PICTURE_RECT_EMPTY_MESSAGE
     if abs(min(xs[0], xs[3])) >= width or abs(min(ys[0], ys[1])) >= height:
         return PICTURE_RECT_OFF_IMAGE_MESSAGE
@@ -1252,14 +1352,40 @@ def _unpaired_field_end_hint(root: ET.Element, end: ET.Element) -> str:
     )
 
 
+_CODE_IN_MESSAGE = re.compile(r"\(([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\)")
+
+#: The codes of messages that do not carry theirs in brackets, by the words that begin or mark them.
+_CODES_BY_WORDS: tuple[tuple[str, str], ...] = (
+    ("stale lineseg textpos", "line-cache-out-of-range"),
+    ("lineseg cache lacks lines", "line-cache-stale"),
+    ("does not resolve any section parts", "section-not-listed"),
+    ("no section parts found", "section-not-listed"),
+    ("malformed XML", "unreadable"),
+    ("root namespace declarations", "package-form"),
+    ('standalone="yes"', "package-form"),
+    ("must be the first ZIP entry", "package-form"),
+    ("must use ZIP_STORED", "package-form"),
+    ("manifest href missing from archive", "manifest-part-missing"),
+    ("missing Hancom-required hp:sz", "table-size-missing"),
+    ("a master page the package does not have", "master-page-missing"),
+)
+
+
+def _issue_code(message: str) -> str | None:
+    named = _CODE_IN_MESSAGE.search(message)
+    if named is not None:
+        return named.group(1)
+    return next((code for words, code in _CODES_BY_WORDS if words in message), None)
+
+
 def _error(issues: list[PackageValidationIssue], part_name: str, message: str) -> None:
-    issues.append(PackageValidationIssue(part_name, message, "error"))
+    issues.append(PackageValidationIssue(part_name, message, "error", _issue_code(message)))
 
 
 def _warning(
     issues: list[PackageValidationIssue], part_name: str, message: str
 ) -> None:
-    issues.append(PackageValidationIssue(part_name, message, "warning"))
+    issues.append(PackageValidationIssue(part_name, message, "warning", _issue_code(message)))
 
 
 def _safe_read(
@@ -1551,12 +1677,24 @@ def _resolve_section_paths(
         ]
         if fallback_sections:
             resolved_section_paths = fallback_sections
-            _warning(
-                issues,
-                selected_rootfile.full_path,
-                "manifest spine does not resolve any section parts; engine will fall back "
-                "to filename-based section discovery",
-            )
+            # Measured on Hancom 2024 (2026-12-10, 40 documents with the section's manifest item
+            # removed): none opens.  This reader still finds the sections by their file names.
+            # A manifest this reader finds no item in at all (another namespace spelling) was
+            # not measured, and stays the warning it was.
+            if relationships.items:
+                _error(
+                    issues,
+                    selected_rootfile.full_path,
+                    "manifest spine does not resolve any section parts; engine will fall back "
+                    "to filename-based section discovery, and Hancom refuses to open the document",
+                )
+            else:
+                _warning(
+                    issues,
+                    selected_rootfile.full_path,
+                    "manifest spine does not resolve any section parts; engine will fall back "
+                    "to filename-based section discovery",
+                )
         else:
             resolved_section_paths = []
             _error(
@@ -1784,7 +1922,7 @@ def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidation
     except BadZipFile:
         return PackageValidationReport(
             checked_parts=(),
-            issues=(PackageValidationIssue("archive", "not a valid ZIP archive"),),
+            issues=(PackageValidationIssue("archive", "not a valid ZIP archive", "error", "unreadable"),),
         )
 
     with archive as zf:

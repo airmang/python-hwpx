@@ -23,7 +23,7 @@ def _write_archive(self, zf: ZipFile) -> None:
         self._write_zip_entry(zf, name, self._files[name], ZIP_DEFLATED)
 ```
 
-원본이 mimetype을 압축해서 저장했더라도, 저장 시 무조건 STORED로 다시 씁니다. 검증기 `src/hwpx/tools/package_validator.py`는 세 조건을 하드 에러로 잡습니다: mimetype 값이 `application/hwp+zip`인가, mimetype이 첫 엔트리인가, `ZIP_STORED`인가.
+원본이 mimetype을 압축해서 저장했더라도, 저장 시 무조건 STORED로 다시 씁니다. 검증기 `src/hwpx/tools/package_validator.py`는 mimetype 값이 `application/hwp+zip`이 아니면 에러로 잡습니다. mimetype이 첫 엔트리가 아니거나 `ZIP_STORED`가 아닌 것은 7.2.0부터 경고입니다(한/글이 그런 파일을 열고 스스로도 저장하므로 `validate_package(...).ok`는 `True`로 남습니다).
 
 수리 경로도 같습니다 — `src/hwpx/tools/repair.py`의 `_ordered_entries`가 mimetype을 맨 앞으로 옮기고, 없거나 중복이면 거부합니다. `repair_repack`은 mimetype이 STORED가 아니었으면 "재정렬됨"으로 리포트합니다.
 
