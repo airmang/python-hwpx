@@ -1078,9 +1078,9 @@ def _table_grid_problem(table: ET.Element, rows: list[ET.Element]) -> str | None
     """Return what in the table's grid Hancom does not open, or ``None``.
 
     Measured on Hancom 2024 with one value changed in tables Hancom wrote (2026-12-10, 40 documents
-    each): a ``rowCnt`` that is not the number of rows is refused on open; a ``colCnt`` smaller than
-    the cells reach, a cell whose span runs past the grid and two cells at one address open and then
-    fail or never finish laying the table out.  One message for one table: the first one found.
+    each): a ``rowCnt`` that is not the number of rows is refused on open; a ``colCnt`` that is not
+    the number of columns the cells reach, a cell whose span runs past the grid and two cells at one
+    address open and then fail or never finish laying the table out.  One message for one table: the first one found.
     """
 
     row_count = _whole_number(table.get("rowCnt"))
@@ -1093,6 +1093,7 @@ def _table_grid_problem(table: ET.Element, rows: list[ET.Element]) -> str | None
             "Hancom refuses to open the document"
         )
     taken: set[tuple[int, int]] = set()
+    reach = 0
     for row in rows:
         for cell in _children_by_local(row, "tc"):
             address = _first_child_by_local(cell, "cellAddr")
@@ -1117,6 +1118,12 @@ def _table_grid_problem(table: ET.Element, rows: list[ET.Element]) -> str | None
                     "Hancom never finishes laying out the table"
                 )
             taken.add((row_index, column))
+            reach = max(reach, column + across)
+    if taken and reach != column_count:
+        return (
+            f"hp:tbl colCnt is {column_count} and its cells reach {reach} columns (table-column-count); "
+            "Hancom fails or never finishes laying out the table"
+        )
     return None
 
 

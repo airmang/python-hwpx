@@ -62,6 +62,7 @@ def test_the_unchanged_document_passes() -> None:
         (_once(r'rowCnt="3"', 'rowCnt="4"'), "(table-row-count)"),
         (_once(r'rowCnt="3"', 'rowCnt="2"'), "(table-row-count)"),
         (_once(r'colCnt="3"', 'colCnt="2"'), "(table-cell-outside-grid)"),
+        (_once(r'colCnt="3"', 'colCnt="4"'), "(table-column-count)"),
         (_once(r'colSpan="1"', 'colSpan="4"'), "(table-cell-outside-grid)"),
         (_once(r'rowSpan="1"', 'rowSpan="5"'), "(table-cell-outside-grid)"),
         (_once(r'colAddr="1" rowAddr="0"', 'colAddr="0" rowAddr="0"'), "(table-cell-address-twice)"),

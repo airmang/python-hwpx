@@ -41,8 +41,8 @@
 - 검증 함수가 한/글 2024(13.0.0.653)의 실제 동작과 어긋나던 판정을 고쳤다. 한/글이 저장한 문서에서 값 하나를 바꾼 결함
   문서 1,184개와, 한/글이 여는 문서 5,757개(공공기관 게시 문서 3,595개 포함)로 견주었다. 공개 API 형태는 그대로다.
   - `validate_package`가 한/글이 열지 못하거나 표 배치를 끝내지 못하는 표를 오류로 알린다: `rowCnt`가 행 수와 다른 표
-    (`table-row-count`), 병합이 표 밖으로 나가는 칸(`table-cell-outside-grid`), 같은 주소를 가진 두 칸
-    (`table-cell-address-twice`). 전에는 통과시켰다. `validate_editor_open_safety`와 저장도 이 문서를 막는다. 한/글이 여는
+    (`table-row-count`), `colCnt`가 칸들이 차지한 열 수와 다른 표(`table-column-count`), 병합이 표 밖으로 나가는 칸
+    (`table-cell-outside-grid`), 같은 주소를 가진 두 칸(`table-cell-address-twice`). 전에는 통과시켰다. `validate_editor_open_safety`와 저장도 이 문서를 막는다. 한/글이 여는
     문서의 표 53,268개에는 해당이 없다.
   - 목록(manifest)에 구역이 없는 문서는 한/글이 열지 못하므로 경고가 아니라 오류다.
   - 옛 한/글(2014~2022)이 저장해 루트에 `hwpunitchar` 선언이 없거나 `hh:head` 버전이 1.1·1.2인 문서를 더는 알리지 않는다
