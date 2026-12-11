@@ -15,7 +15,9 @@ from hwpx.errors import HwpxValueError
 
 
 def test_percent_is_as_wide_as_hangul_saved_it() -> None:
-    assert measure_equation("95%", base_unit=900).width >= 1650
+    # 1650 at 900 is the HYhwpEQ box, the font of those documents; HancomEQN's is 1575 (Hangul 2024, issue 973).
+    assert _measure("95%", 900, "HYhwpEQ").width == 1650
+    assert measure_equation("95%", base_unit=900).width == 1575
     # 2361 is the HYhwpEQ box; in HancomEQN the percent sign is 75 narrower (Hangul 2024 saved 2286).
     assert _measure("95``%`", 1100, "HYhwpEQ").width == 2361
     assert measure_equation("95``%`", base_unit=1100).width == 2286
@@ -23,7 +25,8 @@ def test_percent_is_as_wide_as_hangul_saved_it() -> None:
 
 
 def test_root_without_of_is_measured_as_a_square_root() -> None:
-    assert measure_equation("root5", base_unit=900).width >= 1503
+    assert _measure("root5", 900, "HYhwpEQ").width == 1503  # Hangul 2024 saved ``sqrt 5`` so; 1203 in HancomEQN
+    assert measure_equation("root5", base_unit=900).width == 1203
     assert measure_equation("root5").width == measure_equation("sqrt 5").width
     # With ``of`` the first atom is the index: a long one overhangs the sign, a short one sits in its notch.
     assert measure_equation("root {123} of {x}").width > measure_equation("sqrt {x}").width
