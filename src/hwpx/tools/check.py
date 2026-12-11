@@ -158,11 +158,11 @@ _CONTENT_LOSS_CODES = frozenset({
 _REPAIRED_CODES = frozenset({"table-size-missing", "master-page-missing"})
 
 
-def _package_findings(report: Any) -> list[CheckFinding]:
+def _package_findings(issues: Any) -> list[CheckFinding]:
     from .package_validator import EDITOR_OPEN_ADVISORY_ERROR_MARKERS
 
     findings: list[CheckFinding] = []
-    for issue in report.issues:
+    for issue in issues:
         code = issue.code
         level: Level
         if any(words in issue.message for words in _SIZE_LIMIT_WORDS):
@@ -326,12 +326,54 @@ def _read(source: str | Path | bytes | BinaryIO) -> bytes:
     return source.read()
 
 
-def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-loss") -> CheckReport:
+def _protection(data: bytes) -> str | None:
+    """``"password"`` or ``"distribution"`` for a package whose manifest declares encrypted parts."""
+
+    from ..opc.security import ArchiveReader, _protection_kind
+
+    try:
+        with ArchiveReader(data) as reader:
+            names = set(reader.names())
+            manifest = reader.read("META-INF/manifest.xml") if "META-INF/manifest.xml" in names else None
+            package = reader.read("Contents/content.hpf") if "Contents/content.hpf" in names else None
+    except Exception:  # noqa: BLE001 - not a readable package: the ordinary path says what is wrong
+        return None
+    return _protection_kind(manifest, package)
+
+
+#: What an encrypted document gets in place of a verdict, by the kind of protection.
+_ENCRYPTED_NOTES = {
+    "password": (
+        "encrypted-password",
+        "the document is protected with a password, so its content was not checked; give the password "
+        "to check(..., password=...) to check what is inside",
+    ),
+    "distribution": (
+        "encrypted-distribution",
+        "the document is a distribution (배포용) document, so its content was not checked; this library "
+        "cannot read one",
+    ),
+}
+_ENCRYPTED_PART_WORDS = "encrypted part"
+
+
+def check(
+    source: str | Path | bytes | BinaryIO,
+    *,
+    fail_on: Level = "content-loss",
+    password: str | None = None,
+) -> CheckReport:
     """Check the HWPX document *source* (a path, bytes or a binary stream) and grade what is found.
 
     The document is not changed.  A document too damaged to read gives a ``cannot-open`` finding
     with the code ``unreadable``; this function raises only for a *source* that is no file
     (``OSError``) or an unknown *fail_on* (``ValueError``).
+
+    An encrypted document is not a failure: Hancom opens it for whoever holds the password.  Its
+    content cannot be read here, so the report carries a note (``encrypted-password`` or
+    ``encrypted-distribution``), lists the checks as not run and is not ``complete``.  With the
+    right *password* a password-protected document is decrypted in memory and checked like any
+    other; a wrong one leaves the note, with the reason.
     """
 
     if fail_on not in _RANK:
@@ -341,6 +383,25 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     data = _read(source)
     findings: list[CheckFinding] = []
     runs: list[CheckRun] = []
+
+    protection = _protection(data)
+    if protection is not None:
+        code, message = _ENCRYPTED_NOTES[protection]
+        refused: str | None = None
+        if protection == "password" and password is not None:
+            try:
+                from ..document import HwpxDocument
+
+                opened = HwpxDocument.open(data, password=password)
+                try:
+                    data = opened.to_bytes()
+                finally:
+                    opened.close()
+                protection = None
+            except Exception as exc:  # noqa: BLE001 - a wrong password, or content that does not decrypt
+                refused = f"{type(exc).__name__}: {exc}"
+        if protection is not None:
+            return _encrypted_report(data, code, message, refused, fail_on)
 
     def run(name: str, look: Any, *args: Any) -> None:
         try:
@@ -353,7 +414,7 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     from .package_validator import validate_package
 
     try:
-        findings.extend(_package_findings(validate_package(data)))
+        findings.extend(_package_findings(validate_package(data).issues))
         runs.append(CheckRun("package", True))
     except Exception as exc:  # noqa: BLE001 - reported as a finding
         findings.append(_unreadable(exc))
@@ -387,6 +448,34 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     unique = list(dict.fromkeys(_finding_key(finding) for finding in findings))
     by_key = {_finding_key(finding): finding for finding in reversed(findings)}
     ordered = sorted((by_key[key] for key in unique), key=lambda finding: _RANK[finding.level])
+    return CheckReport(findings=tuple(ordered), fail_on=fail_on, checks=(*runs, *_NEVER_RUN))
+
+
+def _encrypted_report(data: bytes, code: str, message: str, refused: str | None, fail_on: Level) -> CheckReport:
+    """The report of a document whose content stays encrypted: what is readable is graded, the
+    rest is listed as not looked at."""
+
+    from .package_validator import validate_package
+
+    findings: list[CheckFinding] = []
+    runs: list[CheckRun] = []
+    try:
+        report = validate_package(data)
+    except Exception as exc:  # noqa: BLE001 - reported as a finding
+        findings.append(_unreadable(exc))
+        runs.append(CheckRun("package", False, f"{type(exc).__name__}: {exc}"))
+    else:
+        plain = [issue for issue in report.issues if not issue.message.startswith(_ENCRYPTED_PART_WORDS)]
+        findings.extend(_package_findings(plain))
+        runs.append(CheckRun("package", False, "only the parts that are not encrypted were looked at"))
+    if refused is not None:
+        message = f"{message} (the password given did not open it: {refused})"
+    findings.append(CheckFinding(code=code, level="note", message=message))
+    runs.extend(
+        CheckRun(name, False, "the document is encrypted")
+        for name in ("schema", "references", "table-layout", "pictures")
+    )
+    ordered = sorted(findings, key=lambda finding: _RANK[finding.level])
     return CheckReport(findings=tuple(ordered), fail_on=fail_on, checks=(*runs, *_NEVER_RUN))
 
 

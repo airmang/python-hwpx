@@ -47,6 +47,8 @@ hwpx-page-guard --reference sample.hwpx --output edited.hwpx
 
 `hwpx-check`는 패키지·스키마·참조·표 배치 검사를 한 번에 돌리고, 항목마다 한/글 2024에서 실제로 벌어지는 일로 등급을 붙입니다: `cannot-open`(열지 못함), `content-loss`(열리지만 내용 일부가 보이지 않음), `repaired`(한/글이 고쳐 읽음), `note`(차이 없음). 앞의 둘이 없으면 통과입니다. 한/글로 문서를 열어 보지는 않으며, 돌리지 못한 검사는 `not checked:` 줄에 사유와 함께 나옵니다. 파이썬에서는 `from hwpx.tools.check import check`로 같은 결과(`report.ok`, `report.findings`, `report.checks`, `report.to_dict()`)를 받습니다. 다른 도구가 만든 HWPX를 검증할 때는 이 명령을 쓰십시오. 문서 서식 규칙 점검은 python-hwpx-automation의 `hwpx-check-format`입니다.
 
+암호 걸린 문서와 배포용 문서는 실패가 아니라 참고 항목(`encrypted-password`, `encrypted-distribution`)으로 나오고 `report.complete`가 거짓입니다. 내용까지 점검하려면 `check(path, password="...")`로 암호를 줍니다. 배포용 문서는 풀 수 없습니다.
+
 `hwpx-page-guard`는 실제 렌더러의 쪽수를 계산하지 않고, 구조 및 텍스트 통계를 비교해 편집 전후 변화 징후를 점검하는 도구입니다.
 
 `hwpx-validate-package`는 고정 기본 경로를 전제로 두지 않고 `container.xml`과 실제 rootfile/manifest 관계를 따라가며 검사합니다. 엔진이 열 수 있는 비표준 패키지는 에러 대신 경고로 분리해 볼 수 있습니다.
