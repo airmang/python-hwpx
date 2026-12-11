@@ -1430,3 +1430,33 @@ def tables_cut_at_page_end(doc: "HwpxDocument", sections: Any = None) -> list[tu
     headers = doc.parts.headers
     roots = [(section.part_name, section.element) for section in (doc.sections if sections is None else sections)]
     return list(_cut(roots, headers[0].element if headers else None))
+
+
+def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str | None, str | None], int]:
+    """``(part name, table id)`` to least height, for each body table of *sections* that Hancom already
+    cut at a page end in the bytes the document was read with (or last saved as). A section made in
+    this session, or one whose bytes cannot be read, has none."""
+
+    from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
+
+    from ..layout.lint import tables_cut_at_page_end as _cut
+    from ..opc.xml_utils import parse_xml
+
+    package = doc._package
+    opened = getattr(package, "_opened_members", None) or {}
+    roots: list[tuple[str, Any]] = []
+    for section in sections:
+        name = section.part_name
+        data = opened.get(name)
+        if not isinstance(data, bytes):
+            continue
+        try:
+            roots.append((name, parse_xml(data)))
+        except (etree.XMLSyntaxError, ValueError):
+            continue
+    headers = doc.parts.headers
+    found: dict[tuple[str | None, str | None], int] = {}
+    for table, finding in _cut(roots, headers[0].element if headers else None):
+        key = (finding.part, table.get("id"))
+        found[key] = max(found.get(key, 0), (finding.detail or {}).get("min_height", 0))
+    return found

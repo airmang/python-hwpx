@@ -137,9 +137,17 @@ def _check_what_hancom_reads_differently(doc: "HwpxDocument") -> None:
     save_checks.warn_about_misplaced_definitions(doc, stacklevel=6)
 
 
-def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
-    """Warn when an edited section holds a table Hancom will cut at a page end (``table-taller-than-page``):
-    it is not changed here; ``doc.tables.fix_page_overflow()`` lets it run across pages."""
+def _flow_tables_grown_past_page(doc: "HwpxDocument") -> tuple[str, ...]:
+    """Let each table of an edited section that this session's edits made too tall for the page run
+    across pages, warn about it (``table-page-overflow-fixed``) and return the receipt notices.
+
+    Hancom draws a table set as a character, or set not to split, on one page and does not draw the
+    rows that start past the paper's bottom edge (Hangul 2024). A table that fits when it is made and
+    outgrows the page once rows are put in or cells filled is changed as ``doc.tables.fix_page_overflow()``
+    changes it (``treat_as_char = False``, ``page_split = "CELL"``). One the document was read with
+    already cut, and no taller now, is left as it was read and warned about (``table-taller-than-page``).
+    Sections that were not edited are not measured.
+    """
 
     import warnings
 
@@ -147,17 +155,44 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
 
     edited = [section for section in doc.sections if section.dirty]
     if not edited:
-        return
-    for table, finding in _layout.tables_cut_at_page_end(doc, edited):
+        return ()
+    cut = _layout.tables_cut_at_page_end(doc, edited)
+    if not cut:
+        return ()
+    as_read = _layout.tables_cut_as_read(doc, edited)
+    tables = doc.tables.all
+    notices: list[str] = []
+    for element, finding in cut:
         detail = finding.detail or {}
-        warnings.warn(
-            f"table {table.get('id')!r} in {finding.part} (paragraph {finding.paragraph}) is at least "
-            f"{detail.get('min_height', 0) / 7200 * 25.4:.0f} mm tall; Hancom does not split it across pages and "
-            f"cuts what does not fit the {detail.get('page_body', 0) / 7200 * 25.4:.0f} mm page body. "
-            "Call doc.tables.fix_page_overflow() before saving to let it run across pages (table-taller-than-page)",
-            UserWarning,
-            stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
+        height, body = detail.get("min_height", 0), detail.get("page_body", 0)
+        where = (
+            f"table {element.get('id')!r} in {finding.part} (paragraph {finding.paragraph}) is at least "
+            f"{height / 7200 * 25.4:.0f} mm tall"
         )
+        table = next((candidate for candidate in tables if candidate.element is element), None)
+        if table is None or as_read.get((finding.part, element.get("id")), -1) >= height:
+            warnings.warn(
+                f"{where}; Hancom does not split it across pages and cuts what does not fit the "
+                f"{body / 7200 * 25.4:.0f} mm page body. It was so when the document was read, so this save "
+                "leaves it as it is. Call doc.tables.fix_page_overflow() before saving to let it run across "
+                "pages (table-taller-than-page)",
+                UserWarning,
+                stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
+            )
+            continue
+        was = f"treat_as_char {table.treat_as_char}, page_split {table.page_split!r}"
+        if table.treat_as_char:
+            table.treat_as_char = False
+        if table.page_split != "CELL":
+            table.page_split = "CELL"
+        message = (
+            f"{where}, more than the {body / 7200 * 25.4:.0f} mm page body; Hancom would have drawn it on one "
+            f"page and cut what does not fit (it was {was}). This save set it to run across pages "
+            "(treat_as_char False, page_split 'CELL') (table-page-overflow-fixed)"
+        )
+        notices.append(message)
+        warnings.warn(message, UserWarning, stacklevel=5)
+    return tuple(notices)
 
 
 def _summarize_validation_issues(issues: Sequence[Any], *, limit: int = 5) -> str:
@@ -692,7 +727,7 @@ def save(
     try:
         _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
-        _warn_about_tables_cut_at_page_end(doc)
+        flowed = _flow_tables_grown_past_page(doc)
         _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, open_safety = _build_measured(doc, reset_dirty=False)
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
@@ -768,7 +803,7 @@ def save(
         quality=report if quality is not None else None,
         editor_open_safety=open_safety,
         hwp5=hwp5 is not None,
-        notices=_later_section_settings_notices(doc),
+        notices=(*_later_section_settings_notices(doc), *flowed),
     )
 
 

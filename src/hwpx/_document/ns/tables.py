@@ -142,6 +142,8 @@ class TablesNamespace(_Namespace):
         ``treat_as_char = False``, ``page_split = "CELL"``(셀 단위로 나눔)로 바꾼다(필요한 쪽만).
         높이는 하한(칸 글이 차지하는 줄)으로 재므로 고친 표는 실제로 쪽보다 높다. 칸을 채운 뒤,
         저장하기 전에 부른다. 잘릴 표가 없으면 아무것도 바꾸지 않고 빈 튜플을 돌려준다.
+        ``doc.save()``도 고친 구역에서 이번 편집으로 쪽을 넘게 된 표를 같은 식으로 고친다. 읽을 때
+        이미 잘리던 표까지 고치려면 이 메서드를 부른다.
         """
 
         from .. import layout as _layout
