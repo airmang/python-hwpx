@@ -89,3 +89,34 @@ def test_live_check_places_a_table_as_the_lint_of_the_saved_file_does() -> None:
     live = [(f.part, f.paragraph, (f.detail or {}).get("table_id")) for _, f in _layout.tables_cut_at_page_end(doc)]
     saved = [(f.part, f.paragraph, (f.detail or {}).get("table_id")) for f in _cut(doc)]
     assert live == saved and len(live) == 1
+
+
+def test_a_cell_margin_written_as_unsigned_minus_one_adds_no_height() -> None:
+    """Two documents agencies posted hold ``4294967295`` in a cell margin; the table's least height
+    came out in the tens of billions and a table 6 cm tall was reported taller than the page."""
+
+    import re
+    import zipfile
+
+    doc = HwpxDocument.new()
+    table = doc.add_table(3, 2)
+    table.cell(0, 0).text = "a"
+    data = doc.to_bytes()
+    assert not [f for f in lint_layout(data).findings if f.code == "TABLE_TALLER_THAN_PAGE"]
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == "Contents/section0.xml":
+                text, count = re.subn(
+                    r'<hp:cellMargin left="\d+" right="\d+" top="\d+" bottom="\d+"/>',
+                    '<hp:cellMargin left="4294967295" right="4294967295" top="4294967295" bottom="4294967295"/>',
+                    payload.decode("utf-8"),
+                )
+                assert count
+                text = text.replace('hasMargin="0"', 'hasMargin="1"')
+                payload = text.encode("utf-8")
+            target.writestr(info, payload, compress_type=info.compress_type)
+
+    assert not [f for f in lint_layout(out.getvalue()).findings if f.code == "TABLE_TALLER_THAN_PAGE"]

@@ -625,11 +625,17 @@ class _LineHeights:
         if sub_list is None or sub_list.get("textDirection", "HORIZONTAL") != "HORIZONTAL":
             return 0
         margins = cell_margins_of(cell, table)
-        width = _cell_int(cell, "cellSz", "width", 0) - (margins.left + margins.right if margins is not None else 0)
+        # A margin written as a negative number kept unsigned (4294967295) is none, as a height is:
+        # two documents agencies posted gave "at least" 77,309,477,770 for a table 16,670 tall.
+        left, right, top, bottom = (
+            (0 if side >= 1 << 31 else side for side in (margins.left, margins.right, margins.top, margins.bottom))
+            if margins is not None else (0, 0, 0, 0)
+        )
+        width = _cell_int(cell, "cellSz", "width", 0) - (left + right)
         content = self._paragraphs_height([el for el in sub_list if _local_name(el) == "p"], width)
         if content is None:
             return 0
-        return content + (margins.top + margins.bottom if margins is not None else 0)
+        return content + top + bottom
 
     def _paragraphs_height(self, paragraphs: list[ET.Element], width: int) -> int | None:
         from hwpx.form_fit.measure import _line_pitch
