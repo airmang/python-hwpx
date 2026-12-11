@@ -1361,6 +1361,8 @@ _CODES_BY_WORDS: tuple[tuple[str, str], ...] = (
     ("must be the first ZIP entry", "package-form"),
     ("must use ZIP_STORED", "package-form"),
     ("manifest href missing from archive", "manifest-part-missing"),
+    ("missing Hancom-required hp:sz", "table-size-missing"),
+    ("a master page the package does not have", "master-page-missing"),
 )
 
 

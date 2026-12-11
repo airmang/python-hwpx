@@ -149,9 +149,11 @@ _SIZE_LIMIT_WORDS = ("size limit", "compression ratio exceeds", "too many entrie
 _CONTENT_LOSS_CODES = frozenset({
     "line-cache-stale", "picture-rect-missing", "picture-rect-empty", "picture-rect-off-image",
 })
-#: Codes of package errors Hancom opens the document with and sets right by itself: a line cache of
-#: two or more lines whose positions pass the text is laid out again (110 of 110 documents).
-_REPAIRED_CODES = frozenset({"line-cache-out-of-range"})
+#: Codes of package errors Hancom 2024 opens the document with and sets right by itself, its PDF the
+#: same as the sound document's: a line cache of two or more lines whose positions pass the text is
+#: laid out again (110 of 110 documents); a table without its ``hp:sz`` gets one on saving (10 of
+#: 10); a reference to a master page the package lacks is dropped on saving (10 of 10).
+_REPAIRED_CODES = frozenset({"line-cache-out-of-range", "table-size-missing", "master-page-missing"})
 
 
 def _package_findings(report: Any) -> list[CheckFinding]:

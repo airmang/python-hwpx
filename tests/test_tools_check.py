@@ -247,3 +247,13 @@ def test_a_schema_warning_is_a_note_and_the_schema_check_ran() -> None:
     assert any(run.name == "schema" and run.ran for run in report.checks), report.checks
     assert "schema-deviation" in {finding.code for finding in report.at("note")}
     assert report.ok
+
+
+def test_a_table_without_its_size_is_repaired_by_hancom() -> None:
+    document = _with_part(_document(), SECTION, r"<hp:sz [^>]*/>", "")
+
+    report = check(document)
+
+    assert "table-size-missing" in {finding.code for finding in report.at("repaired")}, report.findings
+    assert not report.at("cannot-open")
+    assert report.ok and not check(document, fail_on="repaired").ok
