@@ -1432,7 +1432,7 @@ def tables_cut_at_page_end(doc: "HwpxDocument", sections: Any = None) -> list[tu
     return list(_cut(roots, headers[0].element if headers else None))
 
 
-def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str, str | None], int]:
+def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str | None, str | None], int]:
     """``(part name, table id)`` to least height, for each body table of *sections* that Hancom already
     cut at a page end in the bytes the document was read with (or last saved as). A section made in
     this session, or one whose bytes cannot be read, has none."""
@@ -1455,7 +1455,7 @@ def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str, st
         except (etree.XMLSyntaxError, ValueError):
             continue
     headers = doc.parts.headers
-    found: dict[tuple[str, str | None], int] = {}
+    found: dict[tuple[str | None, str | None], int] = {}
     for table, finding in _cut(roots, headers[0].element if headers else None):
         key = (finding.part, table.get("id"))
         found[key] = max(found.get(key, 0), (finding.detail or {}).get("min_height", 0))
