@@ -257,6 +257,35 @@ def test_gross_cell_overflow_is_caught():
     assert not hard.ok
 
 
+def test_a_cell_an_editor_laid_out_is_not_estimated():
+    """A cell whose paragraphs carry line caches is as Hancom drew it: Hancom breaks a run that does
+    not fit inside the run and grows the row, so documents it saved drew thousands of overflow
+    warnings. The same cell edited through the library (its cache removed) is still estimated."""
+
+    token = "WWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+    doc = HwpxDocument.new(empty_first_line=True)
+    table = doc.add_table(1, 1)
+    table.cell(0, 0).set_size(width=3000)
+    table.set_cell_text(0, 0, token)
+    edited = _bytes(doc)
+    assert any(f.code == OVERFLOW_RISK for f in lint_layout(edited).warnings)
+
+    def as_hancom_saved_it(root):  # the token broken over lines of the cell's width
+        cell = next(el for el in root.iter() if el.tag.endswith("}tc"))
+        para = next(el for el in cell.iter() if el.tag.endswith("}p"))
+        ns = para.tag.rsplit("}", 1)[0].lstrip("{")
+        cache = etree.SubElement(para, f"{{{ns}}}linesegarray")
+        for line in range(7):
+            etree.SubElement(cache, f"{{{ns}}}lineseg", {
+                "textpos": str(4 * line), "vertpos": str(1600 * line), "vertsize": "1000", "textheight": "1000",
+                "baseline": "850", "spacing": "600", "horzpos": "0", "horzsize": "1980", "flags": "393216",
+            })
+
+    laid_out = _inject_section0(edited, as_hancom_saved_it)
+    report = lint_layout(laid_out, overflow_policy="fail")
+    assert not [f for f in report.findings if f.code in (OVERFLOW_RISK, FIELD_OVERFLOW)], report.findings
+
+
 def test_vertical_balloon_long_hangul_is_warned_not_failed():
     # The headline FormFit defect: breakable Korean that needs far more lines than
     # the cell's height budgets for. Hancom grows the row (no open-unsafe defect),
