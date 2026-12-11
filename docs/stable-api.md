@@ -135,7 +135,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 425 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
 | `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 219 · enum 값 10 | 664 |
-| 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 71 |
+| 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 72 |
 <!-- public-surface-lock:end -->
 
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
@@ -390,7 +390,8 @@ MCP `analyze_form_fill`/`apply_form_fill`/`verify_form_fill`).
 |---|---|---|
 | ZIP이 아님·잘린 파일·빈 파일 | `HwpxArchiveError` | `zipfile.BadZipFile` |
 | 압축 데이터 손상 | `HwpxCompressedDataError` | `zlib.error` |
-| 깨진 XML 파트, 암호가 걸린 HWPX | `HwpxXmlSyntaxError`(`part_name`) | `lxml.etree.XMLSyntaxError` |
+| 깨진 XML 파트, 암호 없이 연 암호·배포용 HWPX | `HwpxXmlSyntaxError`(`part_name`) | `lxml.etree.XMLSyntaxError` |
+| `password=`로 열지 못한 암호 HWPX(틀린 암호 `open-password-wrong`, `cryptography` 없음 `open-crypto-missing`, 읽지 못하는 암호화 방식 `open-encryption-unsupported`) | `hwpx.errors.HwpxEncryptionError` | `ValueError` |
 | `mimetype`·`container.xml`·rootfile 없음 | `HwpxStructureError` | — |
 
 7.0부터 `HwpxPackageError`(그 아래 `HwpxStructureError` 계열 모두)도 `HwpxError`를 상속해

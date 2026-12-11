@@ -137,9 +137,17 @@ def _check_what_hancom_reads_differently(doc: "HwpxDocument") -> None:
     save_checks.warn_about_misplaced_definitions(doc, stacklevel=6)
 
 
-def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
-    """Warn when an edited section holds a table Hancom will cut at a page end (``table-taller-than-page``):
-    it is not changed here; ``doc.tables.fix_page_overflow()`` lets it run across pages."""
+def _flow_tables_grown_past_page(doc: "HwpxDocument") -> tuple[str, ...]:
+    """Let each table of an edited section that this session's edits made too tall for the page run
+    across pages, warn about it (``table-page-overflow-fixed``) and return the receipt notices.
+
+    Hancom draws a table set as a character, or set not to split, on one page and does not draw the
+    rows that start past the paper's bottom edge (Hangul 2024). A table that fits when it is made and
+    outgrows the page once rows are put in or cells filled is changed as ``doc.tables.fix_page_overflow()``
+    changes it (``treat_as_char = False``, ``page_split = "CELL"``). One the document was read with
+    already cut, and no taller now, is left as it was read and warned about (``table-taller-than-page``).
+    Sections that were not edited are not measured.
+    """
 
     import warnings
 
@@ -147,17 +155,44 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
 
     edited = [section for section in doc.sections if section.dirty]
     if not edited:
-        return
-    for table, finding in _layout.tables_cut_at_page_end(doc, edited):
+        return ()
+    cut = _layout.tables_cut_at_page_end(doc, edited)
+    if not cut:
+        return ()
+    as_read = _layout.tables_cut_as_read(doc, edited)
+    tables = doc.tables.all
+    notices: list[str] = []
+    for element, finding in cut:
         detail = finding.detail or {}
-        warnings.warn(
-            f"table {table.get('id')!r} in {finding.part} (paragraph {finding.paragraph}) is at least "
-            f"{detail.get('min_height', 0) / 7200 * 25.4:.0f} mm tall; Hancom does not split it across pages and "
-            f"cuts what does not fit the {detail.get('page_body', 0) / 7200 * 25.4:.0f} mm page body. "
-            "Call doc.tables.fix_page_overflow() before saving to let it run across pages (table-taller-than-page)",
-            UserWarning,
-            stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
+        height, body = detail.get("min_height", 0), detail.get("page_body", 0)
+        where = (
+            f"table {element.get('id')!r} in {finding.part} (paragraph {finding.paragraph}) is at least "
+            f"{height / 7200 * 25.4:.0f} mm tall"
         )
+        table = next((candidate for candidate in tables if candidate.element is element), None)
+        if table is None or as_read.get((finding.part, element.get("id")), -1) >= height:
+            warnings.warn(
+                f"{where}; Hancom does not split it across pages and cuts what does not fit the "
+                f"{body / 7200 * 25.4:.0f} mm page body. It was so when the document was read, so this save "
+                "leaves it as it is. Call doc.tables.fix_page_overflow() before saving to let it run across "
+                "pages (table-taller-than-page)",
+                UserWarning,
+                stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
+            )
+            continue
+        was = f"treat_as_char {table.treat_as_char}, page_split {table.page_split!r}"
+        if table.treat_as_char:
+            table.treat_as_char = False
+        if table.page_split != "CELL":
+            table.page_split = "CELL"
+        message = (
+            f"{where}, more than the {body / 7200 * 25.4:.0f} mm page body; Hancom would have drawn it on one "
+            f"page and cut what does not fit (it was {was}). This save set it to run across pages "
+            "(treat_as_char False, page_split 'CELL') (table-page-overflow-fixed)"
+        )
+        notices.append(message)
+        warnings.warn(message, UserWarning, stacklevel=5)
+    return tuple(notices)
 
 
 def _summarize_validation_issues(issues: Sequence[Any], *, limit: int = 5) -> str:
@@ -526,7 +561,12 @@ def _resolve_grade(
     return "rebuild", False
 
 
-def _verification_summary(report: "VisualCompleteReport", *, hwp5: bool = False) -> VerificationSummary:
+def _verification_summary(
+    report: "VisualCompleteReport",
+    *,
+    hwp5: bool = False,
+    editor_open_safety: "EditorOpenSafetyReport | None" = None,
+) -> VerificationSummary:
     """Reflect what the pipeline actually ran; never fabricate a pass (§2).
 
     *hwp5* is a save that wrote HWP 5.0: the four words are about that file, not about the HWPX
@@ -541,11 +581,14 @@ def _verification_summary(report: "VisualCompleteReport", *, hwp5: bool = False)
         return VerificationSummary(
             package="passed", open_safety="not_performed", reopen="passed", visual="not_performed"
         )
-    package: VerificationValue = "passed" if report.ok else "failed"
-    open_safety: VerificationValue = "passed" if report.open_safety.ok else "failed"
-    # Open-safety validation (which includes the reopen probe) already ran during
-    # serialize and raised on failure, so reaching here means reopen passed.
-    reopen: VerificationValue = "passed"
+    # Non-refusing open-safety failures (e.g. picture-rect-missing, #938) allow the save to finish
+    # so callers can edit and repair, while still failing EditorOpenSafetyReport.ok; reflect that
+    # verdict here rather than letting the transparent quality gate fabricate a pass.
+    eos_ok = True if editor_open_safety is None else bool(editor_open_safety.ok)
+    eos_reopen_ok = True if editor_open_safety is None else bool(editor_open_safety.reopen_ok)
+    package: VerificationValue = "passed" if (report.ok and eos_ok) else "failed"
+    open_safety: VerificationValue = "passed" if (report.open_safety.ok and eos_ok) else "failed"
+    reopen: VerificationValue = "passed" if eos_reopen_ok else "failed"
     status = report.visual_complete_status
     visual: VerificationValue = (
         "passed"
@@ -578,7 +621,7 @@ def _compose_mutation_report(
         fallback_used=fallback_used,
         changed_parts=measurement.changed_parts,
         preservation=measurement.preservation,
-        verification=_verification_summary(report, hwp5=hwp5),
+        verification=_verification_summary(report, hwp5=hwp5, editor_open_safety=editor_open_safety),
         path=path,
         quality=quality,
         editor_open_safety=editor_open_safety,
@@ -684,12 +727,19 @@ def save(
     try:
         _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
-        _warn_about_tables_cut_at_page_end(doc)
+        flowed = _flow_tables_grown_past_page(doc)
         _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, open_safety = _build_measured(doc, reset_dirty=False)
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
         if path is not None:
             _warn_about_target_format(path, resolved, name_warnings)
+        if getattr(doc._package, "_opened_with_password", False):
+            import warnings
+
+            from ..opc.package import PASSWORD_DROPPED_NOTICE
+
+            # stacklevel: this, the archive-read wrapper, HwpxDocument.save
+            warnings.warn(PASSWORD_DROPPED_NOTICE, UserWarning, stacklevel=4)
         # HWP 5.0 is made from the validated HWPX parts the gate checks; it raises before
         # anything is written when the HWP 5.0 writer cannot express the document.
         hwp5 = _hwp5_bytes(archive_bytes) if resolved == "hwp" else None
@@ -760,7 +810,7 @@ def save(
         quality=report if quality is not None else None,
         editor_open_safety=open_safety,
         hwp5=hwp5 is not None,
-        notices=_later_section_settings_notices(doc),
+        notices=(*_later_section_settings_notices(doc), *flowed),
     )
 
 
@@ -781,6 +831,7 @@ def _judge_target(
         opened_from=getattr(doc, "_hwp5_source_path", None),
         conversion_report=getattr(doc, "_hwp5_report", None),
         stated=stated,
+        password_source=getattr(doc._package, "_password_source_path", None),
     )
 
 

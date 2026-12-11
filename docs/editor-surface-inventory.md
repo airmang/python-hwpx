@@ -108,7 +108,7 @@ support-matrix.md` · `docs/coverage-ledger.json`)과 OWPML 스키마 ·
 | 라이선스 표시(CCL) | 저작 api | 지원 매트릭스 「라이선스 표시(CCL)」(`Parse·Create`) · capabilities 영역 `license-mark` · 위치 `doc.parts` | 미실측 |
 | 문서 옵션·호환성 | 저작 api | 지원 매트릭스 「문서 옵션·호환성」(`Parse·Preserve·Edit·Render-verified`) · capabilities 영역 `document-options-compatibility` · 위치 `doc.parts` | Render-verified |
 | 문서 정보(메타데이터) | 저작 api | 지원 매트릭스 「문서 정보(메타데이터)」(`Parse·Edit·Render-verified`) · capabilities 영역 `document-metadata` · 위치 `doc.parts` | Render-verified |
-| 암호화 HWPX | 없음(거부) | 지원 매트릭스 「암호화 HWPX」(`Unsupported-and-rejected`) · capabilities 영역 `encrypted-hwpx` · 위치 미지원 | 해당없음(의도적 거부, 실측으로 확인) |
+| 암호화 HWPX | 읽기만 | 지원 매트릭스 「암호화 HWPX」(`Parse (문서 암호, `password=`)`) · capabilities 영역 `encrypted-hwpx` · 위치 문서 암호는 읽기(`password=`), 배포용은 미지원 | 미실측 |
 
 ### 레이아웃
 

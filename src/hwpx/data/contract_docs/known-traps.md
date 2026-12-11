@@ -37,7 +37,7 @@
   `add_ellipse`를 쓰라.
 - **텍스트를 갈아 끼우면 lineseg 캐시가 무효다.** 스플라이스 계열은 편집 문단의
   `<hp:linesegarray>`를 스스로 떨군다(안 떨구면 한컴이 옛 줄 자리에 새 글자를
-  그려 겹침이 생긴다). 직접 XML을 만질 때도 같은 규칙을 지켜야 한다. 떠 있는 개체를
+  그려 겹침이 생긴다). 엔진 밖에서 파일의 XML을 고칠 때도 같은 규칙을 지켜야 한다. 떠 있는 개체를
   돌리거나 늘이거나 옮기거나 지우면 엔진은 개체가 걸린 문단의 캐시만 떨군다. 개체를
   피해 흐르던 주변 문단의 캐시는 남지만, 한/글은 그것을 믿지 않고 다시 배치한다
   (rotate12 check17, 2026-11-17: 어울림·자리 차지 그림 19가지 조작에서 주변 캐시를
@@ -45,8 +45,9 @@
   직접 XML로 줄바꿈(`<hp:lineBreak/>`)을 넣고 캐시를 남기면 한/글은 줄바꿈을 그리지 않는다
   (2026-12-02 Mac 한/글). 그래서 저장(`save`·`to_bytes`)은 바뀐 구역에서 캐시가 텍스트와 맞지 않음이
   드러난 문단(줄바꿈보다 줄이 적거나, 줄이 텍스트 끝 너머에서 시작)의 캐시를 떨구고 `UserWarning`
-  (`stale-line-cache-dropped`)으로 알린다. 텍스트만 같은 길이로 바꾼 경우는 드러나지 않으니 직접 떨군다
-  (`paragraph.clear_layout_cache()`).
+  (`stale-line-cache-dropped`)으로 알린다. 7.3.0부터는 연 문서의 `.element`로 텍스트만
+  같은 길이로 바꾼 경우에도 저장이 그 문단의 캐시를 떨군다(읽을 때와 내용이 달라진 문단의 캐시는 남기지 않는다).
+  캐시를 미리 지우려면 `paragraph.clear_layout_cache()`를 쓴다.
 - **한/글은 머리 정의를 id가 아니라 목록 자리로 찾는다.** `charPrIDRef="7"`은 id 7이 아니라
   `hh:charProperties`의 여덟째 정의다(2026-12-02 Mac 한/글: 정의 셋을 id 그대로 목록 앞으로 옮기자
   본문 글자가 빨강으로 나왔다). 한/글 저장본은 늘 id를 자리 순서로 쓴다(1,960개 파일에서 예외 0).
@@ -111,8 +112,12 @@
 - **메모 필드는 무음 수용 캐비앗이 있다.** `doc.notes.attach`(구 `attach_memo_field`)가 앵커를 못
   찾아도 조용히 넘어가는 경로가 있다(recipes의 mutation-semantics 표 참조) —
   결과 리포트의 실측 필드를 확인하라.
-- **암호화 HWPX는 열리지 않는 게 정상이다.** 파싱 예외로 fail-closed 거부한다.
-  우회 API는 없다.
+- **암호화 HWPX는 암호 없이는 열리지 않는 게 정상이다.** 파싱 예외로 fail-closed 거부한다.
+  문서 암호는 `HwpxDocument.open(path, password=...)`로 주고(`python-hwpx[crypto]`), 그렇게 연 문서를
+  저장하면 **암호 없는 파일**이 된다(경고가 나오고, 암호 걸린 원본 경로에는 쓰지 않는다). 배포용 문서는
+  암호로 열리지 않는다. 암호 문서와 배포용 문서는 같은 방식으로 암호화돼 있고, 오류의
+  `context["protection"]`(`password`/`distribution`)으로 구분한다. `validate_package`의
+  `encrypted part: …` 오류는 문서가 깨졌다는 뜻이 아니라 판정하지 못했다는 뜻이다.
 - **HWP 5.0(`.hwp`)은 `HwpxDocument.open`으로 연다.** `HwpxPackage.open`은 HWPX 전용이라
   `.hwp`를 `BadZipFile`로 거부한다. 암호·배포용·DRM `.hwp`는 `Hwp5Error`로 거부하고,
   옮기지 못한 내용은 `document.conversion_report`에 남는다.
@@ -121,12 +126,15 @@
   높은 표도 한 쪽에 그린다. 쪽 첫머리가 아니면 다음 쪽으로 옮기고, 아래 여백까지
   내려 그리며, 종이 아래 끝을 넘는 행은 그리지 않는다. `add_table()`은 만들 때
   행들만으로 쪽 본문보다 높은 표(행마다 적어도 셀 글 한 줄과 셀 위아래 여백)를
-  흐르는 표로 만든다. 만든 뒤 행을 늘리거나 글을 채워 쪽을 넘게 된 표는 글자처럼
-  취급 그대로이니 `table.treat_as_char = False`로 흐르게 하라. 채울 줄 알면
-  `doc.add_table(..., treat_as_char=False)`로 처음부터 흐르는 표로 만든다.
-  **칸을 채운 뒤에는 저장 전에 `doc.tables.fix_page_overflow()`를 부른다.** 잘릴 본문 표만
-  골라 흐르게 고치고 고친 표를 돌려준다. 고치지 않고 저장하면 `doc.save()`가 고친 구역의
-  잘릴 표를 경고한다(`table-taller-than-page`).
+  흐르는 표로 만든다. 만든 뒤 행을 늘리거나 글을 채워 쪽을 넘게 된 표는
+  **`doc.save()`가 저장할 때 흐르는 표로 고친다**(`treat_as_char = False`,
+  `page_split = "CELL"`). 고친 표는 `UserWarning`(`table-page-overflow-fixed`)과 저장 결과의
+  `notices`로 알린다. 작은 표는 글자처럼 취급 그대로다. 문서를 읽을 때 이미 잘리던 표는
+  읽은 뒤 더 높아지지 않았으면 그대로 두고 경고만 한다(`table-taller-than-page`). 고치지
+  않은 구역은 재지 않는다. `doc.to_bytes()`는 표를 바꾸지 않는다. 미리 고치거나 읽을 때부터
+  잘리던 표까지 고치려면 `doc.tables.fix_page_overflow()`를 부른다. 잘릴 본문 표만 골라
+  흐르게 고치고 고친 표를 돌려준다. 채울 줄 알면 `doc.add_table(..., treat_as_char=False)`로
+  처음부터 흐르는 표로 만든다.
   흐르는 표의 쪽 경계 동작은 `table.page_split`이다(한/글 표 속성 → 쪽 경계에서).
   `"CELL"`(셀 단위로 나눔, 새 표의 기본)은 행 사이와 행 안의 줄 사이에서 나눈다.
   `"TABLE"`(나눔)은 행 사이에서만 나누어, 쪽 본문보다 높은 행은 한 쪽에 그리고 같은

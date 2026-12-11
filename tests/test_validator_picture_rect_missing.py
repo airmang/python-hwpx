@@ -262,10 +262,34 @@ def test_a_document_read_that_way_still_saves(saved: bytes, tmp_path: Path) -> N
     document.add_paragraph("edited")
 
     target = tmp_path / "edited.hwpx"
-    document.save(target)
+    receipt = document.save(target)
 
     assert "edited" in HwpxDocument.open(target).text.plain()
     assert not validate_editor_open_safety(target).ok
+    assert receipt.editor_open_safety is not None
+    assert not receipt.editor_open_safety.ok
+    assert receipt.verification.open_safety == "failed"
+    assert receipt.verification.package == "failed"
+    assert receipt.verification.reopen == "passed"
+    assert not receipt.ok
+    assert not receipt.to_dict()["ok"]
+    assert receipt.to_dict()["verification"]["openSafety"] == "failed"
+
+
+def test_valid_picture_save_receipt_stays_passed(saved: bytes, tmp_path: Path) -> None:
+    document = HwpxDocument.open(saved)
+    document.add_paragraph("clean edit")
+
+    target = tmp_path / "clean.hwpx"
+    receipt = document.save(target)
+
+    assert receipt.editor_open_safety is not None
+    assert receipt.editor_open_safety.ok
+    assert receipt.verification.open_safety == "passed"
+    assert receipt.verification.package == "passed"
+    assert receipt.verification.reopen == "passed"
+    assert receipt.ok
+    assert receipt.to_dict()["ok"]
 
 
 def test_it_still_packs(saved: bytes, tmp_path: Path) -> None:

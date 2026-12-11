@@ -49,7 +49,9 @@ from .relationships import (
 )
 from .security import (
     ArchiveReader,
+    _declares_distribution,
     _duplicate_entry_notice,
+    _encrypted_part_notice,
     open_archive,
     register_written_archive,
     sharing_archive_reads,
@@ -381,6 +383,13 @@ def refuse_duplicate_entry_names(names: Iterable[str]) -> None:
     )
 
 
+#: The warning a save gives for a document that was opened with a password.
+PASSWORD_DROPPED_NOTICE = (
+    "This document was opened with a password; the file being saved is NOT encrypted. Set a "
+    "password in Hancom Office if the saved copy needs one (save-without-password)."
+)
+
+
 def judge_document_target(
     path: "str | os.PathLike[str] | None",
     *,
@@ -388,6 +397,7 @@ def judge_document_target(
     opened_from: "str | os.PathLike[str] | None" = None,
     conversion_report: object | None = None,
     stated: bool = False,
+    password_source: "str | os.PathLike[str] | None" = None,
 ) -> tuple[str, ...]:
     """The one judgement of a write's target: raise before anything is written when the target may
     not be written, and return the warnings to give when the name does not say what the file holds.
@@ -399,7 +409,9 @@ def judge_document_target(
     is not a document (text, JSON, a journal) asks it with ``writes="other"``.
 
     *writes* is what the bytes are: ``"hwpx"``, ``"hwp"`` (HWP 5.0) or ``"other"``. The cases, in the
-    order they are judged:
+    order they are judged (before them: *password_source*, the password-protected file a document
+    was decrypted from, is not written over, since what is saved is not encrypted --
+    :class:`~hwpx.errors.SaveError` ``save-over-password-source``):
 
     1. *opened_from*: the ``.hwp`` file the document was opened from is the only original, so no
        write of any format goes to it (:class:`~hwpx.errors.Hwp5Error` ``hwp5-overwrite-source``).
@@ -424,6 +436,19 @@ def judge_document_target(
 
     if path is not None:
         target = os.path.abspath(os.fsdecode(os.fspath(path)))
+        if password_source is not None and names_same_file(target, password_source):
+            from ..errors import SaveError
+
+            raise SaveError(
+                "Refusing to write over the password-protected file this document was opened from: "
+                "the save would replace it with a file that is not encrypted. It was not changed.",
+                code="save-over-password-source",
+                context={"path": target},
+                suggestion=(
+                    "Save under another file name. The saved file has no password; set one in "
+                    "Hancom Office if it needs one."
+                ),
+            )
         if opened_from is not None and names_same_file(target, opened_from):
             copy = os.path.splitext(os.path.basename(target))[0] + ".hwpx"
             raise Hwp5Error(
@@ -1016,6 +1041,15 @@ class HwpxPackage:
         self._opened_zip_infos: dict[str, ZipInfo] = dict(zip_infos or {})
         self._zip_order = list(zip_order or files.keys())
         self._encrypted_parts = _declared_encrypted_parts(files.get(self.ODF_MANIFEST_PATH))
+        #: Set when the package was decrypted at open (``open(password=)``): its saves are not
+        #: encrypted, and none goes to the protected file it came from.
+        self._opened_with_password = False
+        self._password_source_path: str | None = None
+        # A distribution (배포용) document encrypts the same way but is marked on the package
+        # document's root, which stays plain; it is not a password the reader can be asked for.
+        self._distribution = bool(self._encrypted_parts) and any(
+            _declares_distribution(files.get(rootfile.full_path)) for rootfile in self._rootfiles
+        )
         self._manifest_tree: etree._Element | None = None
         self._spine_cache: list[str] | None = None
         self._section_paths_cache: list[str] | None = None
@@ -1164,7 +1198,25 @@ class HwpxPackage:
         )
 
     @classmethod
-    def open(cls, pkg_file: str | Path | bytes | bytearray | BinaryIO) -> HwpxPackage:
+    def open(
+        cls,
+        pkg_file: str | Path | bytes | bytearray | BinaryIO,
+        *,
+        password: str | None = None,
+    ) -> HwpxPackage:
+        """Open an HWPX package.
+
+        *password* opens a password-protected HWPX (needs the optional ``cryptography`` package:
+        ``pip install "python-hwpx[crypto]"``). Its parts are decrypted in memory and the package
+        then reads and edits like any other; what it saves is **not** encrypted, and it refuses to
+        write over the protected file it was opened from (``save-over-password-source``). A wrong
+        password is :class:`~hwpx.opc._decrypt.HwpxEncryptionError` ``open-password-wrong``. A
+        document that is not encrypted ignores *password*; a distribution (배포용) document cannot
+        be opened with one and stays ``open-encrypted``.
+        """
+
+        if password is not None:
+            return cls._open_protected(pkg_file, password)
         cls._check_open_source(pkg_file)
         if isinstance(pkg_file, (bytes, bytearray)):
             stream: str | Path | BinaryIO = io.BytesIO(pkg_file)
@@ -1241,6 +1293,43 @@ class HwpxPackage:
             name: info for name, info in directories.items() if name not in files
         }
         return package
+
+    @classmethod
+    def _open_protected(
+        cls, pkg_file: str | Path | bytes | bytearray | BinaryIO, password: str
+    ) -> HwpxPackage:
+        """:meth:`open` for a caller that gave a password."""
+
+        if not isinstance(password, str):
+            from ..errors import HwpxTypeError
+
+            # The value is not shown: a caller may have passed the password as bytes.
+            raise HwpxTypeError(
+                f"password 는 str 이어야 합니다 — {type(password).__name__}.",
+                code="open-password-invalid",
+                context={"type": type(password).__name__},
+                suggestion='HwpxDocument.open(path, password="...") 처럼 문자열을 주세요.',
+            )
+        package = cls.open(pkg_file)
+        if not package._encrypted_parts or package._distribution:
+            # Nothing a password opens: a plain document reads as it is, and a distribution
+            # document's parts raise ``open-encrypted`` (protection "distribution") when read.
+            return package
+        from ..hwp5.package import to_hwpx_bytes
+        from ._decrypt import decrypt_parts
+
+        # Rebuilt as an ordinary archive (``mimetype`` first and stored, the rest in the order
+        # they had): an encrypted part was stored because ciphertext does not deflate, and none
+        # of the source's ZIP records can be carried into a save of the plain parts.
+        plain_files = decrypt_parts(package._files, password)
+        order = [name for name in package._zip_order if name in plain_files]
+        order += [name for name in plain_files if name not in order]
+        rebuilt = to_hwpx_bytes({name: plain_files[name] for name in order})
+        decrypted = cls.open(rebuilt)
+        decrypted._opened_with_password = True
+        if isinstance(pkg_file, (str, os.PathLike)):
+            decrypted._password_source_path = os.path.abspath(os.fspath(pkg_file))
+        return decrypted
 
     @staticmethod
     def _parse_container(data: bytes | None) -> list[RootFile]:
@@ -1478,23 +1567,17 @@ class HwpxPackage:
             normalized = self._normalize_path(part_name)
             if normalized not in self._encrypted_parts:
                 raise HwpxXmlSyntaxError.wrap(exc, part_name=normalized) from exc
-            encrypted = HwpxXmlSyntaxError.wrap(
-                exc,
-                part_name=normalized,
-                message=(
-                    "암호가 걸린 HWPX 문서는 지원하지 않습니다"
-                    f"('{normalized}' 파트가 암호화돼 있습니다). "
-                    "한컴오피스에서 문서 암호를 해제한 뒤 다시 저장해 사용하세요."
-                ),
-            )
+            kind = "distribution" if self._distribution else "password"
+            message, suggestion = _encrypted_part_notice(kind, normalized)
+            encrypted = HwpxXmlSyntaxError.wrap(exc, part_name=normalized, message=message)
             # The reason is known, so ``code`` is the stable string, not lxml's number for
             # "start tag expected"; that number stays in ``lxml_code``.
             encrypted.lxml_code = exc.code  # type: ignore[attr-defined]
             raise _with_reason(
                 encrypted,
                 "open-encrypted",
-                "한컴오피스에서 문서 암호를 해제하고 다시 저장한 뒤 여세요.",
-                {"part": normalized},
+                suggestion,
+                {"part": normalized, "protection": kind},
             ) from exc
 
     def set_xml(self, part_name: str, element: etree._Element) -> None:
@@ -2135,8 +2218,12 @@ class HwpxPackage:
     ) -> str | Path | BinaryIO | bytes | None:
         if isinstance(pkg_file, (str, os.PathLike)):
             # Before the updates go in: a refused save leaves the package as it was.
-            for message in judge_document_target(pkg_file, writes="hwpx"):
+            for message in judge_document_target(
+                pkg_file, writes="hwpx", password_source=self._password_source_path
+            ):
                 warnings.warn(message, UserWarning, stacklevel=2)
+        if pkg_file is not None and self._opened_with_password:
+            warnings.warn(PASSWORD_DROPPED_NOTICE, UserWarning, stacklevel=2)
         unsaved: Callable[[], list[str]] | None = getattr(self, "_unsaved_document_parts", None)
         missing: list[str] = unsaved() if pkg_file is not None and unsaved is not None else []
         if missing:

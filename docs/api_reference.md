@@ -515,11 +515,11 @@
   | 쪽 경계에서: 나누지 않음 | `pageBreak="NONE"` | `page_split = "NONE"`: 표 전체를 한 쪽에 그립니다 |
   | 제목 줄 자동 반복 / 제목 셀 | `@repeatHeader` / `hp:tc/@header` | `repeat_header`, `header_rows`, `set_header_rows(n)`, `cell.is_header` |
 
-  칸을 채운 뒤 저장 전에 `doc.tables.fix_page_overflow()`를 부르면 한/글이 쪽 끝에서 잘라 그릴 본문 표만 골라 `treat_as_char = False`, `page_split = "CELL"`로 고치고 고친 표를 돌려줍니다. 고치지 않고 `doc.save()`하면 고친 구역의 잘릴 표를 `UserWarning`(`table-taller-than-page`)으로 알립니다.
+  칸을 채운 뒤 저장 전에 `doc.tables.fix_page_overflow()`를 부르면 한/글이 쪽 끝에서 잘라 그릴 본문 표만 골라 `treat_as_char = False`, `page_split = "CELL"`로 고치고 고친 표를 돌려줍니다. 부르지 않아도 `doc.save()`가 고친 구역에서 이번 편집으로 쪽을 넘게 된 표를 같은 식으로 고치고 `UserWarning`(`table-page-overflow-fixed`)과 저장 결과의 `notices`로 알립니다. 읽을 때 이미 잘리던 표는 더 높아지지 않았으면 그대로 두고 `UserWarning`(`table-taller-than-page`)으로만 알립니다.
 
   글자처럼 취급한 표는 `page_split`과 관계없이 나뉘지 않습니다. 표를 쪽 너머로 흘리려면 `table.treat_as_char = False`, `table.page_split = "CELL"`로 둘 다 정합니다. `treat_as_char`에는 `True`/`False`만 줍니다(`table-treat-as-char-value`). `set_treat_as_char(value)`도 그대로 씁니다.
 - `repeat_header`: 제목 줄이 쪽마다 반복되는지(`hp:tbl/@repeatHeader`, 한/글 표 속성 → 제목 줄 자동 반복). 쓰면 이 값만 바뀌고 제목 칸(`cell.is_header`)은 그대로입니다(한/글이 만든 표도 제목 칸 없이 `repeatHeader="1"`을 적습니다). `True`/`False`만 받고(`table-header-rows-value`), 바뀌면 표를 담은 문단의 줄 배치 캐시를 지웁니다. 제목 칸이 하나도 없으면 이 값이 켜져 있어도 한/글은 다음 쪽에 반복할 행이 없습니다(Windows 한/글 2024 실측, #862). 쪽마다 제목 줄을 되풀이하려면 `set_header_rows(count, repeat=True)`로 제목 행과 반복을 함께 정합니다. 반복은 쪽을 넘어 흐르는 표에서만 보입니다(글자처럼 취급한 표는 쪽에서 나뉘지 않습니다).
-- `insert_rows(ref_row, count=1, side="below", copy_content=False)`: 물리 행 `ref_row` 아래(`side="above"`면 위)에 한/글처럼 빈 행을 넣습니다. 새 칸은 같은 열 기준 칸의 서식(칸 속성·테두리/배경·여백·크기·문단 모양·글자 모양)만 받고 빈 문단 하나를 둡니다. `copy_content=True`면 기준 칸의 글·개체까지 복사합니다. 새 행을 가로지르는 합친 칸은 늘어납니다.
+- `insert_rows(ref_row, count=1, side="below", copy_content=False)`: 물리 행 `ref_row` 아래(`side="above"`면 위)에 한/글처럼 빈 행을 넣습니다. 새 칸은 같은 열 기준 칸의 서식(칸 속성·테두리/배경·여백·크기·문단 모양·글자 모양)만 받고 빈 문단 하나를 둡니다. `copy_content=True`면 기준 칸의 글·개체까지 복사합니다. 새 행을 가로지르는 합친 칸은 늘어납니다. 새 행과 기준 행 사이의 선은 한/글처럼 긋습니다: 새 칸에서 기준 행 쪽 선은 그 칸의 맞은편 선과 같아서, 윗선이 이중선인 행 아래에 넣은 행이 이중선을 되풀이하지 않습니다. 표 맨 위·맨 아래 밖으로 넣으면 가장 바깥 새 행이 바깥 선을 갖고 가장자리였던 칸의 그쪽 선이 맞은편 선과 같아집니다(`insert_columns`의 좌우 선도 같습니다).
 - `insert_columns(ref_col, count=1, side="right", copy_content=False)`: 격자 열 `ref_col` 오른쪽(`side="left"`면 왼쪽)에 빈 열을 넣고, 표는 새 열만큼 넓어집니다. `copy_content=True`면 기준 칸의 글·개체까지 복사합니다.
 - `delete_rows(rows)`, `delete_columns(cols)`: 행·열(번호 하나나 여럿)을 지웁니다. 열을 지우면 그 폭을 남은 열에 나눠 표 폭을 지킵니다. 모든 행·열은 지울 수 없습니다.
 - `split_cell(row, col, rows=1, cols=1)`: 칸을 줄·칸(각 2~63)으로 나눕니다(한/글의 셀 나누기). 글은 첫 칸에 남습니다.

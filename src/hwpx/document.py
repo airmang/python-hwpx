@@ -170,6 +170,7 @@ class HwpxDocument(metaclass=_DocumentType):
         *,
         seed: int | None = None,
         now: datetime | None = None,
+        password: str | None = None,
     ) -> "HwpxDocument":
         """Open *source* and return a :class:`HwpxDocument` instance.
 
@@ -182,6 +183,12 @@ class HwpxDocument(metaclass=_DocumentType):
         편집을 하면 같은 바이트가 나온다. 파일에 이미 있는 값은 바꾸지 않는다.
         이 값은 이 문서에만 쓰인다: 함께 열린 다른 문서는 이 seed 를 쓰지 않고,
         이 문서의 결과를 바꾸지도 않는다.
+
+        ``password=`` 는 문서 암호가 걸린 HWPX 를 연다(선택 설치
+        ``pip install "python-hwpx[crypto]"`` 가 필요하다). 열 때 메모리에서 풀고, 그 뒤로는
+        보통 문서와 같다. 이 문서를 저장한 파일에는 **암호가 걸리지 않는다**: 저장할 때 그렇게
+        경고하고, 암호가 걸린 원본 경로에는 쓰지 않는다(``save-over-password-source``). 암호가
+        걸리지 않은 문서에서는 무시한다. 배포용 문서와 ``.hwp`` 는 암호로 열지 못한다.
 
         Raises:
             FileNotFoundError: 경로에 파일이 없다. 그 밖의 ``OSError``(권한 등)도
@@ -199,6 +206,10 @@ class HwpxDocument(metaclass=_DocumentType):
                   rootfile 같은 필수 구성이 없다.
             HwpxSecurityError: 항목 수·크기·압축률이 안전 상한을 넘는다
                 (``ValueError`` 계열).
+            HwpxEncryptionError: ``password=`` 로 열지 못했다(``ValueError`` 계열).
+                암호가 틀리면 ``open-password-wrong``, ``cryptography`` 가 없으면
+                ``open-crypto-missing``, 읽지 못하는 암호화 방식이면
+                ``open-encryption-unsupported``.
             Hwp5Error: ``.hwp`` 입력이 손상됐거나 암호·배포용·DRM 문서다.
         """
         id_source = cls._id_source_for(seed, now, "open")
@@ -220,7 +231,7 @@ class HwpxDocument(metaclass=_DocumentType):
             return converted
         # HwpxPackage/ZipFile accepts os.PathLike at runtime; its narrower
         # compatibility annotation intentionally remains frozen.
-        package = HwpxPackage.open(cast(Any, open_source))
+        package = HwpxPackage.open(cast(Any, open_source), password=password)
         with structure_errors():
             root = HwpxOxmlDocument.from_package(package)
         document = cls(package, root, managed_resources=tuple(internal_resources))
@@ -853,7 +864,8 @@ class HwpxDocument(metaclass=_DocumentType):
         anything is added. ``None`` leaves each as a new table has it: set as a character, unless its
         rows alone are already taller than the page body, when it becomes a flowing table (Hancom
         never splits a table set as a character). A table that grows past a page once its cells are
-        filled stays as it is: ``doc.add_table(..., treat_as_char=False)`` lets it run across pages.
+        filled is set to run across pages when ``doc.save()`` writes it (a warning says so);
+        ``doc.add_table(..., treat_as_char=False)`` makes it a flowing table from the start.
 
         *in_margins* (:class:`~hwpx.objects.CellMargins`, HWPUNIT) sets the table's inner cell margins
         and every cell's ``hp:cellMargin`` (``table.set_in_margins``), checked first.

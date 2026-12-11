@@ -862,6 +862,12 @@
       "rationale": "One table of what every *IDRef attribute of a HWPX document names (a header definition list, a package item, a field begin, a shape), held against the vendored OWPML schema and the Hancom-saved corpus by tests. The document merge, definition folding and the id-integrity check each kept their own attribute-name table and missed different references (compose charPr prIDRef, a video's imageIDRef/fileIDRef, hp:t charStyleIDRef). Format-level only."
     },
     {
+      "path": "src/hwpx/opc/_decrypt.py",
+      "disposition": "core",
+      "approvedBy": "owner decision 2026-12-11 (password-protected HWPX reading, optional extra crypto)",
+      "rationale": "Reads the parts of a password-protected HWPX: the ODF package encryption declared in META-INF/manifest.xml (AES-256-CBC, PBKDF2, sha256-1k), as Hancom 2024 writes it. Reading what the file says is core. Its AES comes from the optional extra `crypto` (cryptography), imported inside the one function that decrypts, so the engine still imports with lxml alone. Format-level only: no workflow, genre or agent policy."
+    },
+    {
       "path": "src/hwpx/tools/check.py",
       "disposition": "core",
       "approvedBy": "owner decision 2026-12-11 (unified check as an additive 7.x feature)",

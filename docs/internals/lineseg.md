@@ -63,7 +63,7 @@ if textpos > text_length:
 
 > The mutating APIs clear the caches of exactly the paragraphs they touch, so even a dirty section only needs the stale sweep as a safety net. Nuking every cache here forced Hancom to re-lay-out untouched pages of multi-page forms, which is what stacked glyphs and shifted page counts.
 
-즉 **전부 지우기가 오히려 버그**였습니다. 여러 페이지짜리 양식에서 캐시를 통째로 날리면, 한/글이 손대지 않은 페이지까지 재조판하면서 페이지 수가 바뀌고 글자가 겹쳤습니다. 그래서 저장 경계의 sweep은 stale한 것만 제거합니다 — `src/hwpx/opc/package.py`의 `_strip_section_layout_caches`는 `textpos > text length`인 캐시만 지웁니다.
+즉 **전부 지우기가 오히려 버그**였습니다. 여러 페이지짜리 양식에서 캐시를 통째로 날리면, 한/글이 손대지 않은 페이지까지 재조판하면서 페이지 수가 바뀌고 글자가 겹쳤습니다. 그래서 저장 경계의 sweep은 stale한 것만 제거합니다 — `src/hwpx/opc/package.py`의 `_strip_section_layout_caches`는 `textpos > text length`인 캐시만 지웁니다. 7.3.0부터는 여기에 더해, 편집된 구역을 저장할 때 읽을 때와 내용이 달라진 문단의 캐시도 지웁니다(`src/hwpx/oxml/_line_caches.py`). 편집 API가 캐시를 지우지 않았거나 `.element`로 트리를 직접 고친 경우의 안전망입니다.
 
 `src/hwpx/oxml/section.py`에는 전량 제거 메서드 `remove_layout_caches()`가 존재하지만, 저장 파이프라인에 연결되어 있지 않습니다. 실제로 배선된 것은 stale-only인 `remove_stale_layout_caches()`뿐입니다.
 
@@ -78,6 +78,6 @@ if textpos > text_length:
 
 ## 실전 요약
 
-- HWPX 텍스트를 직접 편집한다면(문자열 치환, XML 조작), **그 문단의 `<hp:linesegarray>`를 반드시 제거**하세요. 안 그러면 한/글에서 글자가 겹칩니다.
+- 이 라이브러리 밖에서 HWPX 텍스트를 직접 편집한다면(파일의 XML 문자열 치환, 다른 도구), **그 문단의 `<hp:linesegarray>`를 반드시 제거**하세요. 안 그러면 한/글에서 글자가 겹칩니다. 이 라이브러리로 연 문서의 `.element`를 직접 고친 경우는 7.3.0부터 저장이 내용이 달라진 문단의 캐시를 지웁니다.
 - 단, **손대지 않은 문단의 캐시는 남겨 두세요.** 전량 삭제는 미편집 페이지의 재조판을 유발해 페이지 수/레이아웃을 흐트러뜨립니다.
 - 이 라이브러리의 고수준·바이트 보존 API를 쓰면 이 처리는 자동입니다. 저수준으로 내려갈 때만 직접 신경 쓰면 됩니다.

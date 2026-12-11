@@ -40,6 +40,12 @@ The mechanisms below do not change with the criterion. The closed import
 allowlist, the ownership ledger and the layer leak guard stay; a new third-party
 import still needs its own entry and its own optional extra.
 
+One optional import exists: `cryptography` (extra `crypto`), imported inside the
+function of `hwpx/opc/_decrypt.py` that opens a password-protected HWPX. The
+engine itself still imports with lxml alone; the gate lists the file and the
+root (`OPTIONAL_THIRD_PARTY_IMPORTS`) and refuses the import anywhere else or at
+module level.
+
 ## Core owns
 
 - the document object model and public facade;

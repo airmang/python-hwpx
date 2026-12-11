@@ -5,8 +5,8 @@ Hangul on Windows lays a line out with the stored ``<hp:sz>`` width but draws
 the equation at its own size: a stored width below what the equation needs lets
 the next characters run into it. ``tests/data/equation_windows_needed_widths.json``
 holds 1,800 needed widths of synthetic scripts in the two equation fonts
-(``HYhwpEQ``, which python-hwpx writes, and ``HancomEQN``, which Hangul's own
-editor writes), read off pages drawn by Hangul 2024 (see the file's
+(``HYhwpEQ``, which python-hwpx wrote before 7.0, and ``HancomEQN``, which Hangul's
+own editor and python-hwpx since 7.0 write), read off pages drawn by Hangul 2024 (see the file's
 description). The estimate must never be narrower in either font.
 
 Since 2026-12 the width is the box Hangul 2024 itself saves wherever that was
@@ -65,15 +65,16 @@ def test_no_estimated_box_is_narrower_than_hangul_needs() -> None:
 
 
 def test_hanguls_own_box_falls_short_of_the_ink_only_a_little() -> None:
-    # 1,419 of the 1,800 rows get the box Hangul 2024 saves. 80 of those boxes are narrower than the ink
-    # reached on the page, 49 by more than two pixels of the page image (48 units), none by more than 256
+    # 1,443 of the 1,800 rows get the box Hangul 2024 saves (24 more since base sizes 800 and 900 have it,
+    # issue 973). 81 of those boxes are narrower than the ink
+    # reached on the page, 50 by more than two pixels of the page image (48 units), none by more than 256
     # (0.9 mm): ``llll``, ``WWWW``, ``f : X -> Y``. These are Hangul's own boxes, so its own documents
     # have the same shortfall; whether to pad them is a product decision, pinned here so it stays visible.
     own = [item for item in EQUATIONS if _is_hangul_box(item)]
     short = [item["needed_width"] - _width(item) for item in own if _width(item) < item["needed_width"]]
-    assert len(own) == 1419
-    assert len(short) == 80
-    assert sum(1 for gap in short if gap > 48) == 49
+    assert len(own) == 1443
+    assert len(short) == 81
+    assert sum(1 for gap in short if gap > 48) == 50
     assert max(short) == 256
 
 

@@ -13,13 +13,18 @@ and for every other reader. On Windows Hancom keeps the stored box and
 
 The width is the one Hangul 2024 itself saves, wherever that is known: Hangul adds up a fixed advance for
 each glyph and a few gaps, and ``_stored_width`` adds up the same numbers (1,805 scripts saved by Hangul 2024
-at base sizes 1000, 1100 and 1200 in ``HancomEQN`` and ``HYhwpEQ``; see the second half of this module and
+at base sizes 1000, 1100 and 1200 in ``HancomEQN`` and ``HYhwpEQ``, and again at 800 and 900; see the second
+half of this module and
 ``tests/data/equation_hancom_2024_saved_widths.json``). ``measure_equation`` takes no font and gives the
 ``HancomEQN`` box, the font ``add_equation`` writes unless told otherwise. A script, size or font that was not
 checked against Hangul -- another base size, a matrix, ``cases``, a line break, ``root ... of`` and so on --
-keeps the estimate described below, and so do the height and the baseline of every equation -- except that
-an equation of one line gets the height Hangul 2024 saves for one line at its size (``_line_height``;
-``tests/data/equation_hancom_2024_followup_boxes.json``).
+keeps the estimate described below.
+
+The height and the baseline are Hangul 2024's as well where the width is: the same boxes were read for how
+high each part stands (``_SavedBox._script_box`` and its neighbours; 8,421 boxes checked, see
+``tests/test_equation_height_hancom_2024_saved.py``). Elsewhere they are estimated -- except that an equation
+of one line gets the height and baseline Hangul 2024 saves for one line at its size, at any size
+(``_line_height``, ``_line_above``; ``tests/data/equation_hancom_2024_followup_boxes.json``).
 
 The estimate lays the script out as boxes (width, ascent, descent) by its
 structure -- characters by glyph, ``over`` and ``atop`` fractions, ``choose``/
@@ -779,6 +784,23 @@ class _Measurer:
 #   a bracket and the room before an operator go.
 # * Quoted text is its characters, drawn as they would be outside the quotes.
 #
+# How high a box is (measured here, issue 973), each part as what it reaches above and below the baseline:
+#
+# * A glyph's box is its size to the whole pixel (975, 1125 and 1200 at 1000, 1100 and 1200), centred on a
+#   glyph that is 0.855 of the size above the baseline. A space or a font switch has a box of the size itself.
+# * A superscript's baseline is 0.605 of the script's size below the top of its base, and its bottom is never
+#   below the middle of the base; a subscript's baseline is 0.155 of its size below the bottom of the base and
+#   its top never above the middle. A script with such a script of its own stands further out.
+# * A fraction's rule is 0.361 of the size above the baseline, with 0.15 of the size between it and each part.
+# * A root sign reaches 0.15 of the size above what it covers; a bar, arrow, hat or dot adds a fifth of a line
+#   above (``underline`` below), an arc a little below as well.
+# * ``lim``, ``sum``, ``prod`` and the integral signs have boxes of their own (``_TALL_SIGNS``). Limits stand
+#   whole over and under ``sum`` and ``lim`` and half out of an integral sign.
+# * ``LEFT``...``RIGHT`` is as high as what it holds.
+#
+# Left to the estimate: an empty base (``{} ^{2}``), ``x ^{2} ^{3}``, a script on ``liminf``, the tall signs
+# inside a script, and the signs HYhwpEQ borrows (``_BORROWED_SIGNS``).
+#
 # ``_stored_width`` returns ``None`` for whatever was not checked against Hangul -- another size or font,
 # matrices, ``cases``, line breaks, a root with an index longer than one digit, a ``LEFT`` without its
 # ``RIGHT``, a stretched brace around a fraction, a prime right before a function name, ``bold``, ``sup`` and
@@ -790,8 +812,12 @@ class _Measurer:
 # Hangul 2024's (13.0.0.653, Windows) automation interface at the given ``baseUnit`` and font, the document saved
 # as HWPX, and the ``width`` of the equation's ``<hp:sz>`` read back (2026-12-09). No font file was read.
 #
-# A size below 1000 is what a script (0.68 of the base size) or a script of a script is drawn at:
+# A size that is not a base size is what a script (0.68 of the base size) or a script of a script is drawn at:
 # 680, 748 and 816 for the first level at 1000, 1100 and 1200, and 462, 509 and 555 for the second.
+#
+# Base sizes 800 and 900 (with 544 and 612, 370 and 416 for their scripts) were measured the same way on
+# 2026-12-11, for issue 973: they are what documents use besides 1000 to 1200. At those script sizes the last
+# keys were measured too.
 #
 # ``_SAVED_KEYS`` names the columns; a key is the script that was measured (``rm a`` is an upright ``a``), except
 # the last ones, which are differences of two measurements: ``sqrt_sign`` (``sqrt {x}`` less ``x``),
@@ -1094,6 +1120,198 @@ _SAVED_WIDTHS: dict[tuple[str, int], tuple[int, ...]] = {
         600, 450, 300, 600, 600, 225, 225, 150, 150, 150, 75, 150, 150, 150, 150, 300, 525, 300, 375, 375, 825, 1050,
         750, 825, 709, -1, -1, -1, -1, -1, -1, -1, -1,
     ),
+    ('HancomEQN', 800): (
+        375, 375, 300, 450, 300, 375, 450, 450, 300, 375, 375, 300, 300, 375, 375, 450, 225, 225, 300, 150,
+        375, 450, 225, 225, 600, 675, 450, 450, 300, 375, 375, 450, 300, 450, 375, 375, 300, 300, 225, 300,
+        375, 450, 300, 450, 525, 600, 450, 450, 375, 450, 300, 375, 600, 600, 525, 525, 450, 525, 525, 525,
+        525, 525, 525, 525, 525, 525, 600, 600, 225, 225, 300, 300, 600, 600, 450, 525, 675, 750, 600, 600,
+        525, 525, 450, 450, 525, 525, 525, 525, 450, 450, 600, 600, 525, 600, 600, 600, 750, 750, 525, 600,
+        525, 600, 450, 450, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375,
+        375, 375, 375, 375, 375, 450, 375, 300, 300, 300, 375, 375, 225, 375, 375, 450, 375, 375, 300, 450,
+        375, 375, 300, 375, 450, 450, 525, 450, 600, 600, 450, 525, 525, 525, 600, 525, 300, 600, 600, 675,
+        600, 525, 525, 600, 450, 600, 450, 450, 525, 600, 450, 525, 375, 450, 450, 750, 600, 600, 600, 750,
+        750, 225, 600, 750, 750, 600, 750, 600, 750, 750, 600, 750, 750, 750, 750, 750, 750, 750, 750, 750,
+        750, 750, 750, 750, 750, 750, 750, 750, 375, 750, 600, 750, 375, 750, 750, 750, 750, 375, 750, 750,
+        750, 750, 750, 750, 750, 750, 750, 750, 750, 750, 750, 375, 375, 750, 750, 750, 750, 750, 750, 750,
+        750, 750, 750, 600, 750, 750, 750, 300, 300, 225, 225, 150, 225, 225, 225, 225, 225, 375, 600, 375,
+        450, 450, 1275, 1575, 1050, 1125, 948, 661, 375, 300, 300, 450, 508, 948, 1323,
+    ),
+    ('HancomEQN', 900): (
+        450, 450, 375, 525, 375, 450, 525, 525, 375, 450, 525, 375, 375, 525, 450, 525, 300, 225, 375, 225,
+        450, 525, 300, 300, 750, 750, 525, 525, 375, 450, 450, 525, 375, 525, 450, 375, 375, 375, 300, 375,
+        450, 525, 375, 525, 600, 750, 525, 525, 450, 525, 375, 450, 675, 750, 600, 600, 600, 600, 675, 675,
+        600, 600, 600, 600, 600, 675, 675, 675, 300, 300, 375, 375, 675, 750, 600, 600, 900, 900, 675, 750,
+        600, 675, 600, 600, 600, 600, 600, 675, 525, 525, 675, 675, 675, 750, 675, 750, 900, 900, 675, 675,
+        675, 675, 525, 525, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450,
+        450, 450, 450, 450, 525, 525, 450, 375, 375, 375, 450, 450, 300, 525, 450, 525, 450, 450, 375, 525,
+        450, 450, 375, 450, 525, 525, 600, 525, 750, 675, 525, 675, 675, 600, 750, 600, 375, 750, 675, 825,
+        750, 675, 600, 750, 600, 675, 525, 525, 600, 750, 600, 675, 450, 600, 525, 900, 675, 675, 675, 900,
+        900, 225, 750, 900, 900, 675, 900, 750, 900, 900, 675, 900, 900, 900, 900, 900, 900, 900, 900, 900,
+        900, 900, 900, 900, 825, 900, 900, 900, 450, 900, 675, 900, 375, 900, 900, 900, 900, 525, 900, 900,
+        900, 900, 825, 900, 900, 900, 900, 900, 900, 900, 900, 450, 450, 900, 900, 900, 900, 900, 900, 900,
+        900, 900, 900, 675, 900, 900, 900, 375, 375, 225, 225, 150, 225, 225, 225, 225, 225, 450, 675, 450,
+        525, 525, 1500, 1875, 1200, 1275, 1029, 753, 450, 375, 375, 525, 534, 1029, 1479,
+    ),
+    ('HancomEQN', 544): (
+        300, 300, 225, 375, 225, 300, 375, 375, 225, 300, 300, 225, 300, 300, 300, 375, 225, 150, 225, 150,
+        300, 375, 150, 150, 525, 525, 375, 375, 225, 300, 300, 300, 300, 300, 300, 300, 225, 300, 225, 225,
+        300, 375, 300, 375, 450, 450, 375, 375, 300, 375, 225, 300, 450, 525, 450, 375, 375, 375, 450, 450,
+        375, 450, 375, 375, 450, 450, 450, 450, 225, 225, 225, 300, 450, 450, 375, 375, 525, 600, 450, 450,
+        450, 450, 375, 375, 450, 450, 450, 450, 375, 375, 450, 450, 450, 450, 450, 450, 600, 600, 450, 450,
+        450, 450, 375, 375, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 300, 375, 300, 300, 300, 225, 300, 300, 225, 300, 300, 375, 300, 300, 300, 375,
+        300, 300, 225, 300, 300, 300, 375, 375, 525, 450, 375, 450, 450, 450, 525, 450, 300, 525, 450, 525,
+        450, 450, 450, 450, 375, 450, 375, 375, 375, 525, 375, 450, 300, 375, 375, 600, 450, 450, 450, 600,
+        600, 150, 525, 600, 600, 450, 600, 525, 600, 600, 450, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 600, 600, 600, 600, 600, 300, 600, 450, 600, 300, 600, 600, 600, 600, 300, 600, 600,
+        600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 300, 300, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 450, 600, 600, 600, 225, 225, 150, 150, 150, 150, 150, 150, 150, 150, 300, 450, 300,
+        375, 375, 825, 1050, 750, 825, 632, 467, 300, 225, 225, 375, 333, 632, 857,
+    ),
+    ('HancomEQN', 612): (
+        300, 300, 225, 375, 225, 300, 375, 375, 225, 300, 300, 225, 300, 300, 300, 375, 225, 150, 225, 150,
+        300, 375, 150, 150, 525, 525, 375, 375, 225, 300, 300, 300, 300, 300, 300, 300, 225, 300, 225, 225,
+        300, 375, 300, 375, 450, 450, 375, 375, 300, 375, 225, 300, 450, 525, 450, 375, 375, 375, 450, 450,
+        375, 450, 375, 375, 450, 450, 450, 450, 225, 225, 225, 300, 450, 450, 375, 375, 525, 600, 450, 450,
+        450, 450, 375, 375, 450, 450, 450, 450, 375, 375, 450, 450, 450, 450, 450, 450, 600, 600, 450, 450,
+        450, 450, 375, 375, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 300, 375, 300, 300, 300, 300, 300, 300, 225, 300, 300, 375, 300, 300, 300, 375,
+        300, 300, 225, 300, 300, 300, 375, 375, 525, 450, 375, 450, 450, 450, 525, 450, 300, 525, 450, 525,
+        450, 450, 450, 450, 375, 450, 375, 375, 375, 525, 375, 450, 300, 375, 375, 600, 450, 450, 450, 600,
+        600, 150, 525, 600, 600, 450, 600, 525, 600, 600, 450, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 600, 600, 600, 600, 600, 300, 600, 450, 600, 300, 600, 600, 600, 600, 300, 600, 600,
+        600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 600, 300, 300, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 450, 600, 600, 600, 225, 225, 150, 150, 150, 150, 150, 150, 150, 150, 300, 450, 300,
+        375, 375, 1125, 1425, 750, 825, 712, 479, 300, 225, 225, 375, 375, 712, 937,
+    ),
+    ('HancomEQN', 370): (
+        150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 75, 75, 150, 75, 150,
+        150, 75, 75, 225, 225, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 75, 150, 150, 150,
+        150, 150, 225, 225, 150, 150, 150, 150, 150, 150, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225,
+        225, 225, 225, 225, 225, 225, 75, 75, 150, 150, 225, 225, 225, 225, 300, 300, 225, 225, 225, 225, 225,
+        225, 225, 225, 225, 225, 150, 150, 225, 225, 225, 225, 225, 225, 300, 300, 225, 225, 225, 225, 150,
+        150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+        150, 150, 150, 150, 150, 150, 150, 150, 150, 75, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+        150, 150, 150, 225, 150, 225, 225, 150, 225, 225, 225, 225, 225, 150, 225, 225, 300, 225, 225, 225,
+        225, 225, 225, 150, 150, 225, 225, 225, 225, 150, 150, 150, 300, 225, 225, 225, 300, 300, 75, 225,
+        300, 300, 225, 300, 225, 300, 300, 225, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 300, 150, 300, 225, 300, 150, 300, 300, 300, 300, 150, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 300, 300, 300, 300, 150, 150, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        225, 300, 300, 300, 150, 150, 75, 75, 75, 75, 75, 75, 75, 75, 150, 225, 150, 150, 150, 675, 825, 450,
+        450, 398, 288, 150, 150, 150, 150, 194, 398, 623,
+    ),
+    ('HancomEQN', 416): (
+        225, 225, 225, 225, 150, 225, 225, 225, 150, 225, 225, 150, 225, 225, 225, 300, 150, 150, 150, 75,
+        225, 300, 150, 150, 375, 375, 225, 300, 225, 225, 225, 225, 225, 225, 225, 225, 150, 225, 150, 150,
+        225, 225, 225, 225, 300, 375, 225, 300, 225, 225, 225, 225, 375, 375, 300, 300, 300, 300, 300, 375,
+        300, 300, 300, 300, 300, 300, 375, 375, 150, 150, 225, 225, 375, 375, 300, 300, 450, 450, 375, 375,
+        300, 300, 300, 300, 300, 300, 300, 300, 225, 300, 375, 375, 300, 375, 375, 375, 450, 450, 300, 375,
+        300, 375, 225, 300, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225,
+        225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 150, 225, 225, 225, 225, 225, 225, 225,
+        225, 225, 225, 225, 225, 225, 300, 300, 375, 375, 300, 300, 300, 300, 375, 300, 225, 375, 375, 375,
+        375, 300, 300, 375, 300, 375, 300, 225, 300, 375, 300, 300, 225, 300, 300, 450, 375, 375, 375, 450,
+        450, 150, 375, 450, 450, 375, 450, 375, 450, 450, 375, 450, 450, 450, 450, 450, 450, 450, 450, 450,
+        450, 450, 450, 450, 450, 450, 450, 450, 225, 450, 375, 450, 225, 450, 450, 450, 450, 225, 450, 450,
+        450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 225, 225, 450, 450, 450, 450, 450, 450, 450,
+        450, 450, 450, 375, 450, 450, 450, 150, 150, 150, 150, 75, 150, 150, 150, 150, 150, 225, 375, 225,
+        225, 225, 675, 825, 525, 600, 475, 371, 225, 150, 150, 300, 246, 550, 700,
+    ),
+    ('HYhwpEQ', 800): (
+        375, 375, 300, 375, 300, 375, 375, 375, 375, 375, 375, 300, 375, 375, 450, 375, 225, 225, 300, 225,
+        375, 375, 225, 225, 675, 600, 450, 375, 375, 375, 375, 375, 300, 375, 375, 300, 375, 375, 300, 300,
+        450, 375, 375, 375, 525, 600, 450, 450, 375, 450, 375, 375, 600, 600, 525, 525, 525, 525, 600, 525,
+        525, 525, 525, 450, 600, 525, 600, 600, 300, 300, 375, 375, 600, 600, 450, 450, 675, 675, 600, 600,
+        600, 525, 525, 450, 600, 525, 525, 525, 450, 450, 525, 600, 600, 600, 600, 525, 750, 750, 600, 525,
+        600, 525, 450, 450, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375, 375,
+        375, 375, 375, 375, 450, 450, 375, 300, 300, 300, 375, 375, 300, 450, 450, 450, 375, 300, 375, 450,
+        375, 450, 300, 375, 450, 450, 525, 450, 600, 600, 450, 600, 525, 525, 600, 600, 300, 600, 525, 750,
+        600, 525, 600, 600, 450, 600, 450, 450, 525, 600, 450, 600, 375, 450, 525, 750, 600, 600, 600, 750,
+        750, 225, 600, 750, 750, 600, 750, 600, 750, 750, 600, 750, 750, 750, 750, 750, 750, 750, 750, 750,
+        750, 750, 750, 750, 750, 750, 750, 750, 225, 750, 600, 750, 300, 750, 750, 750, 750, 375, 375, 750,
+        750, 750, 375, 750, 750, 750, 750, 375, 750, 750, 750, 375, 375, 750, 750, 750, 750, 750, 750, 750,
+        750, 750, 750, 600, 375, 750, 750, 300, 300, 225, 225, 150, 150, 225, 225, 225, 225, 375, 600, 375,
+        450, 450, 1200, 1575, 1050, 1125, 1098, 886, 375, 300, 300, 450, 658, 1098, 1398,
+    ),
+    ('HYhwpEQ', 900): (
+        450, 450, 375, 525, 375, 450, 450, 525, 450, 525, 450, 375, 450, 525, 525, 525, 300, 300, 375, 300,
+        450, 525, 300, 300, 825, 750, 525, 525, 450, 525, 450, 525, 375, 525, 375, 375, 450, 450, 300, 375,
+        525, 525, 450, 525, 675, 750, 525, 525, 450, 525, 450, 450, 675, 675, 675, 600, 675, 600, 675, 675,
+        600, 600, 600, 600, 675, 675, 675, 675, 300, 375, 450, 450, 675, 675, 600, 600, 825, 825, 675, 675,
+        675, 675, 600, 600, 675, 675, 675, 600, 525, 600, 675, 675, 675, 675, 675, 675, 900, 900, 675, 600,
+        675, 600, 525, 600, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450, 450,
+        450, 450, 450, 450, 600, 525, 450, 375, 375, 375, 450, 450, 300, 525, 525, 525, 450, 375, 450, 525,
+        450, 525, 375, 450, 525, 600, 600, 525, 675, 675, 525, 750, 675, 600, 750, 675, 375, 750, 600, 900,
+        750, 675, 675, 750, 600, 675, 525, 525, 600, 750, 525, 675, 375, 525, 600, 900, 675, 750, 675, 900,
+        900, 225, 750, 900, 900, 675, 900, 750, 900, 900, 675, 900, 900, 900, 900, 900, 900, 900, 900, 900,
+        900, 900, 900, 900, 900, 900, 900, 900, 300, 900, 750, 900, 375, 900, 900, 900, 900, 450, 450, 900,
+        900, 900, 450, 900, 900, 900, 900, 450, 900, 900, 900, 450, 450, 900, 900, 900, 900, 900, 900, 900,
+        900, 900, 900, 750, 450, 900, 900, 375, 375, 225, 225, 150, 150, 225, 225, 225, 225, 450, 750, 450,
+        525, 525, 1500, 1875, 1200, 1275, 1179, 1053, 450, 375, 375, 525, 684, 1179, 1554,
+    ),
+    ('HYhwpEQ', 544): (
+        300, 300, 225, 300, 225, 300, 300, 300, 300, 300, 300, 225, 300, 300, 375, 300, 225, 150, 225, 150,
+        300, 300, 150, 150, 525, 525, 375, 300, 300, 300, 300, 300, 300, 300, 300, 225, 300, 300, 225, 225,
+        375, 300, 300, 300, 450, 450, 375, 375, 300, 375, 300, 300, 450, 450, 450, 375, 450, 375, 450, 450,
+        375, 375, 375, 375, 450, 450, 450, 450, 225, 225, 300, 300, 450, 450, 375, 375, 525, 525, 450, 450,
+        450, 450, 375, 375, 450, 450, 450, 375, 300, 375, 450, 450, 450, 450, 450, 450, 600, 600, 450, 375,
+        450, 375, 375, 375, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 375, 375, 300, 300, 225, 225, 300, 300, 225, 375, 375, 375, 300, 225, 300, 375,
+        300, 375, 225, 300, 375, 375, 375, 375, 450, 450, 375, 525, 450, 375, 525, 450, 300, 525, 450, 600,
+        450, 450, 450, 525, 375, 450, 375, 375, 375, 525, 375, 450, 300, 375, 375, 600, 450, 450, 450, 600,
+        600, 150, 525, 600, 600, 450, 600, 525, 600, 600, 450, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 600, 600, 600, 600, 600, 150, 600, 450, 600, 225, 600, 600, 600, 600, 300, 300, 600,
+        600, 600, 300, 600, 600, 600, 600, 300, 600, 600, 600, 300, 300, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 450, 300, 600, 600, 225, 225, 150, 150, 150, 75, 150, 150, 150, 150, 300, 525, 300,
+        375, 375, 825, 1050, 750, 825, 707, 692, 300, 225, 225, 375, 408, 707, 932,
+    ),
+    ('HYhwpEQ', 612): (
+        300, 300, 225, 300, 225, 300, 300, 300, 300, 300, 300, 225, 300, 300, 375, 300, 225, 150, 225, 150,
+        300, 300, 150, 150, 525, 525, 375, 300, 300, 300, 300, 300, 300, 300, 300, 225, 300, 300, 225, 225,
+        375, 300, 300, 300, 450, 450, 375, 375, 300, 375, 300, 300, 450, 450, 450, 375, 450, 375, 450, 450,
+        375, 375, 375, 375, 450, 450, 450, 450, 225, 225, 300, 300, 450, 450, 375, 375, 525, 525, 450, 450,
+        450, 450, 375, 375, 450, 450, 450, 375, 300, 375, 450, 450, 450, 450, 450, 450, 600, 600, 450, 375,
+        450, 375, 375, 375, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 375, 375, 300, 300, 225, 300, 300, 300, 225, 375, 375, 375, 300, 300, 300, 375,
+        300, 375, 300, 300, 375, 375, 375, 375, 450, 450, 375, 525, 450, 375, 525, 450, 300, 525, 450, 600,
+        450, 450, 450, 525, 375, 450, 375, 375, 375, 525, 375, 450, 300, 375, 375, 600, 450, 525, 450, 600,
+        600, 150, 525, 600, 600, 450, 600, 525, 600, 600, 450, 600, 600, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 600, 600, 600, 600, 600, 150, 600, 525, 600, 225, 600, 600, 600, 600, 300, 300, 600,
+        600, 600, 300, 600, 600, 600, 600, 300, 600, 600, 600, 300, 300, 600, 600, 600, 600, 600, 600, 600,
+        600, 600, 600, 525, 300, 600, 600, 225, 225, 150, 150, 150, 75, 150, 150, 150, 150, 300, 525, 300,
+        375, 375, 1050, 1275, 750, 825, 787, 704, 300, 225, 225, 375, 450, 787, 1012,
+    ),
+    ('HYhwpEQ', 370): (
+        150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 75, 75, 150, 75, 150,
+        150, 75, 75, 300, 225, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 75, 150, 150, 150,
+        150, 150, 225, 225, 150, 150, 150, 150, 150, 150, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225,
+        225, 225, 225, 225, 225, 225, 75, 150, 150, 150, 225, 225, 225, 225, 300, 300, 225, 225, 225, 225,
+        225, 225, 225, 225, 225, 225, 150, 225, 225, 225, 225, 225, 225, 225, 300, 300, 225, 225, 225, 225,
+        150, 225, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+        150, 150, 225, 150, 150, 150, 150, 150, 150, 150, 75, 150, 150, 150, 150, 150, 150, 150, 150, 150,
+        150, 150, 150, 225, 225, 150, 225, 225, 150, 225, 225, 225, 225, 225, 150, 225, 225, 300, 225, 225,
+        225, 225, 225, 225, 150, 150, 225, 225, 150, 225, 150, 150, 225, 300, 225, 225, 225, 300, 300, 75,
+        225, 300, 300, 225, 300, 225, 300, 300, 225, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 300, 300, 300, 300, 300, 75, 300, 225, 300, 150, 300, 300, 300, 300, 150, 150, 300, 300, 300,
+        150, 300, 300, 300, 300, 150, 300, 300, 300, 150, 150, 300, 300, 300, 300, 300, 300, 300, 300, 300,
+        300, 225, 150, 300, 300, 150, 150, 75, 75, 75, 75, 75, 75, 75, 75, 150, 225, 150, 150, 150, 675, 825,
+        450, 450, 473, 363, 150, 150, 150, 150, 269, 473, 623,
+    ),
+    ('HYhwpEQ', 416): (
+        225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 150, 225, 225, 225, 225, 150, 150, 150, 150,
+        225, 225, 150, 150, 375, 375, 300, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 150, 150,
+        225, 225, 225, 225, 300, 375, 225, 300, 225, 300, 225, 225, 375, 375, 300, 300, 300, 300, 375, 300,
+        300, 300, 300, 300, 375, 300, 375, 375, 150, 150, 225, 225, 375, 375, 300, 300, 450, 450, 375, 375,
+        375, 300, 300, 300, 375, 300, 300, 300, 225, 300, 300, 375, 375, 375, 375, 300, 450, 450, 375, 300,
+        375, 300, 300, 300, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225, 225,
+        225, 225, 225, 225, 300, 225, 225, 225, 150, 225, 225, 225, 150, 225, 300, 300, 225, 225, 225, 225,
+        225, 225, 225, 225, 300, 300, 300, 300, 375, 375, 300, 375, 300, 300, 375, 375, 225, 375, 300, 450,
+        375, 300, 375, 375, 300, 375, 300, 225, 300, 375, 300, 375, 225, 225, 300, 450, 375, 375, 375, 450,
+        450, 150, 375, 450, 450, 375, 450, 375, 450, 450, 375, 450, 450, 450, 450, 450, 450, 450, 450, 450,
+        450, 450, 450, 450, 450, 450, 450, 450, 150, 450, 375, 450, 225, 450, 450, 450, 450, 225, 225, 450,
+        450, 450, 225, 450, 450, 450, 450, 225, 450, 450, 450, 225, 225, 450, 450, 450, 450, 450, 450, 450,
+        450, 450, 450, 375, 225, 450, 450, 150, 150, 150, 150, 75, 75, 150, 150, 150, 150, 225, 375, 225, 225,
+        225, 675, 825, 525, 600, 550, 521, 225, 150, 150, 300, 321, 550, 775,
+    ),
 }
 
 #: The equation fonts whose glyph advances were measured.
@@ -1102,7 +1320,7 @@ _SAVED_FONTS = ("HancomEQN", "HYhwpEQ")
 _PIXEL = 75
 _SCRIPT = 0.68
 _COLUMN = {key: index for index, key in enumerate(_SAVED_KEYS)}
-_SAVED_SIZES = (1000, 1100, 1200)
+_SAVED_SIZES = (800, 900, 1000, 1100, 1200)
 
 #: Upright function names, as spelled (``Sin`` and ``SIN`` are italic letters).
 _SAVED_FUNCTIONS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "cot", "sec", "csc",
@@ -1151,10 +1369,47 @@ class _Unmodelled(Exception):
 
 
 class _SavedItem:
-    __slots__ = ("kind", "name", "width")
+    """One thing on a row: its width, and its box as (above, below) the baseline when that is known.
+    ``sup`` and ``sub`` say whether it, or something in it on the same row, carries such a script."""
 
-    def __init__(self, kind: str, width: float, name: str = "") -> None:
+    __slots__ = ("kind", "name", "width", "box", "sup", "sub")
+
+    def __init__(self, kind: str, width: float, name: str = "", box: tuple[float, float] | None = None) -> None:
         self.kind, self.width, self.name = kind, width, name
+        self.box = box
+        self.sup = self.sub = False
+
+    @property
+    def tall(self) -> float:
+        return self.box[0] + self.box[1] if self.box else 0.0
+
+
+def _line_above(size: int, height: int) -> float:
+    """How far the baseline is below the top of a glyph's box *height* high at *size*: the glyph's own
+    0.855 of the size, with the box centred on the glyph (measured at 93 sizes from 300 to 2400)."""
+
+    return (171 * size // 100 + height - size - (1 if height < size else 0)) / 2
+
+
+#: By base size: the height of the box of ``lim``, of ``sum`` and ``prod`` and of an integral sign, and how
+#: far a root sign over plain letters stops above the bottom of their line. Hangul 2024 saved them so; no
+#: rule was found across sizes.
+_TALL_SIGNS = {
+    800: (974.0, 1068.75, 1484.0, 6.0),
+    900: (1050.0, 1237.5, 1698.0, 0.0),
+    1000: (1200.0, 1350.0, 1911.0, 2.0),
+    1100: (1350.0, 1462.5, 2050.0, 9.0),
+    1200: (1424.0, 1631.25, 2264.0, 0.0),
+}
+#: Signs Hangul 2024 on Windows saved in a box higher than a line when the font is HYhwpEQ (1200, 1350 and
+#: 1500 at 1000, 1100 and 1200), while a document saved elsewhere has them one line high
+#: (``equation_prime_keyword.hwpx``): they seem to come from another font. Their height is left alone.
+_BORROWED_SIGNS = frozenset({"'", "prime", "in", "triangle", "ldots"})
+_AXIS = 0.361  # a fraction's rule, and the middle of ``lim``, above the baseline, in sizes
+_SUPERSCRIPT = 0.605  # a superscript's baseline below the top of its base, in the script's sizes
+_SUBSCRIPT = 0.15505  # a subscript's baseline below the bottom of its base
+_FRACTION_ROOM = 0.15  # between the rule and each part, in sizes
+_INTEGRAL_AXIS = 0.305  # the middle of an integral sign above the baseline, in sizes
 
 
 def _is_letter(token: str) -> bool:
@@ -1238,6 +1493,90 @@ class _SavedBox:
         #: Whether the row has a space or an upright letter by a font switch: a one-line box is then at
         #: least as high as the base size.
         self.full_line = False
+        #: False once something stands on the row whose height was not worked out from Hangul's boxes.
+        self.heights = True
+        #: The whole equation as (above, below) its baseline, after :meth:`measure`.
+        self.box: tuple[float, float] | None = None
+
+    # -- heights -------------------------------------------------------------------------------------------
+    def _line(self, level: int, space: bool = False) -> tuple[float, float]:
+        """A glyph's box at *level* as (above, below) the baseline: the size to the pixel. A *space* or a
+        font switch is as high as the size itself."""
+        size = self._size(level)
+        height = size if space else _line_height(size, False)
+        above = _line_above(size, height)
+        return above, height - above
+
+    def _middle(self, level: int) -> float:
+        """The middle of a glyph's box at *level*, above the baseline."""
+        above, below = self._line(level)
+        return (above - below) / 2
+
+    def _unknown(self) -> tuple[float, float] | None:
+        """Note that a height here was not worked out; the box of that part is ``None``."""
+        self.heights = False
+        return None
+
+    def _extent(self, items: list[_SavedItem], level: int, full: bool = False) -> tuple[float, float] | None:
+        boxes = [item.box for item in items if item.box is not None]
+        if any(item.box is None for item in items) or not boxes:
+            return self._unknown()
+        if full:
+            boxes.append(self._line(level, space=True))
+        return max(box[0] for box in boxes), max(box[1] for box in boxes)
+
+    def _joined(self, items: list[_SavedItem], level: int, kind: str = "row") -> _SavedItem:
+        """*items* as one item: their width with the gaps, and the box around them."""
+        outer, self.full_line = self.full_line, False
+        width = self._join(items, level)
+        spaced, self.full_line = self.full_line, outer or self.full_line
+        row = _SavedItem(kind, width, box=self._extent(items, level, spaced))
+        row.sup, row.sub = any(item.sup for item in items), any(item.sub for item in items)
+        return row
+
+    def _script_box(self, base: _SavedItem, upper: _SavedItem | None, lower: _SavedItem | None,
+                    level: int) -> tuple[float, float] | None:
+        """The box of *base* with its scripts.
+
+        Measured: a superscript's baseline is 0.605 of its size below the top of the base, and its bottom
+        no lower than the middle of the base. A subscript's baseline is 0.155 of its size below the bottom
+        of the base, and its top no higher than the middle of the base. A script that has such a script
+        itself stands further out: the middle of its row a quarter of the inner script's size below the top
+        (a fifth above the bottom). Limits sit whole over and under a ``sum`` or ``lim``, and half out of
+        an integral sign."""
+        if base.box is None or any(part is not None and part.box is None for part in (upper, lower)):
+            return self._unknown()
+        above, below = base.box
+        if base.kind in ("lim", "bigop"):
+            return above + (upper.tall if upper else 0.0), below + (lower.tall if lower else 0.0)
+        script, deeper = self._size(level + 1), self._size(level + 2)
+        if base.kind == "int":
+            half = _line_height(script, False) / 2
+            return (above + (upper.tall - half - 0.25 if upper else 0.0),
+                    below + (lower.tall - half + 0.25 if lower else 0.0))
+        middle, script_middle = (above - below) / 2, self._middle(level + 1)
+        top, bottom = above, below
+        if upper is not None and upper.box is not None:
+            rise = above - (0.25 * deeper + script_middle if upper.sup else _SUPERSCRIPT * script)
+            top = max(top, max(rise, middle + upper.box[1]) + upper.box[0])
+        if lower is not None and lower.box is not None:
+            drop = below + (script_middle - 0.2 * deeper if lower.sub else _SUBSCRIPT * script)
+            bottom = max(bottom, max(drop, lower.box[0] - middle) + lower.box[1])
+        return top, bottom
+
+    def _tall_sign(self, kind: str, level: int) -> tuple[float, float] | None:
+        """The box of ``lim``, a ``sum`` or an integral sign: higher than a line."""
+        sizes = _TALL_SIGNS.get(self._bu)
+        if sizes is None or level:
+            return self._unknown()
+        if kind == "lim":
+            above = sizes[0] / 2 + _AXIS * self._bu
+            return above, sizes[0] - above
+        if kind == "bigop":
+            above = self._middle(0) + sizes[1] / 2
+            return above, sizes[1] - above
+        above = sizes[2] / 2 + _INTEGRAL_AXIS * self._bu
+        return above, sizes[2] - above
 
     # -- sizes ---------------------------------------------------------------------------------------------
     def _size(self, level: int) -> int:
@@ -1245,7 +1584,8 @@ class _SavedBox:
 
     def _logical(self, level: int) -> int:
         """Hangul's logical size in pixels: the size in 1.5 pt steps, doubled ``[rhwp]``."""
-        return max(2, round(self._bu * _SCRIPT ** level / 150) * 2)
+        # Halves go down: 525, 825 and 1125 are still 6, 10 and 14 pixels (``a`` measured at 93 sizes).
+        return max(2, (self._size(level) + 74) // 150 * 2)
 
     def _unit(self, level: int) -> float:
         """What a gap is in proportion to: the base size, or a script's size to the half point."""
@@ -1299,13 +1639,14 @@ class _SavedBox:
         return token
 
     def measure(self) -> int:
-        width = self._row(0, (), 0)
+        row = self._row(0, (), 0)
         if self._peek() is not None:
             raise _Unmodelled(self._peek() or "")
-        return math.floor(width + 0.5)
+        self.box = row.box if self.heights else None
+        return math.floor(row.width + 0.5)
 
-    def _row(self, level: int, stops: tuple[str, ...], depth: int) -> float:
-        return self._join(self._items(level, stops, depth), level)
+    def _row(self, level: int, stops: tuple[str, ...], depth: int) -> _SavedItem:
+        return self._joined(self._items(level, stops, depth), level)
 
     def _items(self, level: int, stops: tuple[str, ...], depth: int) -> list[_SavedItem]:
         if depth > MAX_GROUP_DEPTH:
@@ -1327,8 +1668,17 @@ class _SavedBox:
                 denominator = self._operand(level, depth)
                 unit = self._bu * _SCRIPT ** level
                 self._fractions += 1
+                # Measured: the rule is 0.361 of the size above the baseline, 0.15 from each part.
+                box = None
+                if numerator.box is None or denominator.box is None:
+                    self._unknown()
+                else:
+                    box = (numerator.tall + (_FRACTION_ROOM + _AXIS) * unit,
+                           denominator.tall + (_FRACTION_ROOM - _AXIS) * unit)
                 # [rhwp] [kordoc]: the wider part and half an em; measured here: never narrower than an em.
-                items.append(_SavedItem("frac", max(max(numerator.width, denominator.width) + 0.5 * unit, unit)))
+                items.append(_SavedItem(
+                    "frac", max(max(numerator.width, denominator.width) + 0.5 * unit, unit), box=box
+                ))
             elif token == "{":
                 # Braces only hold a script's base or a fraction's part together. Otherwise what is in
                 # them stands in the row as if they were not there: ``a = {} - b`` is ``a = - b``,
@@ -1337,7 +1687,7 @@ class _SavedBox:
                 if self._next() != "}":
                     raise _Unmodelled("{")
                 if self._peek() in ("^", "_", "over"):
-                    items.append(_SavedItem("group", self._join(inner, level)))
+                    items.append(self._joined(inner, level, "group"))
                 else:
                     items.extend(inner)
             else:
@@ -1358,13 +1708,14 @@ class _SavedBox:
             item = self._scripts(item, self._next() or "^", level, depth)
         return item
 
-    def _group(self, level: int, depth: int) -> float:
-        width = self._row(level, ("}",), depth + 1)
+    def _group(self, level: int, depth: int) -> _SavedItem:
+        row = self._row(level, ("}",), depth + 1)
         if self._next() != "}":
             raise _Unmodelled("{")
-        return width
+        row.kind = "group"
+        return row
 
-    def _script_argument(self, level: int, depth: int) -> float:
+    def _script_argument(self, level: int, depth: int) -> _SavedItem:
         if level > 2:
             raise _Unmodelled("script")
         token = self._next()
@@ -1375,45 +1726,69 @@ class _SavedBox:
         if token is None or not (_is_letter(token) or (len(token) == 1 and token.isdigit()) or token in _SAVED_GREEK):
             raise _Unmodelled("script")
         item = self._item(token, level, depth)
-        return item.width if item is not None else 0.0
+        return item if item is not None else _SavedItem("row", 0.0)
 
     def _scripts(self, base: _SavedItem, operator: str, level: int, depth: int) -> _SavedItem:
-        widths = {operator: self._script_argument(level + 1, depth)}
+        rows = {operator: self._script_argument(level + 1, depth)}
+        widths = {operator: rows[operator].width}
         following = self._peek()
         if following in ("^", "_") and following != operator:
             self._next()
-            widths[following] = self._script_argument(level + 1, depth)
+            rows[following] = self._script_argument(level + 1, depth)
+            widths[following] = rows[following].width
         while self._peek() == operator:  # ``x ^{2} ^{3}``: the second one scripts the first
             self._next()
-            widths[operator] += self._script_argument(level + 2, depth)
+            widths[operator] += self._script_argument(level + 2, depth).width
+            self._unknown()  # how high that stands was not measured
         if self._peek() in ("^", "_"):
             raise _Unmodelled("scripts")
         upper, lower = widths.get("^"), widths.get("_")
         widest = max(upper or 0.0, lower or 0.0)
+        if base.name == "liminf":  # ``liminf _{n}``: the script is the infinity sign's
+            base.box = self._unknown()
+        box = self._script_box(base, rows.get("^"), rows.get("_"), level)
         if base.kind == "close":  # ``( x ) ^{2}``: the bracket keeps its gap to what is before it
-            return _SavedItem("close", base.width + widest, "scripted")
-        if base.kind in ("lim", "bigop"):  # the limits sit under and over the word or sign
-            return _SavedItem(base.kind, max(base.width, widest))
-        if base.kind == "int":
+            item = _SavedItem("close", base.width + widest, "scripted", box)
+        elif base.kind in ("lim", "bigop"):  # the limits sit under and over the word or sign
+            return _SavedItem(base.kind, max(base.width, widest), box=box)
+        elif base.kind == "int":
             # The upper limit starts at the sign's right edge; the lower one further in.
-            return _SavedItem("int", max(base.width + (upper or 0.0), self._width("int_lower_at", level) + (lower or 0.0)))
-        extra = 0.0
-        if upper is not None and base.kind == "ord" and (
-            (_is_letter(base.name) and base.name.isupper()) or base.name in _SAVED_GREEK_UPPER
-        ):
-            extra = 0.15 * self._unit(level)  # a capital leans into its superscript
-        return _SavedItem("scripted", base.width + extra + widest, "func" if base.kind == "func" else "")
+            return _SavedItem(
+                "int", max(base.width + (upper or 0.0), self._width("int_lower_at", level) + (lower or 0.0)), box=box
+            )
+        else:
+            extra = 0.0
+            if upper is not None and base.kind == "ord" and (
+                (_is_letter(base.name) and base.name.isupper()) or base.name in _SAVED_GREEK_UPPER
+            ):
+                extra = 0.15 * self._unit(level)  # a capital leans into its superscript
+            item = _SavedItem("scripted", base.width + extra + widest, "func" if base.kind == "func" else "", box)
+        item.sup, item.sub = upper is not None, lower is not None
+        return item
 
     def _item(self, token: str, level: int, depth: int) -> _SavedItem | None:
+        """What *token* starts, with the box of a glyph where the reading below gave none."""
+        item = self._read(token, level, depth)
+        if item is not None and item.box is None and item.kind not in ("group", "lr", "frac", "row"):
+            if item.kind in ("lim", "bigop", "int") or item.name == "lim":
+                item.box = self._tall_sign("lim" if item.name == "lim" else item.kind, level)
+            elif token in _BORROWED_SIGNS and self._font != _DEFAULT_FONT:
+                self._unknown()
+            elif item.kind not in ("struct", "scripted"):
+                item.box = self._line(level, space=item.kind in ("thin", "space"))
+        return item
+
+    def _read(self, token: str, level: int, depth: int) -> _SavedItem | None:
         if token == "{":
-            return _SavedItem("group", self._group(level, depth))
+            return self._group(level, depth)
         if token in _FONT_UPRIGHT or token in _FONT_ITALIC:
             self._upright = token in _FONT_UPRIGHT
             self.full_line = self.full_line or self._upright
             # A font switch stands between its neighbours as an empty item: the gap between a letter and a
             # bracket goes (``rm A it ( 1 , 2 )``, ``B rm )``), and so does the room before an operator
             # (``) it =``).
-            return _SavedItem("switch", 0.0)
+            # Its box is as high as the size, like a space's (``rm A`` at 1000 is 1000 high, ``A`` 975).
+            return _SavedItem("switch", 0.0, box=self._line(level, space=True))
         if token in ("`", "~"):
             self.full_line = True
         if token == "`":
@@ -1429,7 +1804,7 @@ class _SavedBox:
             # ``liminf`` is lim and the infinity sign; ``limsup`` is lim with what follows as a superscript.
             width = self._width(token[:3], level)
             if token.endswith("inf"):  # a script after it is the infinity sign's (``liminf _{n} x``)
-                return _SavedItem("ord", width + self._width("inf", level))
+                return _SavedItem("ord", width + self._width("inf", level), "liminf", self._tall_sign("lim", level))
             if self._peek() in ("^", "_", "from"):
                 raise _Unmodelled(token)
             if self._peek() not in (None, "}", "over"):
@@ -1450,11 +1825,30 @@ class _SavedBox:
                     raise _Unmodelled("root")
                 self._next()
                 inner = self._operand(level, depth)
-            return _SavedItem("struct", inner.width + self._width("sqrt_sign", level))
-        if token in _BAR_ACCENTS:
-            return _SavedItem("struct", self._operand(level, depth).width + 0.1 * self._logical(level) * _PIXEL)
-        if token in _PLAIN_ACCENTS:
-            return _SavedItem("struct", max(self._operand(level, depth).width, self._width("accent_min", level)))
+            # Measured: the sign reaches 0.15 of the size above what it covers.
+            box = None
+            if inner.box is None:
+                self._unknown()
+            else:
+                # Over plain letters the sign stops a little above the bottom of their line.
+                plain = level == 0 and inner.box == self._line(0)
+                short = _TALL_SIGNS[self._bu][3] if plain and self._bu in _TALL_SIGNS else 0.0
+                box = (inner.box[0] + 0.15 * self._bu * _SCRIPT ** level, inner.box[1] - short)
+            return _SavedItem("struct", inner.width + self._width("sqrt_sign", level), box=box)
+        if token in _BAR_ACCENTS or token in _PLAIN_ACCENTS:
+            inner = self._operand(level, depth)
+            # Measured: a fifth of a line more, over the letters or (``underline``, ``under``) under them;
+            # an arc reaches a little below as well.
+            room = 0.2 * _line_height(self._size(level), False)
+            if inner.box is None:
+                box = self._unknown()
+            elif token in ("underline", "under"):
+                box = (inner.box[0], inner.box[1] + room)
+            else:
+                box = (inner.box[0] + room, inner.box[1] + (room / 3 if token == "arch" else 0.0))
+            if token in _BAR_ACCENTS:
+                return _SavedItem("struct", inner.width + 0.1 * self._logical(level) * _PIXEL, box=box)
+            return _SavedItem("struct", max(inner.width, self._width("accent_min", level)), box=box)
         if token in ("LEFT", "left"):
             return self._delimited(level, depth)
         if token in _BINARY:
@@ -1487,11 +1881,11 @@ class _SavedBox:
         """``LEFT ( ... RIGHT )``. On one line the brackets are as wide as plain ones ``[rhwp]``."""
         fractions = self._fractions
         opening = self._next()
-        inner = self._row(level, ("RIGHT", "right"), depth + 1)
+        row = self._row(level, ("RIGHT", "right"), depth + 1)
         if self._next() not in ("RIGHT", "right"):
             raise _Unmodelled("LEFT")
         closing = self._next()
-        width = inner
+        width = row.width
         for delimiter, side in ((opening, "left_open"), (closing, "right_close")):
             if delimiter in ("(", ")"):
                 width += self._width(side, level)
@@ -1503,7 +1897,7 @@ class _SavedBox:
                 width += self._width("lbrace", level)
             elif delimiter != ".":
                 raise _Unmodelled(delimiter or "end")
-        return _SavedItem("lr", width)
+        return _SavedItem("lr", width, box=row.box)
 
     # -- gaps between neighbours ---------------------------------------------------------------------------
     def _join(self, items: list[_SavedItem], level: int) -> float:
@@ -1556,8 +1950,9 @@ def _stored_width(script: str, base_unit: int, font: str) -> int | None:
     return saved[0] if saved else None
 
 
-def _stored_box(script: str, base_unit: int, font: str) -> tuple[int, bool] | None:
-    """:func:`_stored_width`, and whether a one-line box is at least as high as the base size."""
+def _stored_box(script: str, base_unit: int, font: str) -> tuple[int, bool, tuple[float, float] | None] | None:
+    """:func:`_stored_width`, whether a one-line box is at least as high as the base size, and the box as
+    (above, below) the baseline where its height was worked out from Hangul's boxes too."""
 
     if base_unit not in _SAVED_SIZES or font not in _SAVED_FONTS:
         return None
@@ -1568,7 +1963,7 @@ def _stored_box(script: str, base_unit: int, font: str) -> tuple[int, bool] | No
         box = _SavedBox(font, base_unit, tokens)
         width = box.measure()
         # Nothing drawn (``{}``, ``rm``): no box of Hangul's to give, and a box must have a width.
-        return (width, box.full_line) if width > 0 else None
+        return (width, box.full_line, box.box) if width > 0 else None
     except _Unmodelled:
         return None
     except RecursionError:
@@ -1629,14 +2024,20 @@ def _measure(script: str, base_unit: int, font: str) -> EquationSize:
     height = max(box.height, _ASCENT + _DESCENT)
     # The box Hangul itself saves, where the script is one whose width was checked against Hangul.
     saved = _stored_box(text, base_unit, font) if kind is EquationSize else None
-    if height > _ASCENT + _DESCENT + 1e-9:
+    base_line = max(1, min(100, round(100 * box.ascent / height)))
+    if saved and saved[2]:  # the height and baseline Hangul saves, worked out from its boxes
+        above, below = saved[2]
+        stored_height = max(1, math.floor(above + below + 0.5))
+        base_line = max(1, min(100, math.floor(100 * above / (above + below) + 0.5)))
+    elif height > _ASCENT + _DESCENT + 1e-9:
         stored_height = max(1, round(height * base_unit))
     else:  # one line
         tokens = _tokenize(text, frozenset({"Lim"})) if len(text) <= MAX_SOURCE_LENGTH else []
         full_line = saved[1] if saved else any(token in ("`", "~") or token in _FONT_UPRIGHT for token in tokens)
         stored_height = _line_height(base_unit, full_line)
+        base_line = max(1, min(100, math.floor(100 * _line_above(base_unit, stored_height) / stored_height + 0.5)))
     return kind(
         width=saved[0] if saved else max(1, round((box.width + _SAFETY) * base_unit * _size_factor(base_unit))),
         height=stored_height,
-        base_line=max(1, min(100, round(100 * box.ascent / height))),
+        base_line=base_line,
     )
