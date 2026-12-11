@@ -55,8 +55,10 @@ RECOMMENDED_HANCOM_TARGET = "HWP201X"
 # either so our own canonical output does not trip a false warning.
 ACCEPTED_HANCOM_TARGETS = frozenset({"HWP2018", "HWP201X"})
 # hh:head version: 1.4 was the original measured baseline; current Hancom emits
-# 1.5 (our Skeleton.hwpx is 1.5). Accept both measured baselines.
-ACCEPTED_HEAD_VERSIONS = frozenset({"1.4", "1.5"})
+# 1.5 (our Skeleton.hwpx is 1.5). 1.1 and 1.2 are what Hancom 2014 to 2022 wrote
+# (version.xml appVersion 9.6, 10.0, 11.0): 100 of 3,595 public documents agencies
+# posted in 2025-2026, all of which Hancom 2024 opens. No 1.3 file has been seen.
+ACCEPTED_HEAD_VERSIONS = frozenset({"1.1", "1.2", "1.4", "1.5"})
 
 _XML_DECLARATION_RE = re.compile(rb"^<\?xml\s+([^?]*?)\?>", re.IGNORECASE)
 _STANDALONE_YES_RE = re.compile(rb"\bstandalone\s*=\s*(['\"])yes\1", re.IGNORECASE)

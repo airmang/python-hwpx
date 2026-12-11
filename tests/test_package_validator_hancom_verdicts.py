@@ -128,3 +128,21 @@ def test_a_root_without_another_declaration_is_still_an_error() -> None:
     report = validate_package(damaged)
 
     assert any("root namespace declarations" in issue.message for issue in report.errors)
+
+
+@pytest.mark.parametrize("version", ["1.1", "1.2"])
+def test_a_head_version_older_hancom_wrote_is_not_reported(version: str) -> None:
+    older = _with_part(_table_document(), "Contents/header.xml", _once(r'(<hh:head\b[^>]*?\sversion=")[^"]*"', rf'\g<1>{version}"'))
+
+    report = validate_package(older)
+
+    assert report.ok and not report.issues, report.issues
+
+
+def test_an_unknown_head_version_is_a_warning() -> None:
+    other = _with_part(_table_document(), "Contents/header.xml", _once(r'(<hh:head\b[^>]*?\sversion=")[^"]*"', r'\g<1>9.9"'))
+
+    report = validate_package(other)
+
+    assert report.ok
+    assert any("hh:head version" in issue.message for issue in report.warnings)
