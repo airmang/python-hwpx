@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### 더함
+
+- 문서 하나를 한 번에 점검하고 한/글 2024에서 실제로 벌어지는 일로 등급을 매기는 `hwpx.tools.check.check()`와 명령
+  `hwpx-check`. 이미 있는 검사(`validate_package`, `validate_document`, `check_id_integrity`, `lint_layout`)를 한 번에
+  돌려 항목마다 바뀌지 않는 코드와 네 등급 중 하나를 붙인다: `cannot-open`(열지 못함), `content-loss`(열리지만 내용 일부가
+  보이지 않음), `repaired`(한/글이 고쳐 읽음), `note`(한/글 동작에 차이 없음). 기본 통과 기준은 앞의 둘이 없는 것이고
+  `fail_on`/`--fail-on`으로 바꾼다. 결과의 `checks`가 돌린 검사와 돌리지 못한 검사를 사유와 함께 싣는다. 새로 보는 것은
+  두 가지다. 그림 자료가 없거나 비어 있는 그림(`picture-data-missing`, 한/글은 열고 그림을 그리지 않는다)과, 나뉘지 않는 표의
+  저장된 높이가 종이 아래 끝에 닿는 경우(`table-past-paper-edge`, 마지막 행들이 그려지지 않는다. 끝에서 7mm 이내면
+  `table-near-paper-edge` 참고). 기존 함수의 이름과 반환 모양은 그대로다.
+- `PackageValidationIssue.code`: 문구가 바뀌어도 그대로인 항목 이름(예: `table-row-count`). 이름이 아직 없는 항목은 `None`이다.
+
 ### 바뀜
 
 - 수식 상자 너비(`measure_equation`, `estimate_equation_size`, `add_equation`)가 한/글 2024가 스스로 저장하는 너비와 같다

@@ -523,7 +523,8 @@ def tables_cut_at_page_end(
                 yield table, _table_page_finding(
                     part_name, numbers.get(id(paragraph)), inline, height, body, to_edge,
                     overflow_policy, row=None if whole else rows.index(height), table_id=table.get("id"),
-                    page_split=page_break,
+                    page_split=page_break, rows_dropped=_rows_starting_past(rows, to_edge) if whole else 0,
+                    saved_height=_saved_height(table) if whole else None,
                 )
 
 
@@ -538,10 +539,13 @@ def _table_page_finding(
     row: int | None = None,
     table_id: str | None = None,
     page_split: str = "CELL",
+    rows_dropped: int = 0,
+    saved_height: int | None = None,
 ) -> LayoutFinding:
     cut = height > to_edge
     detail: dict[str, Any] = {"min_height": height, "page_body": body, "to_paper_edge": to_edge,
-                              "inline": inline, "rows_cut": cut, "table_id": table_id}
+                              "inline": inline, "rows_cut": cut, "table_id": table_id,
+                              "rows_dropped": rows_dropped, "saved_height": saved_height}
     if row is None:
         kind = "an inline table" if inline else 'a table with pageBreak="NONE"'
         fix = 'table.page_split = "CELL"'
@@ -571,6 +575,40 @@ def _table_page_finding(
         paragraph=paragraph,
         detail=detail,
     )
+
+
+def _saved_height(table: Any) -> int | None:
+    """The table's saved height (``hp:sz``) with its top outer margin, or ``None`` when it has none.
+
+    Hancom grows rows to their content and writes the grown height here, not into the cells'
+    ``cellSz``; so this, not the sum of the saved row heights, says where the drawn table ends.
+    """
+
+    def whole(element: Any | None, name: str) -> int:
+        value = "" if element is None else (element.get(name) or "")
+        return int(value) if value.isdigit() and int(value) < 2**31 else 0
+
+    size = next((child for child in table if _local_name(child) == "sz"), None)
+    if size is None or not whole(size, "height"):
+        return None
+    margin = next((child for child in table if _local_name(child) == "outMargin"), None)
+    return whole(size, "height") + whole(margin, "top")
+
+
+def _rows_starting_past(rows: list[int], to_edge: int) -> int:
+    """How many rows start at or past the paper's bottom edge with the table at the top of the page body.
+
+    Hancom 2024 draws a row whose top is above the paper's edge and leaves out, whole, a row whose top
+    is at or past it (320 of 320 tables measured 2026-12-11, set as a character or not split); the rows
+    left out are always the last ones.  With least heights, a row counted here starts no higher in Hancom.
+    """
+
+    top = dropped = 0
+    for height in rows:
+        if top >= to_edge:
+            dropped += 1
+        top += height
+    return dropped
 
 
 def _page_heights(root: ET.Element) -> tuple[int, int] | None:
