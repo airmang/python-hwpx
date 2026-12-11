@@ -17,7 +17,7 @@ from ..oxml.field_marks import FIELD_TYPE_CONTROL_IDS
 from ..oxml.definition_order import misplaced_definitions
 from ..oxml.namespaces import HC, HWPML_COMPAT_ROOT_NAMESPACES
 from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
-from ..oxml.utils import hancom_text_length, line_seg_past_text
+from ..oxml.utils import hancom_text_length, holds_tracked_deletion_mark, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
 from ..opc.security import (
     ArchiveReader,
@@ -464,6 +464,8 @@ def _simple_paragraph_text(paragraph: ET.Element) -> str | None:
         for run_child in child:
             run_child_name = _local_name(run_child).lower()
             if run_child_name == "t":
+                if holds_tracked_deletion_mark(run_child):
+                    return None
                 pieces.append("".join(run_child.itertext()))
             elif run_child_name in {"tab", "linebreak", "hyphen", "nbspace"}:
                 pieces.append(" ")
@@ -564,8 +566,8 @@ def squeezed_paragraph_shapes(header_root: ET.Element | None) -> frozenset[str]:
 
 def narrowed_char_shapes(header_root: ET.Element | None) -> dict[str, float]:
     """The character shapes whose glyphs Hancom lays out narrower than their size, by id: the smallest share
-    of the size over their scripts, 상대 크기 (``hh:relSz``) times 장평 (``hh:ratio``); shapes at full width
-    or wider are left out."""
+    of the size over their scripts, 상대 크기 (``hh:relSz``) times 장평 (``hh:ratio``) less a 자간
+    (``hh:spacing``) below 0; shapes at full width or wider are left out."""
 
     if header_root is None:
         return {}
@@ -575,14 +577,17 @@ def narrowed_char_shapes(header_root: ET.Element | None) -> dict[str, float]:
             continue
         sizes = next((node for node in shape if _local_name(node) == "relSz"), None)
         ratios = next((node for node in shape if _local_name(node) == "ratio"), None)
+        spacings = next((node for node in shape if _local_name(node) == "spacing"), None)
         share = 1.0
         for script in ("hangul", "latin", "hanja", "japanese", "other", "symbol", "user"):
             try:
                 size = int(sizes.get(script, 100)) if sizes is not None else 100
                 ratio = int(ratios.get(script, 100)) if ratios is not None else 100
+                # 자간 below 0 draws each glyph that share of its size closer to the next
+                spacing = min(int(spacings.get(script, 0)), 0) if spacings is not None else 0
             except ValueError:
                 continue
-            share = min(share, size * ratio / 10000)
+            share = min(share, size * ratio / 10000 + spacing / 100)
         if share < 1.0:
             shares[shape.get("id") or ""] = max(share, 0.01)
     return shares

@@ -146,3 +146,61 @@ def test_an_unknown_head_version_is_a_warning() -> None:
 
     assert report.ok
     assert any("hh:head version" in issue.message for issue in report.warnings)
+
+
+def _text_document(text: str) -> bytes:
+    document = HwpxDocument.new()
+    document.add_paragraph("the first paragraph holds the section settings and is not judged")
+    document.add_paragraph(text)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    document.close()
+    return buffer.getvalue()
+
+
+def _line_cache(*positions: int) -> str:
+    segments = "".join(
+        f'<hp:lineseg textpos="{position}" vertpos="{index * 1600}" vertsize="1000" textheight="1000" '
+        'baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>'
+        for index, position in enumerate(positions)
+    )
+    return f"<hp:linesegarray>{segments}</hp:linesegarray>"
+
+
+def _with_cache_on(text: str, cache: str, body: str | None = None):
+    def change(xml: str) -> str:
+        pattern = rf"<hp:t>{re.escape(text)}</hp:t></hp:run>(<hp:linesegarray>.*?</hp:linesegarray>)?"
+        assert re.search(pattern, xml, flags=re.S)
+        return re.sub(pattern, lambda _m: f"<hp:t>{body or text}</hp:t></hp:run>{cache}", xml, count=1, flags=re.S)
+
+    return change
+
+
+def test_a_line_starting_after_characters_outside_the_bmp_is_not_stale() -> None:
+    # four characters Hancom counts twice: the second line starts at position 10 of a text 8 characters long
+    text = "\U00020000\U00020001\U00020002\U00020003abcd"
+    saved = _with_part(_text_document(text), SECTION, _with_cache_on(text, _line_cache(0, 10)))
+
+    report = validate_package(saved)
+
+    assert not [issue for issue in report.issues if "lineseg" in issue.message], report.issues
+
+
+def test_a_line_starting_past_the_text_is_still_stale() -> None:
+    text = "\U00020000\U00020001\U00020002\U00020003abcd"
+    saved = _with_part(_text_document(text), SECTION, _with_cache_on(text, _line_cache(0, 14)))
+
+    report = validate_package(saved)
+
+    assert any("stale lineseg textpos=14 beyond text length 12" in issue.message for issue in report.errors)
+
+
+def test_a_paragraph_holding_a_tracked_deletion_mark_is_not_judged() -> None:
+    # as Hancom saves a tracked deletion: the text is gone from the XML, its lines are still cached
+    text = "placeholder"
+    marks = '<hp:deleteBegin Id="1" TcId="1" paraend="0"/><hp:deleteEnd Id="1" TcId="1" paraend="0"/>'
+    saved = _with_part(_text_document(text), SECTION, _with_cache_on(text, _line_cache(0, 47, 120), marks))
+
+    report = validate_package(saved)
+
+    assert not [issue for issue in report.issues if "lineseg" in issue.message], report.issues
