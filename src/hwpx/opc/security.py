@@ -115,10 +115,12 @@ def _encrypted_part_notice(kind: str, part_name: str) -> tuple[str, str]:
             "한컴오피스에서 배포용 문서 보호를 해제(만든 사람이 정한 배포용 암호 필요)하고 다시 저장한 뒤 여세요.",
         )
     return (
-        "암호가 걸린 HWPX 문서는 지원하지 않습니다"
+        "암호가 걸린 HWPX 문서입니다"
         f"('{part_name}' 파트가 암호화돼 있습니다). "
-        "한컴오피스에서 문서 암호를 해제한 뒤 다시 저장해 사용하세요.",
-        "한컴오피스에서 문서 암호를 해제하고 다시 저장한 뒤 여세요.",
+        "HwpxDocument.open(..., password=...)로 암호를 주어 열거나, 한컴오피스에서 문서 암호를 "
+        "해제한 뒤 다시 저장해 사용하세요.",
+        'HwpxDocument.open(path, password="...")로 여세요(pip install "python-hwpx[crypto]" 필요). '
+        "또는 한컴오피스에서 문서 암호를 해제하고 다시 저장한 뒤 여세요.",
     )
 
 

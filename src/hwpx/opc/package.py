@@ -383,6 +383,13 @@ def refuse_duplicate_entry_names(names: Iterable[str]) -> None:
     )
 
 
+#: The warning a save gives for a document that was opened with a password.
+PASSWORD_DROPPED_NOTICE = (
+    "This document was opened with a password; the file being saved is NOT encrypted. Set a "
+    "password in Hancom Office if the saved copy needs one (save-without-password)."
+)
+
+
 def judge_document_target(
     path: "str | os.PathLike[str] | None",
     *,
@@ -390,6 +397,7 @@ def judge_document_target(
     opened_from: "str | os.PathLike[str] | None" = None,
     conversion_report: object | None = None,
     stated: bool = False,
+    password_source: "str | os.PathLike[str] | None" = None,
 ) -> tuple[str, ...]:
     """The one judgement of a write's target: raise before anything is written when the target may
     not be written, and return the warnings to give when the name does not say what the file holds.
@@ -401,7 +409,9 @@ def judge_document_target(
     is not a document (text, JSON, a journal) asks it with ``writes="other"``.
 
     *writes* is what the bytes are: ``"hwpx"``, ``"hwp"`` (HWP 5.0) or ``"other"``. The cases, in the
-    order they are judged:
+    order they are judged (before them: *password_source*, the password-protected file a document
+    was decrypted from, is not written over, since what is saved is not encrypted --
+    :class:`~hwpx.errors.SaveError` ``save-over-password-source``):
 
     1. *opened_from*: the ``.hwp`` file the document was opened from is the only original, so no
        write of any format goes to it (:class:`~hwpx.errors.Hwp5Error` ``hwp5-overwrite-source``).
@@ -426,6 +436,19 @@ def judge_document_target(
 
     if path is not None:
         target = os.path.abspath(os.fsdecode(os.fspath(path)))
+        if password_source is not None and names_same_file(target, password_source):
+            from ..errors import SaveError
+
+            raise SaveError(
+                "Refusing to write over the password-protected file this document was opened from: "
+                "the save would replace it with a file that is not encrypted. It was not changed.",
+                code="save-over-password-source",
+                context={"path": target},
+                suggestion=(
+                    "Save under another file name. The saved file has no password; set one in "
+                    "Hancom Office if it needs one."
+                ),
+            )
         if opened_from is not None and names_same_file(target, opened_from):
             copy = os.path.splitext(os.path.basename(target))[0] + ".hwpx"
             raise Hwp5Error(
@@ -1016,6 +1039,10 @@ class HwpxPackage:
         self._opened_zip_infos: dict[str, ZipInfo] = dict(zip_infos or {})
         self._zip_order = list(zip_order or files.keys())
         self._encrypted_parts = _declared_encrypted_parts(files.get(self.ODF_MANIFEST_PATH))
+        #: Set when the package was decrypted at open (``open(password=)``): its saves are not
+        #: encrypted, and none goes to the protected file it came from.
+        self._opened_with_password = False
+        self._password_source_path: str | None = None
         # A distribution (배포용) document encrypts the same way but is marked on the package
         # document's root, which stays plain; it is not a password the reader can be asked for.
         self._distribution = bool(self._encrypted_parts) and any(
@@ -1169,7 +1196,25 @@ class HwpxPackage:
         )
 
     @classmethod
-    def open(cls, pkg_file: str | Path | bytes | bytearray | BinaryIO) -> HwpxPackage:
+    def open(
+        cls,
+        pkg_file: str | Path | bytes | bytearray | BinaryIO,
+        *,
+        password: str | None = None,
+    ) -> HwpxPackage:
+        """Open an HWPX package.
+
+        *password* opens a password-protected HWPX (needs the optional ``cryptography`` package:
+        ``pip install "python-hwpx[crypto]"``). Its parts are decrypted in memory and the package
+        then reads and edits like any other; what it saves is **not** encrypted, and it refuses to
+        write over the protected file it was opened from (``save-over-password-source``). A wrong
+        password is :class:`~hwpx.opc._decrypt.HwpxEncryptionError` ``open-password-wrong``. A
+        document that is not encrypted ignores *password*; a distribution (배포용) document cannot
+        be opened with one and stays ``open-encrypted``.
+        """
+
+        if password is not None:
+            return cls._open_with_password(pkg_file, password)
         cls._check_open_source(pkg_file)
         if isinstance(pkg_file, (bytes, bytearray)):
             stream: str | Path | BinaryIO = io.BytesIO(pkg_file)
@@ -1246,6 +1291,47 @@ class HwpxPackage:
             name: info for name, info in directories.items() if name not in files
         }
         return package
+
+    @classmethod
+    def _open_with_password(
+        cls, pkg_file: str | Path | bytes | bytearray | BinaryIO, password: str
+    ) -> HwpxPackage:
+        """:meth:`open` for a caller that gave a password."""
+
+        if not isinstance(password, str):
+            raise TypeError("password must be a str")
+        package = cls.open(pkg_file)
+        if not package._encrypted_parts or package._distribution:
+            # Nothing a password opens: a plain document reads as it is, and a distribution
+            # document's parts raise ``open-encrypted`` (protection "distribution") when read.
+            return package
+        from ._decrypt import decrypt_parts
+
+        plain_files = decrypt_parts(package._files, password)
+        out = io.BytesIO()
+        order = [name for name in package._zip_order if name in plain_files]
+        order += [name for name in plain_files if name not in order]
+        with ZipFile(out, "w") as archive:
+            for name in order:
+                previous = package._zip_infos.get(name)
+                info = ZipInfo(name, date_time=previous.date_time if previous else (1980, 1, 1, 0, 0, 0))
+                if previous is not None:
+                    info.external_attr = previous.external_attr
+                # An encrypted part was stored because ciphertext does not deflate; its plain
+                # bytes do. Everything else keeps the method it had.
+                stored = name == cls.MIMETYPE_PATH or (
+                    name not in package._encrypted_parts
+                    and previous is not None
+                    and previous.compress_type == ZIP_STORED
+                )
+                archive.writestr(
+                    info, plain_files[name], compress_type=ZIP_STORED if stored else ZIP_DEFLATED
+                )
+        decrypted = cls.open(out.getvalue())
+        decrypted._opened_with_password = True
+        if isinstance(pkg_file, (str, os.PathLike)):
+            decrypted._password_source_path = os.path.abspath(os.fspath(pkg_file))
+        return decrypted
 
     @staticmethod
     def _parse_container(data: bytes | None) -> list[RootFile]:
@@ -2134,8 +2220,12 @@ class HwpxPackage:
     ) -> str | Path | BinaryIO | bytes | None:
         if isinstance(pkg_file, (str, os.PathLike)):
             # Before the updates go in: a refused save leaves the package as it was.
-            for message in judge_document_target(pkg_file, writes="hwpx"):
+            for message in judge_document_target(
+                pkg_file, writes="hwpx", password_source=self._password_source_path
+            ):
                 warnings.warn(message, UserWarning, stacklevel=2)
+        if pkg_file is not None and self._opened_with_password:
+            warnings.warn(PASSWORD_DROPPED_NOTICE, UserWarning, stacklevel=2)
         unsaved: Callable[[], list[str]] | None = getattr(self, "_unsaved_document_parts", None)
         missing: list[str] = unsaved() if pkg_file is not None and unsaved is not None else []
         if missing:

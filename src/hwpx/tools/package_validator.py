@@ -1423,7 +1423,8 @@ _ENCRYPTED_PART_MESSAGE_PREFIX = "encrypted part"
 _ENCRYPTED_PART_MESSAGES = {
     "password": (
         f"{_ENCRYPTED_PART_MESSAGE_PREFIX}: the document is password-protected (ODF package "
-        "encryption), so this part was not validated; remove the password in Hancom Office and "
+        "encryption), so this part was not validated; open it with HwpxDocument.open(path, "
+        "password=...) and validate its to_bytes(), or remove the password in Hancom Office and "
         "save again"
     ),
     "distribution": (
