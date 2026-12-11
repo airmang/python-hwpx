@@ -66,6 +66,9 @@ EXPECTED_FORBIDDEN_RUNTIME_IMPORTS = (
 # 7.0: the optional imports (openpyxl, latex2mathml, langchain_core, llama_index) left
 # with mail merge, the preview and the framework loaders (python-hwpx-automation).
 EXPECTED_ALLOWED_THIRD_PARTY_IMPORTS = ("lxml",)
+#: Optional third-party imports: one file each, inside a function, behind its own extra.
+EXPECTED_OPTIONAL_THIRD_PARTY_IMPORTS = {"src/hwpx/opc/_decrypt.py": ("cryptography",)}
+EXPECTED_OPTIONAL_IMPORT_EXTRAS = {"cryptography": "crypto"}
 
 
 def _ledger() -> dict:
@@ -228,7 +231,33 @@ def test_real_tree_satisfies_ownership_ratchet() -> None:
     third_party_roots = (
         absolute_roots - set(sys.stdlib_module_names) - {"hwpx"}
     )
-    assert third_party_roots == set(EXPECTED_ALLOWED_THIRD_PARTY_IMPORTS)
+    optional_roots = {
+        root for roots in EXPECTED_OPTIONAL_THIRD_PARTY_IMPORTS.values() for root in roots
+    }
+    assert third_party_roots == set(EXPECTED_ALLOWED_THIRD_PARTY_IMPORTS) | optional_roots
+    assert boundary.OPTIONAL_THIRD_PARTY_IMPORTS == EXPECTED_OPTIONAL_THIRD_PARTY_IMPORTS
+
+
+def test_an_optional_import_is_one_file_inside_a_function_behind_its_extra(tmp_path: Path) -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    core = " ".join(project["project"]["dependencies"])
+    for root, extra in EXPECTED_OPTIONAL_IMPORT_EXTRAS.items():
+        assert root not in core  # never a core dependency
+        assert any(
+            requirement.startswith(root)
+            for requirement in project["project"]["optional-dependencies"][extra]
+        )
+
+    # The listed file may import it only where it is used; any other file may not at all.
+    listed = tmp_path / "src" / "hwpx" / "opc" / "_decrypt.py"
+    listed.parent.mkdir(parents=True)
+    listed.write_text("def f():\n    from cryptography.hazmat import x\n", encoding="utf-8")
+    assert boundary._reverse_imports(listed) == []
+    listed.write_text("import cryptography\n", encoding="utf-8")
+    assert boundary._reverse_imports(listed) == ["cryptography"]
+    other = listed.with_name("package.py")
+    other.write_text("def f():\n    import cryptography\n", encoding="utf-8")
+    assert boundary._reverse_imports(other) == ["cryptography"]
 
 
 def test_runtime_import_allowlist_matches_declared_runtime_extras() -> None:
@@ -381,7 +410,8 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # +1: the one checkpoint a refused change puts back (_checkpoint.py, #926).
     # +1: the guard every public call that writes goes through (_write_guard.py).
     # +1: the unified check over the existing checks, graded by what Hancom does (tools/check.py).
-    assert report["classifiedFiles"] == 194
+    # +1: reading a password-protected package (opc/_decrypt.py).
+    assert report["classifiedFiles"] == 195
 
 
 def test_gitless_cli_reproduces_literal_dynamic_import_failure_without_mutating_source(

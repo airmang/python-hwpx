@@ -17,6 +17,18 @@
 - 문서 `docs/text-extraction-rules.md`: `TextExtractor`가 글을 꺼내는 규칙(범위, 순서, 줄 나눔, 빈칸, 번호)과 한/글의 텍스트 저장과
   다른 점, 그리고 `hwpx-check`와 묶어 구조·글 보존·바뀐 곳을 확인하는 예시(#970).
 - `PackageValidationIssue.code`: 문구가 바뀌어도 그대로인 항목 이름(예: `table-row-count`). 이름이 아직 없는 항목은 `None`이다.
+- 문서 암호가 걸린 HWPX를 연다: `HwpxDocument.open(path, password="...")`, `HwpxPackage.open(path, password="...")`.
+  선택 설치 `pip install "python-hwpx[crypto]"`(`cryptography`)가 필요하다. 암호 없이 쓰는 설치의 의존성은 그대로다.
+  - 열 때 메모리에서 풀고, 그 뒤로는 보통 문서처럼 읽고 고친다. 한/글 2024(13.0.0.653)가 저장한 암호 문서(영문·한글
+    암호)를 풀어 암호 없이 저장한 같은 문서와 견주었고, 암호화된 다섯 파트가 모두 바이트 단위로 같다.
+  - **저장한 파일에는 암호가 걸리지 않는다.** 저장할 때 그렇게 경고하고(`to_bytes()`는 경고하지 않는다), 암호가 걸린
+    원본 경로에는 쓰지 않는다(`SaveError` `save-over-password-source`, 원본은 그대로다). 다시 암호를 걸어 쓰는 기능은 없다.
+  - 새 예외 `hwpx.errors.HwpxEncryptionError`(`HwpxError`, `ValueError`): 암호가 틀리면 `open-password-wrong`,
+    `cryptography`가 없으면 `open-crypto-missing`, 읽지 못하는 암호화 선언이면 `open-encryption-unsupported`. 암호는
+    메시지와 `context`에 싣지 않는다.
+  - 암호가 걸리지 않은 문서에서는 `password`를 무시한다. 배포용 HWPX는 사용자가 넣는 암호로 잠긴 것이 아니라서 암호를
+    주어도 전처럼 `open-encrypted`(`protection: "distribution"`)다. 암호가 걸린 `.hwp`도 전과 같다.
+  - 검증 함수와 `TextExtractor`에는 인자를 더하지 않았다. 암호로 연 문서의 `to_bytes()`를 넘긴다.
 
 ### 바뀜
 
@@ -48,6 +60,14 @@
   - 표 가장자리 밖: 가장 바깥 새 칸이 기준 칸의 테두리를 그대로 갖고, 가장자리였던 칸과 그 사이 새 칸은 옛 가장자리 쪽 선이
     맞은편 선과 같아진다.
   - `apply_table_ops`는 새 테두리 정의가 필요할 때 `Contents/header.xml`도 바꾼다(`changed_parts`에 나온다).
+- 암호화된 HWPX를 읽는 길마다 사유가 달랐다. 이제 같다. 복호화는 여전히 하지 않는다.
+  - `validate_package`는 암호화된 파트를 `malformed XML`(깨진 파일처럼 보인다)로 알렸다. 이제 `encrypted part: …` 오류로
+    알리고, 그 파트를 판정하지 않았다고 적는다. 오류 수준과 건수는 그대로다.
+  - `TextExtractor`·`ObjectFinder`는 `package-xml-invalid`("파일이 손상됐다")를 냈다. 이제
+    `HwpxDocument.open`과 같은 `open-encrypted`와 같은 안내다(예외 타입 `ValueError`는 그대로).
+  - 배포용으로 저장한 HWPX(`content.hpf` 루트의 `hpf:distribution="1"`)에도 "문서 암호를 해제하세요"라고 안내했다. 배포용
+    문서는 사용자가 넣는 암호로 잠긴 것이 아니라서 따로 안내한다. 코드는 둘 다 `open-encrypted`이고, 오류의
+    `context["protection"]`이 `password` 또는 `distribution`이다.
 - 수식 상자 너비가 한/글 2024가 저장하는 너비와 어긋나던 경우를 고쳤다(#967, #973). 한/글 2024(13.0.0.653)에 222개 수식을
   다시 넣어 잰 값과 견주었고, 글자 크기 10·11·12pt와 두 글꼴에서 규칙이 다루는 것은 모두 같다. 공개 API 형태는 그대로다.
   - 괄호 앞 간격: 띄움(`` ` ``, `~`), 기호(`infty`, `in`, `cdot`, `!` …), 함수 이름 뒤의 닫는 괄호와 기호 뒤의 여는 괄호에

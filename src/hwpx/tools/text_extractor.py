@@ -19,6 +19,11 @@ from ..opc.relationships import (
 from ..opc.security import (
     MAX_ZIP_SMALL_PART_BYTES,
     ArchiveReader,
+    _DEFAULT_PACKAGE_DOCUMENT_PATH,
+    _ODF_MANIFEST_PATH,
+    _encrypted_part_error,
+    _encrypted_part_names,
+    _protection_kind,
     parse_xml_stdlib,
 )
 from ..oxml.hyperlink_form import hyperlink_target
@@ -265,7 +270,18 @@ class TextExtractor:
         section_files = list(self._iter_section_files(reader))
         for index, name in enumerate(section_files):
             data = reader.read(name)
-            element = parse_xml_stdlib(data, part_name=name)
+            try:
+                element = parse_xml_stdlib(data, part_name=name)
+            except ValueError as exc:
+                kind = (
+                    self._protection_of(reader, name)
+                    if getattr(exc, "code", None) == "package-xml-invalid"
+                    else None
+                )
+                if kind is None:
+                    raise
+                # Ciphertext, not damage: the reason HwpxDocument.open gives the same file.
+                raise _encrypted_part_error(kind, name) from exc
             yield SectionInfo(index=index, name=name, element=element)
 
     def iter_paragraphs(
@@ -700,6 +716,29 @@ class TextExtractor:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+    @staticmethod
+    def _protection_of(reader: ArchiveReader, part_name: str) -> str | None:
+        """``"password"``/``"distribution"`` when the ODF manifest declares *part_name* encrypted."""
+
+        names = set(reader.zipfile.namelist())
+        if _ODF_MANIFEST_PATH not in names:
+            return None
+        try:
+            manifest = reader.read(_ODF_MANIFEST_PATH, limit=MAX_ZIP_SMALL_PART_BYTES)
+        except (ValueError, KeyError):
+            return None
+        if part_name not in _encrypted_part_names(manifest):
+            return None
+        package_document = None
+        if _DEFAULT_PACKAGE_DOCUMENT_PATH in names:
+            try:
+                package_document = reader.read(
+                    _DEFAULT_PACKAGE_DOCUMENT_PATH, limit=MAX_ZIP_SMALL_PART_BYTES
+                )
+            except (ValueError, KeyError):
+                package_document = None
+        return _protection_kind(manifest, package_document)
+
     def _iter_section_files(self, reader: ArchiveReader) -> Iterator[str]:
         archive = reader.zipfile
         manifest_path: str | None = None

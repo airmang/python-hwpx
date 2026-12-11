@@ -733,6 +733,13 @@ def save(
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
         if path is not None:
             _warn_about_target_format(path, resolved, name_warnings)
+        if getattr(doc._package, "_opened_with_password", False):
+            import warnings
+
+            from ..opc.package import PASSWORD_DROPPED_NOTICE
+
+            # stacklevel: this, the archive-read wrapper, HwpxDocument.save
+            warnings.warn(PASSWORD_DROPPED_NOTICE, UserWarning, stacklevel=4)
         # HWP 5.0 is made from the validated HWPX parts the gate checks; it raises before
         # anything is written when the HWP 5.0 writer cannot express the document.
         hwp5 = _hwp5_bytes(archive_bytes) if resolved == "hwp" else None
@@ -824,6 +831,7 @@ def _judge_target(
         opened_from=getattr(doc, "_hwp5_source_path", None),
         conversion_report=getattr(doc, "_hwp5_report", None),
         stated=stated,
+        password_source=getattr(doc._package, "_password_source_path", None),
     )
 
 

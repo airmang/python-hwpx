@@ -128,6 +128,84 @@ def test_an_encrypted_package_still_opens_for_inspection(tmp_path: Path) -> None
         package.get_xml("Contents/section0.xml")
 
 
+# 실제 암호 문서는 settings.xml·Preview/PrvText.txt·BinData도 암호문이다.
+_ENCRYPTED_ALL = _ENCRYPTED + ("settings.xml", "Preview/PrvText.txt")
+
+
+def _distribution(source: Path) -> Path:
+    """The same package marked as a distribution (배포용) document on the package document's root."""
+
+    target = source.with_name("배포용.hwpx")
+    with zipfile.ZipFile(source) as archive, zipfile.ZipFile(target, "w") as out:
+        for info in archive.infolist():
+            data = archive.read(info)
+            if info.filename == "Contents/content.hpf":
+                assert b"<opf:package " in data and b"xmlns:hpf=" in data
+                data = data.replace(b"<opf:package ", b'<opf:package hpf:distribution="1" ', 1)
+            out.writestr(info, data)
+    return target
+
+
+def test_every_reader_gives_an_encrypted_document_the_same_reason(tmp_path: Path) -> None:
+    from hwpx.tools.package_validator import validate_package
+    from hwpx.tools.text_extractor import TextExtractor
+    from hwpx.tools.validator import validate_document
+
+    source = _package(tmp_path, manifest=_odf_manifest(_ENCRYPTED_ALL), garble=_ENCRYPTED_ALL)
+
+    for read in (
+        lambda: HwpxDocument.open(source),
+        lambda: validate_document(source),
+        lambda: TextExtractor(source).extract_text(),
+    ):
+        with pytest.raises((ValueError, etree.XMLSyntaxError)) as excinfo:
+            read()
+        error = excinfo.value
+        assert error.code == "open-encrypted"  # type: ignore[attr-defined]
+        assert error.context["protection"] == "password"  # type: ignore[attr-defined]
+        assert "암호" in str(error)
+
+    issues = validate_package(source).issues
+    encrypted = [issue for issue in issues if issue.message.startswith("encrypted part:")]
+    assert {issue.part_name for issue in encrypted} == {
+        "Contents/header.xml",
+        "Contents/section0.xml",
+        "settings.xml",
+    }
+    assert all(issue.level == "error" and "password-protected" in issue.message for issue in encrypted)
+    assert not any("malformed XML" in issue.message for issue in issues)
+
+
+def test_a_distribution_document_is_not_told_to_remove_a_password(tmp_path: Path) -> None:
+    from hwpx.tools.package_validator import validate_package
+    from hwpx.tools.text_extractor import TextExtractor
+
+    source = _distribution(
+        _package(tmp_path, manifest=_odf_manifest(_ENCRYPTED_ALL), garble=_ENCRYPTED_ALL)
+    )
+
+    for read in (lambda: HwpxDocument.open(source), lambda: TextExtractor(source).extract_text()):
+        with pytest.raises((ValueError, etree.XMLSyntaxError)) as excinfo:
+            read()
+        error = excinfo.value
+        assert error.code == "open-encrypted"  # type: ignore[attr-defined]
+        assert error.context["protection"] == "distribution"  # type: ignore[attr-defined]
+        assert "배포용" in str(error) and "배포용" in error.suggestion  # type: ignore[attr-defined]
+
+    encrypted = [
+        issue for issue in validate_package(source).issues if issue.message.startswith("encrypted part:")
+    ]
+    assert len(encrypted) == 3 and all("distribution" in issue.message for issue in encrypted)
+
+
+def test_the_distribution_mark_alone_changes_nothing(tmp_path: Path) -> None:
+    plain = tmp_path / "plain.hwpx"
+    plain.write_bytes(HwpxDocument.new().to_bytes())
+
+    document = HwpxDocument.open(_distribution(plain))  # marked, but nothing is encrypted
+    document.close()
+
+
 def test_an_undeclared_broken_part_is_not_reported_as_encrypted(tmp_path: Path) -> None:
     source = _package(tmp_path, manifest=None, garble=("Contents/section0.xml",))
 

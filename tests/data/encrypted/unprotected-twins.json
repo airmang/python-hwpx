@@ -1,0 +1,64 @@
+{
+  "plain.hwpx": {
+    "sha256": "251bbfe6e908e574da39946eca6d1884f61ca34bbbfd8e062b80994639d044ec",
+    "bytes": 17567,
+    "parts": {
+      "Contents/header.xml": [
+        "fba28c8d83164d04c3e6ce933a1147b480831c91027df95343a6b44fdce903b0",
+        43134
+      ],
+      "BinData/image1.png": [
+        "07ca790c10bf5d0d26052656fb234861e1e2a8be6eb8f7ad5d95d34fab83ceb3",
+        163
+      ],
+      "Contents/section0.xml": [
+        "7dc2e208ca17f2e3dfcb90b7bc0cc5796bfa5d24c3427b52dcc1f11c46fdb2d2",
+        9400
+      ],
+      "Preview/PrvText.txt": [
+        "45de2a17ed047e664ebb90526103b0bffff1630601cf370234041cf34736d933",
+        114
+      ],
+      "settings.xml": [
+        "6dbfe5be9bf3beb2cf6604d9bbc2eac1045292629ef2a52ba826a4f336e8d018",
+        278
+      ]
+    },
+    "text": "암호 실험용 문단입니다. Encryption probe paragraph 0123456789 ABC xyz.\n가나\nAB\n다라\nCD"
+  },
+  "plain-multi.hwpx": {
+    "sha256": "26fa92d45c1e3c2fcee11867e76252380327a476269aeda927d658bc1b4c1ae7",
+    "bytes": 19594,
+    "parts": {
+      "Contents/header.xml": [
+        "386efe14ebe8a345f472d0d6d4cb184438b585e1d9dfb012f75cfee3ba9b692b",
+        42818
+      ],
+      "BinData/image1.PNG": [
+        "e338440181bfca212167a466f3dad2b84ba6c879d46224e2f944833b6518447a",
+        183
+      ],
+      "Contents/section0.xml": [
+        "5ccad532f2676188c16361de0346421208148a92e16e61de2daee1923c3769ae",
+        5286
+      ],
+      "BinData/image2.JPG": [
+        "ade3100d59e5217fae0585287dc71243af2403dc366f3e39099f3b2b395ed791",
+        882
+      ],
+      "BinData/image3.BMP": [
+        "39ef534c169907f5cabd45cebcd76e2c1fd5deeed18466f7d29254aa7b3c82a1",
+        3414
+      ],
+      "Contents/section1.xml": [
+        "00b2a990afe0e53db45712bc76faf370cefa89b0f58fed5e8cd0bf970c997f7f",
+        7039
+      ],
+      "Preview/PrvText.txt": [
+        "83cddceb5a351a703bd0223a8a81f1b8963a452a8f4bcd5a5d95f998b2b21783",
+        125
+      ]
+    },
+    "text": "첫째 구역 문단입니다. Section one paragraph 0123.\n둘째 구역 문단입니다. Section two paragraph ABC."
+  }
+}

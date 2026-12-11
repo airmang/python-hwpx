@@ -203,7 +203,9 @@ there is an [llms.txt](https://airmang.github.io/python-hwpx/llms.txt) for AI to
   when it opens the file.
 - Page estimates and writing line layout data are experimental. Where they cannot follow an element, they return the
   reason instead of an estimate.
-- Writing `.hwp` is experimental. Password-protected HWPX and encrypted or distribution HWP are not supported.
+- Writing `.hwp` is experimental. A password-protected HWPX opens with `HwpxDocument.open(path, password="...")`
+  (`pip install "python-hwpx[crypto]"`); the file it saves is not encrypted. Distribution HWPX and encrypted or
+  distribution HWP are not supported.
 - `doc.shapes.add_raw()`, `add_control()` and XML changed through `.element` skip the engine's checks. For shapes, use
   the `doc.shapes` functions such as `add_line()` and `add_rectangle()`.
 

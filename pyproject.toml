@@ -45,6 +45,11 @@ xlsx = []
 preview = []
 langchain = []
 llamaindex = []
+# 문서 암호가 걸린 HWPX 를 `HwpxDocument.open(path, password=...)` 로 열 때만 쓴다
+# (AES-256-CBC). 표준 라이브러리에 AES 가 없어서 선택 의존성으로 둔다.
+crypto = [
+    "cryptography>=42",
+]
 # Everything a contributor needs to run the gates in CONTRIBUTING.md: the CI
 # extras (`test` + `typecheck`, what .github/workflows/tests.yml installs) plus
 # twine for checking a built distribution. tests/test_dev_extra_matches_ci.py
@@ -52,6 +57,7 @@ llamaindex = []
 dev = [
     "build>=1.0",
     "twine>=4.0",
+    "cryptography>=42",
     "numpy>=1.26",
     "pillow>=10.0",
     "pytest>=7.4",
@@ -64,6 +70,7 @@ dev = [
 ]
 test = [
     "build>=1.0",
+    "cryptography>=42",
     "numpy>=1.26",
     "pillow>=10.0",
     "pytest>=7.4",
