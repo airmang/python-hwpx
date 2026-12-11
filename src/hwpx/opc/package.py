@@ -1299,35 +1299,31 @@ class HwpxPackage:
         """:meth:`open` for a caller that gave a password."""
 
         if not isinstance(password, str):
-            raise TypeError("password must be a str")
+            from ..errors import HwpxTypeError
+
+            # The value is not shown: a caller may have passed the password as bytes.
+            raise HwpxTypeError(
+                f"password 는 str 이어야 합니다 — {type(password).__name__}.",
+                code="open-password-invalid",
+                context={"type": type(password).__name__},
+                suggestion='HwpxDocument.open(path, password="...") 처럼 문자열을 주세요.',
+            )
         package = cls.open(pkg_file)
         if not package._encrypted_parts or package._distribution:
             # Nothing a password opens: a plain document reads as it is, and a distribution
             # document's parts raise ``open-encrypted`` (protection "distribution") when read.
             return package
+        from ..hwp5.package import to_hwpx_bytes
         from ._decrypt import decrypt_parts
 
+        # Rebuilt as an ordinary archive (``mimetype`` first and stored, the rest in the order
+        # they had): an encrypted part was stored because ciphertext does not deflate, and none
+        # of the source's ZIP records can be carried into a save of the plain parts.
         plain_files = decrypt_parts(package._files, password)
-        out = io.BytesIO()
         order = [name for name in package._zip_order if name in plain_files]
         order += [name for name in plain_files if name not in order]
-        with ZipFile(out, "w") as archive:
-            for name in order:
-                previous = package._zip_infos.get(name)
-                info = ZipInfo(name, date_time=previous.date_time if previous else (1980, 1, 1, 0, 0, 0))
-                if previous is not None:
-                    info.external_attr = previous.external_attr
-                # An encrypted part was stored because ciphertext does not deflate; its plain
-                # bytes do. Everything else keeps the method it had.
-                stored = name == cls.MIMETYPE_PATH or (
-                    name not in package._encrypted_parts
-                    and previous is not None
-                    and previous.compress_type == ZIP_STORED
-                )
-                archive.writestr(
-                    info, plain_files[name], compress_type=ZIP_STORED if stored else ZIP_DEFLATED
-                )
-        decrypted = cls.open(out.getvalue())
+        rebuilt = to_hwpx_bytes({name: plain_files[name] for name in order})
+        decrypted = cls.open(rebuilt)
         decrypted._opened_with_password = True
         if isinstance(pkg_file, (str, os.PathLike)):
             decrypted._password_source_path = os.path.abspath(os.fspath(pkg_file))

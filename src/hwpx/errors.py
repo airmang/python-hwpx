@@ -287,6 +287,18 @@ class Hwp5Error(HwpxError, ValueError):
     default_code = "hwp5-damaged"
 
 
+class HwpxEncryptionError(HwpxError, ValueError):
+    """A password-protected HWPX could not be decrypted.
+
+    ``code`` says why: ``open-password-wrong`` (the password does not open the document),
+    ``open-crypto-missing`` (the optional ``cryptography`` package is not installed) or
+    ``open-encryption-unsupported`` (the document declares encryption this library does not
+    read, or its declaration is damaged). The password is never part of the message or context.
+    """
+
+    default_code = "open-encryption-unsupported"
+
+
 class Hwp5ConversionWarning(UserWarning):
     """Opening an ``.hwp`` left content out of the document model.
 
@@ -772,7 +784,12 @@ ERROR_CODES: dict[str, str] = {
     "open-archive-damaged": "HWPX(ZIP)가 잘렸거나 압축 데이터가 손상됐다.",
     "open-is-folder": "문서 파일 대신 폴더 경로를 주었다(IsADirectoryError 이기도 하다).",
     "open-invalid-type": "HwpxDocument.open 에 경로·bytes·이진 스트림이 아닌 값을 주었다.",
-    "open-encrypted": "암호가 걸렸거나 배포용으로 저장해 내용이 암호화된 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). context.protection 이 password 또는 distribution 이다. TextExtractor·ObjectFinder 에서는 ValueError 에 같은 code·context 가 실린다.",
+    "open-encrypted": "암호가 걸렸거나 배포용으로 저장해 내용이 암호화된 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). context.protection 이 password 또는 distribution 이다. TextExtractor·ObjectFinder 에서는 ValueError 에 같은 code·context 가 실린다. 암호 문서는 HwpxDocument.open(..., password=...) 로 연다.",
+    "open-password-wrong": "password= 로 준 암호로 HWPX 가 열리지 않는다(HwpxEncryptionError, ValueError 이기도 하다). 암호는 메시지·context 에 싣지 않는다.",
+    "open-password-invalid": "password= 에 str 이 아닌 값을 주었다(HwpxTypeError). 값은 메시지에 싣지 않는다.",
+    "open-crypto-missing": "암호가 걸린 HWPX 를 password= 로 열려는데 선택 의존성 cryptography 가 없다(pip install \"python-hwpx[crypto]\").",
+    "open-encryption-unsupported": "HWPX 의 암호화 선언(META-INF/manifest.xml)이 이 엔진이 읽는 방식(AES-256-CBC, PBKDF2, SHA-256 시작 키, sha256-1k)이 아니거나 깨졌다. 암호는 맞는데 파트가 풀리지 않을 때도 이 코드다.",
+    "save-over-password-source": "password= 로 연 문서를 암호가 걸린 원본 경로에 저장하려 했다. 저장한 파일에는 암호가 걸리지 않으므로 거부한다(원본은 그대로다). 다른 이름으로 저장한다.",
     "open-hwp5-not-package": "HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). TextExtractor·ObjectFinder·export_text 에 준 .hwp 도 이 코드다(그때는 zipfile.BadZipFile 그대로에 code·suggestion 만 단다).",
     "open-hwp3-unsupported": "HWP 3.x 이하 .hwp 문서다(열지 못한다).",
     "quality-gate-failed": "품질 게이트가 저장을 막았다(quality 코드는 context 에, 게이트의 VisualCompleteReport 는 SaveError.report).",
@@ -814,6 +831,7 @@ __all__ = [
     "ReplaceScopeWarning",
     "Hwp5Error",
     "HwpxAttributeError",
+    "HwpxEncryptionError",
     "HwpxError",
     "HwpxIndexError",
     "HwpxLookupError",

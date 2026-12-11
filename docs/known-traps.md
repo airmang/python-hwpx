@@ -111,8 +111,10 @@
 - **메모 필드는 무음 수용 캐비앗이 있다.** `doc.notes.attach`(구 `attach_memo_field`)가 앵커를 못
   찾아도 조용히 넘어가는 경로가 있다(recipes의 mutation-semantics 표 참조) —
   결과 리포트의 실측 필드를 확인하라.
-- **암호화 HWPX는 열리지 않는 게 정상이다.** 파싱 예외로 fail-closed 거부한다.
-  우회 API는 없다. 암호 문서와 배포용 문서는 같은 방식으로 암호화돼 있고, 오류의
+- **암호화 HWPX는 암호 없이는 열리지 않는 게 정상이다.** 파싱 예외로 fail-closed 거부한다.
+  문서 암호는 `HwpxDocument.open(path, password=...)`로 주고(`python-hwpx[crypto]`), 그렇게 연 문서를
+  저장하면 **암호 없는 파일**이 된다(경고가 나오고, 암호 걸린 원본 경로에는 쓰지 않는다). 배포용 문서는
+  암호로 열리지 않는다. 암호 문서와 배포용 문서는 같은 방식으로 암호화돼 있고, 오류의
   `context["protection"]`(`password`/`distribution`)으로 구분한다. `validate_package`의
   `encrypted part: …` 오류는 문서가 깨졌다는 뜻이 아니라 판정하지 못했다는 뜻이다.
 - **HWP 5.0(`.hwp`)은 `HwpxDocument.open`으로 연다.** `HwpxPackage.open`은 HWPX 전용이라

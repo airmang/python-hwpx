@@ -6,7 +6,8 @@ What Hancom Office Hangul 2024 (13.0.0.653) writes for a document password, meas
 
 * ``META-INF/manifest.xml`` carries one ``odf:file-entry`` with ``odf:encryption-data`` per
   encrypted part; those parts are stored (not deflated) in the ZIP and their bytes are ciphertext.
-* start key = SHA-256 of the password's **CP949** bytes; key = PBKDF2-HMAC-SHA1(start key, salt,
+* start key = SHA-256 of the password's **CP949** bytes (``?`` for each UTF-16 unit of a character
+  CP949 cannot spell); key = PBKDF2-HMAC-SHA1(start key, salt,
   iteration count, key size); cipher = AES-256-CBC with the manifest's IV.
 * the plaintext of the cipher is the raw-deflated part followed by 0x00 bytes up to the block
   size (no PKCS#7 padding); ``size`` is the inflated length and the ``sha256-1k`` checksum is the
@@ -26,10 +27,10 @@ import zlib
 from dataclasses import dataclass
 from typing import Mapping
 
-from ..errors import HwpxError
+from ..errors import HwpxEncryptionError
 from .security import _ODF_MANIFEST_PATH, _current_limits, _xml_local_name, parse_xml_stdlib
 
-__all__ = ["HwpxEncryptionError", "decrypt_parts", "PLAIN_ODF_MANIFEST"]
+__all__ = ["decrypt_parts", "PLAIN_ODF_MANIFEST"]
 
 #: The ``META-INF/manifest.xml`` Hancom writes for a document that is not encrypted.
 PLAIN_ODF_MANIFEST = (
@@ -51,18 +52,6 @@ _AES_BLOCK = 16
 #: Hancom writes 1024. The bound keeps a crafted manifest from buying minutes of key derivation.
 MAX_PBKDF2_ITERATIONS = 1_000_000
 MAX_ENCRYPTED_PARTS = 10_000
-
-
-class HwpxEncryptionError(HwpxError, ValueError):
-    """A password-protected HWPX could not be decrypted.
-
-    ``code`` says why: ``open-password-wrong`` (the password does not open the document),
-    ``open-crypto-missing`` (the optional ``cryptography`` package is not installed) or
-    ``open-encryption-unsupported`` (the document declares encryption this library does not
-    read, or its declaration is damaged). The password is never part of the message or context.
-    """
-
-    default_code = "open-encryption-unsupported"
 
 
 @dataclass(frozen=True)
@@ -181,20 +170,33 @@ def _declarations(manifest: bytes) -> list[_PartEncryption]:
     return found
 
 
+def _hancom_password_bytes(password: str) -> bytes:
+    """*password* as Hancom hashes it: CP949, with ``?`` for what CP949 cannot spell.
+
+    Measured on Hancom 2024: a Korean password opens only as its CP949 bytes, and a character
+    outside CP949 becomes one ``?`` per UTF-16 code unit (an emoji is ``??``, ``é`` is ``?``)."""
+
+    out = bytearray()
+    for character in password:
+        try:
+            out += character.encode("cp949")
+        except UnicodeEncodeError:
+            out += b"?" * (len(character.encode("utf-16-le")) // 2)
+    return bytes(out)
+
+
 def _password_encodings(password: str) -> list[bytes]:
     """The byte spellings of *password* to try, Hancom's own first.
 
-    Hancom hashes the CP949 bytes (measured with a Korean password). UTF-8 is tried after it for a
-    password CP949 cannot spell or a file another writer made; the part checksum decides."""
+    UTF-8 is tried after it for a file another writer made; the part checksum decides."""
 
-    candidates: list[bytes] = []
-    for encoding in ("cp949", "utf-8"):
-        try:
-            encoded = password.encode(encoding)
-        except UnicodeEncodeError:
-            continue
-        if encoded not in candidates:
-            candidates.append(encoded)
+    candidates = [_hancom_password_bytes(password)]
+    try:
+        utf8 = password.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate
+        return candidates
+    if utf8 not in candidates:
+        candidates.append(utf8)
     return candidates
 
 
@@ -254,8 +256,6 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
     :class:`HwpxEncryptionError`; a package that declares no encryption is returned as a copy.
     """
 
-    if not isinstance(password, str):
-        raise TypeError("password must be a str")
     manifest = files.get(_ODF_MANIFEST_PATH)
     declarations = _declarations(manifest) if manifest else []
     result = dict(files)

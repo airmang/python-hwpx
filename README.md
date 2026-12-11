@@ -204,7 +204,9 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 
 - 엔진은 쪽 배치를 하지 않습니다. 차례나 상호 참조에 들어가는 쪽 번호는 한/글이 파일을 열 때 채웁니다.
 - 쪽 수 추정과 줄 배치 정보 쓰기는 실험 기능입니다. 처리할 수 없는 요소를 만나면 추정하지 않고 그 이유를 돌려줍니다.
-- `.hwp`로 쓰기는 실험 기능입니다. 암호가 걸린 HWPX와 암호·배포용 HWP는 지원하지 않습니다.
+- `.hwp`로 쓰기는 실험 기능입니다. 문서 암호가 걸린 HWPX는 `HwpxDocument.open(path, password="...")`로 엽니다
+  (`pip install "python-hwpx[crypto]"`). 저장한 파일에는 암호가 걸리지 않습니다. 배포용 HWPX와 암호·배포용 HWP는
+  지원하지 않습니다.
 - `doc.shapes.add_raw()`·`add_control()`이나 `.element`로 직접 고친 XML은 엔진의 검사를 거치지 않습니다. 도형은
   `add_line()`·`add_rectangle()` 같은 `doc.shapes` 함수를 쓰세요.
 

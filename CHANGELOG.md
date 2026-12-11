@@ -4,6 +4,21 @@
 
 ## [Unreleased]
 
+### 추가
+
+- 문서 암호가 걸린 HWPX를 연다: `HwpxDocument.open(path, password="...")`, `HwpxPackage.open(path, password="...")`.
+  선택 설치 `pip install "python-hwpx[crypto]"`(`cryptography`)가 필요하다. 암호 없이 쓰는 설치의 의존성은 그대로다.
+  - 열 때 메모리에서 풀고, 그 뒤로는 보통 문서처럼 읽고 고친다. 한/글 2024(13.0.0.653)가 저장한 암호 문서(영문·한글
+    암호)를 풀어 암호 없이 저장한 같은 문서와 견주었고, 암호화된 다섯 파트가 모두 바이트 단위로 같다.
+  - **저장한 파일에는 암호가 걸리지 않는다.** 저장할 때 그렇게 경고하고(`to_bytes()`는 경고하지 않는다), 암호가 걸린
+    원본 경로에는 쓰지 않는다(`SaveError` `save-over-password-source`, 원본은 그대로다). 다시 암호를 걸어 쓰는 기능은 없다.
+  - 새 예외 `hwpx.errors.HwpxEncryptionError`(`HwpxError`, `ValueError`): 암호가 틀리면 `open-password-wrong`,
+    `cryptography`가 없으면 `open-crypto-missing`, 읽지 못하는 암호화 선언이면 `open-encryption-unsupported`. 암호는
+    메시지와 `context`에 싣지 않는다.
+  - 암호가 걸리지 않은 문서에서는 `password`를 무시한다. 배포용 HWPX는 사용자가 넣는 암호로 잠긴 것이 아니라서 암호를
+    주어도 전처럼 `open-encrypted`(`protection: "distribution"`)다. 암호가 걸린 `.hwp`도 전과 같다.
+  - 검증 함수와 `TextExtractor`에는 인자를 더하지 않았다. 암호로 연 문서의 `to_bytes()`를 넘긴다.
+
 ### 바뀜
 
 - 수식 상자 너비(`measure_equation`, `estimate_equation_size`, `add_equation`)가 한/글 2024가 스스로 저장하는 너비와 같다

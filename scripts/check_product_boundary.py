@@ -46,6 +46,11 @@ FORBIDDEN_IMPORTS = (
 # llama_index (framework loaders) left with the features that imported them
 # (python-hwpx-automation). The engine imports lxml only.
 ALLOWED_THIRD_PARTY_IMPORTS = ("lxml",)
+# An optional third-party import: only the listed file may import the root, inside a function
+# (so the engine still imports with lxml alone), and the root is declared by its own extra in
+# pyproject.toml, never by the core dependencies. ``cryptography`` (extra ``crypto``) is the AES
+# that opens a password-protected HWPX; the standard library has none.
+OPTIONAL_THIRD_PARTY_IMPORTS = {"src/hwpx/opc/_decrypt.py": ("cryptography",)}
 ALLOWED_ABSOLUTE_IMPORT_ROOTS = frozenset(sys.stdlib_module_names) | {
     "hwpx",
     *ALLOWED_THIRD_PARTY_IMPORTS,
@@ -674,24 +679,35 @@ def _closed_capability_failures(path: Path, tree: ast.Module) -> list[str]:
     return failures
 
 
+def _optional_import_roots(path: Path) -> tuple[str, ...]:
+    normalized = path.as_posix()
+    for listed, roots in OPTIONAL_THIRD_PARTY_IMPORTS.items():
+        if normalized == listed or normalized.endswith(f"/{listed}"):
+            return roots
+    return ()
+
+
 def _reverse_imports(path: Path) -> list[str]:
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     except (OSError, SyntaxError) as exc:
         return [f"could not inspect imports: {exc}"]
     found: list[str] = []
+    optional = _optional_import_roots(path)
+    module_level = {id(node) for node in tree.body}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                if _is_forbidden_absolute_import(alias.name):
-                    found.append(alias.name)
-        elif (
-            isinstance(node, ast.ImportFrom)
-            and node.level == 0
-            and node.module
-            and _is_forbidden_absolute_import(node.module)
-        ):
-            found.append(node.module)
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names = [node.module]
+        else:
+            continue
+        for name in names:
+            if not _is_forbidden_absolute_import(name):
+                continue
+            if name.partition(".")[0] in optional and id(node) not in module_level:
+                continue  # the file's listed optional import, made where it is used
+            found.append(name)
     found.extend(_closed_capability_failures(path, tree))
     return found
 

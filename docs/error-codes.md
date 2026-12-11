@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 405 | 11 |
+| 개수 | 410 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -230,8 +230,10 @@ except HwpxError as exc:
 | 코드 | 뜻 |
 |---|---|
 | `open-archive-damaged` | HWPX(ZIP)가 잘렸거나 압축 데이터가 손상됐다. |
+| `open-crypto-missing` | 암호가 걸린 HWPX 를 password= 로 열려는데 선택 의존성 cryptography 가 없다(pip install "python-hwpx[crypto]"). |
 | `open-empty-file` | 연 파일이 비어 있다(0바이트). HwpxArchiveError 에 실린다. |
-| `open-encrypted` | 암호가 걸렸거나 배포용으로 저장해 내용이 암호화된 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). context.protection 이 password 또는 distribution 이다. TextExtractor·ObjectFinder 에서는 ValueError 에 같은 code·context 가 실린다. |
+| `open-encrypted` | 암호가 걸렸거나 배포용으로 저장해 내용이 암호화된 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). context.protection 이 password 또는 distribution 이다. TextExtractor·ObjectFinder 에서는 ValueError 에 같은 code·context 가 실린다. 암호 문서는 HwpxDocument.open(..., password=...) 로 연다. |
+| `open-encryption-unsupported` | HWPX 의 암호화 선언(META-INF/manifest.xml)이 이 엔진이 읽는 방식(AES-256-CBC, PBKDF2, SHA-256 시작 키, sha256-1k)이 아니거나 깨졌다. 암호는 맞는데 파트가 풀리지 않을 때도 이 코드다. |
 | `open-hwp3-unsupported` | HWP 3.x 이하 .hwp 문서다(열지 못한다). |
 | `open-hwp5-not-package` | HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). TextExtractor·ObjectFinder·export_text 에 준 .hwp 도 이 코드다(그때는 zipfile.BadZipFile 그대로에 code·suggestion 만 단다). |
 | `open-input-unsafe` | 입력이 안전한 읽기 한도(ZIP 항목 수·크기·압축률·경로, XML 크기·깊이)를 넘었다(HwpxSecurityError, ValueError 이기도 하다). |
@@ -239,6 +241,8 @@ except HwpxError as exc:
 | `open-is-folder` | 문서 파일 대신 폴더 경로를 주었다(IsADirectoryError 이기도 하다). |
 | `open-not-hwp` | 확장자가 .hwp 인데 HWP 5.0 복합 파일 머리가 없다. |
 | `open-not-hwpx` | 연 파일이 HWPX 가 아니다(ZIP 이 아닌 텍스트·다른 형식, 또는 mimetype 없는 ZIP·Office 문서). |
+| `open-password-invalid` | password= 에 str 이 아닌 값을 주었다(HwpxTypeError). 값은 메시지에 싣지 않는다. |
+| `open-password-wrong` | password= 로 준 암호로 HWPX 가 열리지 않는다(HwpxEncryptionError, ValueError 이기도 하다). 암호는 메시지·context 에 싣지 않는다. |
 | `open-safety-failed` | 산출 패키지가 편집기 열기 안전성 검사를 통과하지 못했다. |
 
 ### `package-*`
@@ -378,6 +382,7 @@ except HwpxError as exc:
 | `save-failed` | 저장 경로가 아무것도 쓰기 전에 fail-closed 했다. |
 | `save-format-unsupported` | 저장 형식(format)이 'hwpx'도 'hwp'도 아니다. |
 | `save-mode-invalid` | 저장 mode 가 auto/patch/rebuild 밖이거나 fallback 이 error/rebuild 밖이다. |
+| `save-over-password-source` | password= 로 연 문서를 암호가 걸린 원본 경로에 저장하려 했다. 저장한 파일에는 암호가 걸리지 않으므로 거부한다(원본은 그대로다). 다른 이름으로 저장한다. |
 | `save-package-contract-violated` | package.save(None) 이 bytes 를 돌려주지 않았다. |
 | `save-pipeline-invalid-type` | doc.save 의 pipeline= 에 SavePipeline 도 None 도 아닌 것을 주었다. |
 | `save-quality-invalid-type` | doc.save 의 quality 가 hwpx.QualityPolicy 도 None 도 아니다. 문서를 바꾸기 전에 거부한다. |
