@@ -131,7 +131,7 @@ def test_a_root_without_another_declaration_is_still_an_error() -> None:
     assert any("root namespace declarations" in issue.message for issue in report.errors)
 
 
-@pytest.mark.parametrize("version", ["1.1", "1.2"])
+@pytest.mark.parametrize("version", ["1.0", "1.1", "1.2", "1.31"])
 def test_a_head_version_older_hancom_wrote_is_not_reported(version: str) -> None:
     older = _with_part(_table_document(), "Contents/header.xml", _once(r'(<hh:head\b[^>]*?\sversion=")[^"]*"', rf'\g<1>{version}"'))
 
@@ -205,3 +205,23 @@ def test_a_paragraph_holding_a_tracked_deletion_mark_is_not_judged() -> None:
     report = validate_package(saved)
 
     assert not [issue for issue in report.issues if "lineseg" in issue.message], report.issues
+
+
+@pytest.mark.parametrize(
+    ("part", "pattern", "replacement"),
+    [
+        # letter spacing and offset of 100: above the schema's maximum, saved by Hancom
+        ("Contents/header.xml", r'<hh:spacing hangul="0" latin="0"', '<hh:spacing hangul="100" latin="100"'),
+        ("Contents/header.xml", r'(<hh:offset [^>]*?)user="0"', r'\g<1>user="100"'),
+        ("Contents/header.xml", r"<hh:layoutCompatibility/>",
+         "<hh:layoutCompatibility><hh:adjustMarginFromAdjustLineheight/></hh:layoutCompatibility>"),
+        ("Contents/header.xml", r"<hh:paraHead ", '<hh:paraHead xml:space="preserve" '),
+        (SECTION, r"(<hp:colPr [^>]*)/>", r'\g<1>><hp:colLine type="SOLID" width="0.12 mm" color="none"/></hp:colPr>'),
+    ],
+)
+def test_what_hancom_writes_outside_the_schema_is_not_a_schema_warning(part: str, pattern: str, replacement: str) -> None:
+    from hwpx.tools.validator import validate_document
+
+    changed = _with_part(_table_document(), part, _once(pattern, replacement))
+
+    assert not [issue for issue in validate_document(changed).issues if "OWPML schema" in issue.message]

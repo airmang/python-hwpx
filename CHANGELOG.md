@@ -45,8 +45,11 @@
     (`table-cell-outside-grid`), 같은 주소를 가진 두 칸(`table-cell-address-twice`). 전에는 통과시켰다. `validate_editor_open_safety`와 저장도 이 문서를 막는다. 한/글이 여는
     문서의 표 53,268개에는 해당이 없다.
   - 목록(manifest)에 구역이 없는 문서는 한/글이 열지 못하므로 경고가 아니라 오류다.
-  - 옛 한/글(2014~2022)이 저장해 루트에 `hwpunitchar` 선언이 없거나 `hh:head` 버전이 1.1·1.2인 문서를 더는 알리지 않는다
-    (게시 문서 3,595개 가운데 100개가 오류로 나왔다). 선언이 다른 주소를 가리키면 전처럼 오류다.
+  - 옛 한/글(2014~2022)이 저장해 루트에 `hwpunitchar` 선언이 없거나 `hh:head` 버전이 1.0·1.1·1.2·1.31인 문서를 더는 알리지
+    않는다(게시 문서 3,595개 가운데 100개가 오류로 나왔다). 선언이 다른 주소를 가리키면 전처럼 오류다.
+  - `validate_document`의 스키마 경고에서 한/글이 실제로 쓰는 것을 뺐다: 100인 자간·글자 위치, 변경 추적의 모양 번호
+    (`parashapeID`, `charshapeID`), `adjustMarginFromAdjustLineheight`, `hp:hypen`, 색이 `none`인 단 구분선, 그림의
+    `thumbnailBinIDRef`, `hh:paraHead`의 `xml:space`.
   - `check_id_integrity`가 한/글이 그대로 두는 참조를 끊긴 참조로 세지 않는다: 글자 스타일의 `nextStyleIDRef`, 0으로 적힌
     글머리표·번호 머리(`hh:heading idRef="0"`)와 쪽 테두리(`borderFillIDRef="0"`). 문단 스타일과 0이 아닌 값은 전과 같다.
   - 줄 배치 캐시를 낡았다고 보던 오판 셋을 고쳤다. BMP 밖 글자는 글자 위치 두 칸이고, 변경 추적으로 지운 글은 XML에
