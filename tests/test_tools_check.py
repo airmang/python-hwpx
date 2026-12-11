@@ -278,3 +278,39 @@ def test_a_table_without_its_size_is_repaired_by_hancom() -> None:
     assert "table-size-missing" in {finding.code for finding in report.at("repaired")}, report.findings
     assert not report.at("cannot-open")
     assert report.ok and not check(document, fail_on="repaired").ok
+
+
+def test_the_extraction_rules_manual_says_what_the_extractor_does(tmp_path: Path) -> None:
+    # docs/text-extraction-rules.md: order, breaks, special spaces, notes after their paragraph
+    from hwpx.tools.text_extractor import TextExtractor
+
+    document = HwpxDocument.new()
+    document.add_paragraph("first")
+    table = document.add_table(1, 2)
+    table.cell(0, 0).text = "left"
+    table.cell(0, 1).text = "right"
+    document.add_paragraph("last")
+    source = zipfile.ZipFile(io.BytesIO(document.to_bytes()))
+    target = tmp_path / "made.hwpx"
+    note = (
+        '<hp:ctrl><hp:footNote number="1" instId="5"><hp:subList><hp:p id="9" paraPrIDRef="0" styleIDRef="0">'
+        '<hp:run charPrIDRef="0"><hp:t>note</hp:t></hp:run></hp:p></hp:subList></hp:footNote></hp:ctrl>'
+    )
+    with zipfile.ZipFile(target, "w") as made:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == SECTION:
+                text = data.decode("utf-8")
+                assert "<hp:t>first</hp:t>" in text and "<hp:t>last</hp:t>" in text
+                text = text.replace(
+                    "<hp:t>first</hp:t>",
+                    '<hp:t>a<hp:lineBreak/>b<hp:fwSpace/>c<hp:nbSpace/>d<hp:tab width="1" leader="0" type="1"/>e</hp:t>',
+                )
+                text = text.replace("<hp:t>last</hp:t>", f"<hp:t>la</hp:t>{note}<hp:t>st</hp:t>")
+                data = text.encode("utf-8")
+            made.writestr(info, data)
+
+    with TextExtractor(target) as extractor:
+        assert extractor.extract_text() == "a\nb　c d\te\nleft\nright\nlast\nnote"
+        assert extractor.extract_text(preserve_breaks=False) == "ab c d e\nleft\nright\nlast\nnote"
+        assert extractor.extract_text(include_nested=False) == "a\nb　c d\te\nlast"

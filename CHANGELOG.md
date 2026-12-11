@@ -14,6 +14,8 @@
   두 가지다. 그림 자료가 없거나 비어 있는 그림(`picture-data-missing`, 한/글은 열고 그림을 그리지 않는다)과, 나뉘지 않는 표의
   저장된 높이가 종이 아래 끝에 닿는 경우(`table-past-paper-edge`, 마지막 행들이 그려지지 않는다. 끝에서 7mm 이내면
   `table-near-paper-edge` 참고). 기존 함수의 이름과 반환 모양은 그대로다.
+- 문서 `docs/text-extraction-rules.md`: `TextExtractor`가 글을 꺼내는 규칙(범위, 순서, 줄 나눔, 빈칸, 번호)과 한/글의 텍스트 저장과
+  다른 점, 그리고 `hwpx-check`와 묶어 구조·글 보존·바뀐 곳을 확인하는 예시(#970).
 - `PackageValidationIssue.code`: 문구가 바뀌어도 그대로인 항목 이름(예: `table-row-count`). 이름이 아직 없는 항목은 `None`이다.
 
 ### 바뀜
