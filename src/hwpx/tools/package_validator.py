@@ -522,6 +522,11 @@ def _check_line_seg_tail_coverage(
     :func:`narrowed_char_shapes`), so a valid cache of small glyphs is kept.
     """
 
+    # Hancom 2024 trusts a cache of one line and draws the whole paragraph on it, re-saving the
+    # cache as it is (108 of 108 paragraphs); a cache of two or more lines that does not fit the
+    # text it lays out again by itself (418 of 418), so that one loses nothing.
+    if len(line_segs) != 1:
+        return
     last: tuple[int, int, int] | None = None
     for seg in line_segs:
         try:
