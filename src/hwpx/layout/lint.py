@@ -47,7 +47,7 @@ from .report import LayoutFinding, LayoutLintReport
 from ..opc.security import ArchiveReader, parse_xml_stdlib
 from ..oxml.header import parse_char_property, parse_paragraph_property
 from ..oxml.section_format import _drawn_page_size, _page_margin
-from ..oxml.table_sizes import cell_margins_of
+from ..oxml.table_sizes import cell_margins_of, grid_widths_of
 
 if TYPE_CHECKING:
     from hwpx.quality.ledger import DirtyLayoutLedger
@@ -621,6 +621,7 @@ class _LineHeights:
                 self._spacings[element.get("id", "")] = (spacing.spacing_type or "PERCENT", spacing.value)
         self._shapes = _HeaderShapes(header) if header is not None else None
         self._styles: dict[tuple[str, str], Any] = {}
+        self._grid: tuple[int, Any, dict[int, int]] = (0, None, {})  # the last table's grid widths, table held
         # Shapes whose text Hancom fits onto fewer lines than its glyph widths give: a paragraph pressed
         # onto one line (SQUEEZE) or set to condense, and characters drawn narrower (장평, 상대 크기) or
         # closer (자간 below 0).  Their wrapped lines are not counted, only their forced ones: in 82 of 89
@@ -639,12 +640,24 @@ class _LineHeights:
             (0 if side >= 1 << 31 else side for side in (margins.left, margins.right, margins.top, margins.bottom))
             if margins is not None else (0, 0, 0, 0)
         )
-        width = _cell_int(cell, "cellSz", "width", 0) - (left + right)
+        # As wide as Hancom lays the text out: on the table's column grid, where another row's cells can
+        # push a column apart (a line 5,000 wider than the saved cellSz in documents Hancom saved).
+        width = max(_cell_int(cell, "cellSz", "width", 0), self._grid_width(cell, table)) - (left + right)
         squeezed = sub_list.get("lineWrap") == "SQUEEZE"
         content = self._paragraphs_height([el for el in sub_list if _local_name(el) == "p"], width, squeezed)
         if content is None:
             return 0
         return content + top + bottom
+
+    def _grid_width(self, cell: ET.Element, table: ET.Element) -> int:
+        key = id(table)
+        if self._grid[0] != key:
+            try:
+                widths = grid_widths_of(table)
+            except (TypeError, ValueError):
+                widths = {}
+            self._grid = (key, table, {id(tc): width for tc, width in widths.items()})
+        return self._grid[2].get(id(cell), 0)
 
     def _paragraphs_height(self, paragraphs: list[ET.Element], width: int, squeezed: bool = False) -> int | None:
         from hwpx.form_fit.measure import _line_pitch
