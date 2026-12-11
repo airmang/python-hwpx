@@ -573,11 +573,12 @@ class SavePipeline:
             finally:
                 if close_after:
                     document.close()
-            if not id_report.ok:
+            # This gate judges what we are about to write: picture data no picture uses is
+            # our own leftover and still fails it, although ``id_report.ok`` (the verdict on
+            # any document) no longer counts it.
+            problems = [*id_report.dangling, *id_report.orphan_bin_data]
+            if problems:
                 ok = False
-                # An orphan BinData asset alone also fails the report; name it
-                # too, or the message ends in nothing.
-                problems = [*id_report.dangling, *id_report.orphan_bin_data]
                 errors.append(
                     QualityError(
                         REFERENCE_INTEGRITY_FAILED,

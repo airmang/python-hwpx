@@ -121,7 +121,14 @@ class IdIntegrityReport:
 
     @property
     def ok(self) -> bool:
-        return not self.dangling and not self.orphan_bin_data
+        """Whether no reference dangles.
+
+        Picture data no picture uses (``orphan_bin_data``) is listed and does not fail the
+        report: Hancom 2024 opens and draws such a document the same (documents agencies posted
+        carry it).
+        """
+
+        return not self.dangling
 
 
 def check_id_integrity(document: Any) -> IdIntegrityReport:
