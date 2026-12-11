@@ -39,6 +39,8 @@ from hwpx.tools.package_validator import (
     _check_line_seg_text_positions,
     _check_table_editor_acceptance,
     _local_name,
+    narrowed_char_shapes,
+    squeezed_paragraph_shapes,
 )
 
 from .report import LayoutFinding, LayoutLintReport
@@ -619,6 +621,12 @@ class _LineHeights:
                 self._spacings[element.get("id", "")] = (spacing.spacing_type or "PERCENT", spacing.value)
         self._shapes = _HeaderShapes(header) if header is not None else None
         self._styles: dict[tuple[str, str], Any] = {}
+        # Shapes whose text Hancom fits onto fewer lines than its glyph widths give: a paragraph pressed
+        # onto one line (SQUEEZE) or set to condense, and characters drawn narrower (장평, 상대 크기) or
+        # closer (자간 below 0).  Their wrapped lines are not counted, only their forced ones: in 82 of 89
+        # paragraphs of documents Hancom saved where the count came out above Hancom's lines, one applied.
+        self._unwrapped_paragraph_shapes = _fitted_paragraph_shapes(header)
+        self._narrowed = frozenset(narrowed_char_shapes(header))
 
     def cell_height(self, cell: ET.Element, table: ET.Element) -> int:
         sub_list = next((el for el in cell if _local_name(el) == "subList"), None)
@@ -632,12 +640,13 @@ class _LineHeights:
             if margins is not None else (0, 0, 0, 0)
         )
         width = _cell_int(cell, "cellSz", "width", 0) - (left + right)
-        content = self._paragraphs_height([el for el in sub_list if _local_name(el) == "p"], width)
+        squeezed = sub_list.get("lineWrap") == "SQUEEZE"
+        content = self._paragraphs_height([el for el in sub_list if _local_name(el) == "p"], width, squeezed)
         if content is None:
             return 0
         return content + top + bottom
 
-    def _paragraphs_height(self, paragraphs: list[ET.Element], width: int) -> int | None:
+    def _paragraphs_height(self, paragraphs: list[ET.Element], width: int, squeezed: bool = False) -> int | None:
         from hwpx.form_fit.measure import _line_pitch
 
         if not paragraphs:
@@ -650,7 +659,8 @@ class _LineHeights:
                 return None
             size = min(size for size in sizes if size is not None)
             pitch = int(_line_pitch(spacing[0], spacing[1], size))
-            total += max(_forced_lines(paragraph), self._wrapped_lines(paragraph, width)) * pitch
+            wrapped = 0 if squeezed else self._wrapped_lines(paragraph, width)
+            total += max(_forced_lines(paragraph), wrapped) * pitch
             if index == len(paragraphs) - 1:
                 total += size - pitch  # the last line takes its size, not a pitch
         return total
@@ -660,7 +670,11 @@ class _LineHeights:
 
         from hwpx.form_fit.measure import MIN_LINE_WIDTH, _uncertainty_band, hancom_line_starts, text_style_from_refs
 
+        if paragraph.get("paraPrIDRef", "") in self._unwrapped_paragraph_shapes:
+            return 0
         text, shapes = _measurable_text(paragraph)
+        if shapes & self._narrowed:
+            return 0
         size = self._sizes.get(next(iter(shapes), ""))
         if self._shapes is None or not text or len(shapes) != 1 or size is None:
             return 0
@@ -671,6 +685,18 @@ class _LineHeights:
         # Every advance narrower by the measurement error: the line holds at least as much as Hancom's.
         line = max(width - style.margin_left - style.margin_right, MIN_LINE_WIDTH) / (1.0 - _uncertainty_band(text))
         return sum(len(hancom_line_starts(part, [line], size / 100, style)) if part else 1 for part in text.split("\n"))
+
+
+def _fitted_paragraph_shapes(header: ET.Element | None) -> frozenset[str]:
+    """The ids of the paragraph shapes Hancom presses onto one line (SQUEEZE) or condenses to fit."""
+
+    if header is None:
+        return frozenset()
+    fitted = set(squeezed_paragraph_shapes(header))
+    for shape in header.iter():
+        if _local_name(shape) == "paraPr" and (shape.get("condense") or "0") not in ("0", ""):
+            fitted.add(shape.get("id") or "")
+    return frozenset(fitted)
 
 
 class _HeaderShapes:

@@ -120,3 +120,55 @@ def test_a_cell_margin_written_as_unsigned_minus_one_adds_no_height() -> None:
             target.writestr(info, payload, compress_type=info.compress_type)
 
     assert not [f for f in lint_layout(out.getvalue()).findings if f.code == "TABLE_TALLER_THAN_PAGE"]
+
+
+def _long_text_table(change) -> bytes:
+    """An inline one-cell table whose text wraps into more lines than the page holds, its section and
+    header XML passed through *change* (part name, text)."""
+
+    import zipfile
+
+    doc = HwpxDocument.new()
+    doc.add_paragraph("신청서")
+    table = doc.add_table(1, 1, treat_as_char=True)
+    table.cell(0, 0).text = "가나다라마바사아자차카타파하 " * 400
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(doc.to_bytes())) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename in ("Contents/section0.xml", "Contents/header.xml"):
+                payload = change(info.filename, payload.decode("utf-8")).encode("utf-8")
+            target.writestr(info, payload, compress_type=info.compress_type)
+    return out.getvalue()
+
+
+def _taller(data: bytes) -> list:
+    return [f for f in lint_layout(data, check_overflow=False).findings if f.code == "TABLE_TALLER_THAN_PAGE"]
+
+
+def test_text_that_wraps_past_the_page_is_counted() -> None:
+    assert len(_taller(_long_text_table(lambda name, text: text))) == 1
+
+
+@pytest.mark.parametrize(
+    ("part", "old", "new"),
+    [
+        # 한 줄로 입력 on the cell, and on the paragraph shapes
+        ("Contents/section0.xml", 'lineWrap="BREAK"', 'lineWrap="SQUEEZE"'),
+        ("Contents/header.xml", 'lineWrap="BREAK"', 'lineWrap="SQUEEZE"'),
+        ("Contents/header.xml", 'condense="0"', 'condense="25"'),
+        ("Contents/header.xml", '<hh:ratio hangul="100"', '<hh:ratio hangul="90"'),
+        ("Contents/header.xml", '<hh:spacing hangul="0"', '<hh:spacing hangul="-5"'),
+    ],
+)
+def test_wrapped_lines_are_not_counted_where_hancom_fits_text_onto_fewer(part: str, old: str, new: str) -> None:
+    """Measured on documents Hancom 2024 saved: under 한 줄로 입력, condense, 장평 below 100 or 자간 below 0
+    the wrapped line count came out above the lines Hancom laid out, so the least height was not least."""
+
+    def change(name: str, text: str) -> str:
+        if name != part:
+            return text
+        assert old in text, f"{old} not in {name}"
+        return text.replace(old, new)
+
+    assert _taller(_long_text_table(change)) == []
