@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import io
-import re
 import zlib
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -77,10 +76,6 @@ def _encrypted_part_names(manifest: bytes | None) -> frozenset[str]:
     return frozenset(declared)
 
 
-_HPF_ROOT_START = re.compile(rb"<(?![?!])[^>]*>")
-_DISTRIBUTION_ATTRIBUTE = re.compile(rb"""[\s:]distribution\s*=\s*["']\s*(?:1|true)\s*["']""")
-
-
 def _declares_distribution(package_document: bytes | None) -> bool:
     """Whether the package document (``Contents/content.hpf``) marks a distribution document.
 
@@ -90,8 +85,14 @@ def _declares_distribution(package_document: bytes | None) -> bool:
 
     if not package_document:
         return False
-    start = _HPF_ROOT_START.search(package_document[:65536])
-    return bool(start and _DISTRIBUTION_ATTRIBUTE.search(start.group(0)))
+    try:
+        root = parse_xml_stdlib(package_document, part_name=_DEFAULT_PACKAGE_DOCUMENT_PATH)
+    except ValueError:  # unreadable, or over a guard: no mark
+        return False
+    return any(
+        _xml_local_name(key) == "distribution" and value.strip().lower() in {"1", "true"}
+        for key, value in root.attrib.items()
+    )
 
 
 def _protection_kind(manifest: bytes | None, package_document: bytes | None) -> str | None:
