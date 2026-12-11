@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
+from ..errors import HwpxValueError
+
 __all__ = ["LEVELS", "CheckFinding", "CheckReport", "CheckRun", "check", "main"]
 
 Level = Literal["cannot-open", "content-loss", "repaired", "note"]
@@ -332,7 +334,9 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     """
 
     if fail_on not in _RANK:
-        raise ValueError(f"fail_on must be one of {', '.join(LEVELS)}, not {fail_on!r}")
+        raise HwpxValueError(
+            f"fail_on must be one of {', '.join(LEVELS)}, not {fail_on!r}"
+        )
     data = _read(source)
     findings: list[CheckFinding] = []
     runs: list[CheckRun] = []
