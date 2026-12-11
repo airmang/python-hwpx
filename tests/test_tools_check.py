@@ -194,24 +194,45 @@ def test_rows_starting_past_the_paper_edge_are_content_loss() -> None:
     assert not report.ok
 
 
-@pytest.mark.parametrize("state", ["missing", "empty"])
-def test_a_picture_without_its_data_is_content_loss(state: str) -> None:
-
+def _picture_document(state: str, quote: str = '"') -> bytes:
     saved = (Path(__file__).parent / "fixtures" / "hancom_saved" / "flip_picture_both_ways.hwpx").read_bytes()
     assert check(saved).ok
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(saved)) as source, zipfile.ZipFile(out, "w") as target:
         for info in source.infolist():
-            if not info.filename.startswith("BinData/"):
-                target.writestr(info, source.read(info))
-            elif state == "empty":
-                target.writestr(info, b"")
+            payload = source.read(info)
+            if info.filename.startswith("BinData/"):
+                if state == "missing":
+                    continue
+                if state == "empty":
+                    payload = b""
+            elif info.filename == SECTION:
+                text = payload.decode("utf-8")
+                if state == "unlisted":
+                    text, count = re.subn(r'binaryItemIDRef="[^"]*"', 'binaryItemIDRef="nowhere"', text)
+                    assert count
+                text, count = re.subn(r'binaryItemIDRef="([^"]*)"', rf"binaryItemIDRef={quote}\1{quote}", text)
+                assert count
+                payload = text.encode("utf-8")
+            target.writestr(info, payload)
+    return out.getvalue()
 
-    report = check(out.getvalue())
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+@pytest.mark.parametrize("state", ["missing", "empty", "unlisted"])
+def test_a_picture_without_its_data_is_content_loss(state: str, quote: str) -> None:
+    report = check(_picture_document(state, quote))
 
     assert not report.ok
     assert {finding.code for finding in report.at("content-loss")} == {"picture-data-missing"}
     assert any(run.name == "pictures" and run.ran for run in report.checks)
+
+
+def test_a_picture_with_its_data_is_not_reported_however_its_attribute_is_quoted() -> None:
+    report = check(_picture_document("whole", "'"))
+
+    assert report.ok and report.complete
+    assert "picture-data-missing" not in {finding.code for finding in report.findings}
 
 
 @pytest.mark.parametrize(

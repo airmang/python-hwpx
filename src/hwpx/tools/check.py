@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -267,55 +266,51 @@ def _table_findings(data: bytes) -> list[CheckFinding]:
     return findings
 
 
-_PICTURE_REFERENCE = re.compile(rb'binaryItemIDRef="([^"]+)"')
-_MANIFEST_ITEM = re.compile(rb"<(?:[A-Za-z0-9]+:)?item\b[^>]*>")
-_ATTRIBUTE = re.compile(rb'\b(id|href)="([^"]*)"')
-
-
 def _picture_findings(data: bytes) -> list[CheckFinding]:
     """Pictures the document draws whose data is not in the package, or is empty.
 
-    Hancom opens such a document with the same pages and leaves the picture out (13 of 13 documents
-    for each of the two cases), so the reader loses it without any message.
+    Hancom opens such a document with the same pages and leaves the picture out: 13 of 13 documents
+    with the data part gone, 13 of 13 with it empty, 9 of 10 with a reference that names no manifest
+    item.  So the reader loses the picture without any message.
     """
 
-    import io
-    import zipfile
+    from ..opc.relationships import parse_manifest_relationships
+    from ..opc.security import ArchiveReader, parse_xml_stdlib
 
     findings: list[CheckFinding] = []
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        sizes = {info.filename: info.file_size for info in archive.infolist()}
-        items: dict[str, tuple[str, str]] = {}
+    with ArchiveReader(data) as archive:
+        sizes = {info.filename: info.file_size for info in archive.infos()}
+        places: dict[str, tuple[str, str]] = {}
         for name in sizes:
             if not name.lower().endswith(".hpf"):
                 continue
-            folder = name.rpartition("/")[0]
-            for tag in _MANIFEST_ITEM.findall(archive.read(name)):
-                attributes = {key.decode(): value.decode("utf-8", "replace") for key, value in _ATTRIBUTE.findall(tag)}
-                if "id" in attributes and "href" in attributes:
-                    items[attributes["id"]] = (folder, attributes["href"].lstrip("/"))
+            manifest = parse_xml_stdlib(archive.read(name), part_name=name)
+            for item in parse_manifest_relationships(manifest, name, known_parts=sizes).items:
+                if item.item_id:
+                    places[item.item_id] = (item.href, item.resolved_path)
         seen: set[str] = set()
         for name in sorted(sizes):
             if not (name.startswith("Contents/") and name.endswith(".xml")):
                 continue
-            for raw in _PICTURE_REFERENCE.findall(archive.read(name)):
-                reference = raw.decode("utf-8", "replace")
-                if reference in seen or reference not in items:
+            root = parse_xml_stdlib(archive.read(name), part_name=name)
+            for element in root.iter():
+                reference = element.get("binaryItemIDRef")
+                if not reference or reference in seen:
                     continue
                 seen.add(reference)
-                folder, href = items[reference]
-                places = [href] + ([f"{folder}/{href}"] if folder else [])
-                found = [sizes[place] for place in places if place in sizes]
-                if not found:
-                    state = "is not in the package"
-                elif max(found) == 0:
-                    state = "is empty"
+                href, place = places.get(reference, ("", ""))
+                if reference not in places:
+                    state = "names no item of the manifest"
+                elif place not in sizes:
+                    state = f"({href}) is not in the package"
+                elif sizes[place] == 0:
+                    state = f"({href}) is empty"
                 else:
                     continue
                 findings.append(CheckFinding(
                     code="picture-data-missing", level="content-loss", part=name,
-                    message=f"the data of picture {reference!r} ({href}) {state}; Hancom opens the document and does not draw the picture",
-                    where={"binaryItemIDRef": reference, "href": href},
+                    message=f"the data of picture {reference!r} {state}; Hancom opens the document and does not draw the picture",
+                    where={"binaryItemIDRef": reference, "href": href or None},
                 ))
     return findings
 
