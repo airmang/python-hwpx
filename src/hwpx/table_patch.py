@@ -2253,7 +2253,7 @@ _STRUCT_OPS = {
 
 
 #: The ops whose new paragraphs take ids unused in the whole document.
-_CLONE_OPS = {
+_CLONE_OPS: dict[str, Callable[..., str]] = {
     "split_cell": lambda t, o, ids: _split_cell(
         t, int(o["row"]), int(o["col"]), rows=int(o.get("rows", 1)), cols=int(o.get("cols", 1)), used_ids=ids),
     "insert_row_by_clone": lambda t, o, ids, joined=None: _insert_row_by_clone(

@@ -108,6 +108,7 @@ class TableStructureEdits:
     element: Any
     paragraph: "HwpxOxmlParagraph"
     _section: Any  # the section a table taken out of its paragraph was built with
+    _grid_cache: Any  # HwpxOxmlTable's grid, dropped when the rows and cells are replaced
 
     offset = property(_offset)
 
