@@ -368,6 +368,12 @@ def _has_standalone_yes_declaration(payload: bytes) -> bool:
     return bool(match and _STANDALONE_YES_RE.search(match.group(1)))
 
 
+#: Root declarations a Hancom release before the namespace existed does not write.  Agencies still post
+#: documents saved that way and Hancom 2024 opens them (100 of 3,595 public documents collected
+#: 2026-12 lack ``hwpunitchar`` only), so leaving one out is not reported; binding it to another URI is.
+_ROOT_NAMESPACES_OLDER_HANCOM_LEAVES_OUT = frozenset({"hwpunitchar"})
+
+
 def _check_hwpml_compat_root(
     issues: list[PackageValidationIssue],
     part_name: str,
@@ -393,6 +399,7 @@ def _check_hwpml_compat_root(
         prefix
         for prefix, uri in HWPML_COMPAT_ROOT_NAMESPACES.items()
         if declared.get(prefix) != uri
+        and not (prefix in _ROOT_NAMESPACES_OLDER_HANCOM_LEAVES_OUT and prefix not in declared)
     ]
     if missing:
         _error(
@@ -1045,6 +1052,65 @@ def _check_required_table_structure(
     rows = _children_by_local(table, "tr")
     if not rows or any(not _children_by_local(row, "tc") for row in rows):
         _error(issues, part_name, "hp:tbl has a missing hp:tr or hp:tc; Hancom refuses to open the document")
+        return
+    problem = _table_grid_problem(table, rows)
+    if problem is not None:
+        _error(issues, part_name, problem)
+
+
+def _whole_number(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+def _table_grid_problem(table: ET.Element, rows: list[ET.Element]) -> str | None:
+    """Return what in the table's grid Hancom does not open, or ``None``.
+
+    Measured on Hancom 2024 with one value changed in tables Hancom wrote (2026-12-10, 40 documents
+    each): a ``rowCnt`` that is not the number of rows is refused on open; a ``colCnt`` smaller than
+    the cells reach, a cell whose span runs past the grid and two cells at one address open and then
+    fail or never finish laying the table out.  One message for one table: the first one found.
+    """
+
+    row_count = _whole_number(table.get("rowCnt"))
+    column_count = _whole_number(table.get("colCnt"))
+    if row_count is None or column_count is None:
+        return None  # a missing count is reported above; a count that is no number, by the schema
+    if row_count != len(rows):
+        return (
+            f"hp:tbl rowCnt is {row_count} and the table has {len(rows)} hp:tr (table-row-count); "
+            "Hancom refuses to open the document"
+        )
+    taken: set[tuple[int, int]] = set()
+    for row in rows:
+        for cell in _children_by_local(row, "tc"):
+            address = _first_child_by_local(cell, "cellAddr")
+            span = _first_child_by_local(cell, "cellSpan")
+            if address is None or span is None:
+                continue  # reported by the checks for the cell's parts
+            column = _whole_number(address.get("colAddr"))
+            row_index = _whole_number(address.get("rowAddr"))
+            if column is None or row_index is None or column < 0 or row_index < 0:
+                continue
+            across = max(_whole_number(span.get("colSpan")) or 1, 1)
+            down = max(_whole_number(span.get("rowSpan")) or 1, 1)
+            if column + across > column_count or row_index + down > row_count:
+                return (
+                    f"hp:tc at row {row_index}, column {column} spans {down} by {across} cells, past the "
+                    f"table's {row_count} rows and {column_count} columns (table-cell-outside-grid); "
+                    "Hancom fails or never finishes laying out the table"
+                )
+            if (row_index, column) in taken:
+                return (
+                    f"two hp:tc have the address row {row_index}, column {column} (table-cell-address-twice); "
+                    "Hancom never finishes laying out the table"
+                )
+            taken.add((row_index, column))
+    return None
 
 
 def _picture_rect_problem(picture: Any) -> str | None:
@@ -1503,11 +1569,13 @@ def _resolve_section_paths(
         ]
         if fallback_sections:
             resolved_section_paths = fallback_sections
-            _warning(
+            # Measured on Hancom 2024 (2026-12-10, 40 documents with the section's manifest item
+            # removed): none opens.  This reader still finds the sections by their file names.
+            _error(
                 issues,
                 selected_rootfile.full_path,
                 "manifest spine does not resolve any section parts; engine will fall back "
-                "to filename-based section discovery",
+                "to filename-based section discovery, and Hancom refuses to open the document",
             )
         else:
             resolved_section_paths = []

@@ -1,0 +1,130 @@
+"""``validate_package`` against what Hancom 2024 does with a defect (measured 2026-12-10/11).
+
+Each case changes one value in a document this library wrote.  A table whose grid does not hold
+(row count, a cell past the grid, an address used twice) and a section the manifest does not list
+are documents Hancom does not open or never finishes laying out, so they are errors and block the
+editor-open check.  A root without the ``hwpunitchar`` declaration is what an older Hancom writes
+and Hancom 2024 opens, so it is not reported.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+
+import pytest
+
+from hwpx import HwpxDocument
+from hwpx.tools.package_validator import validate_editor_open_safety, validate_package
+
+SECTION = "Contents/section0.xml"
+MANIFEST = "Contents/content.hpf"
+
+
+def _table_document() -> bytes:
+    document = HwpxDocument.new()
+    table = document.add_table(3, 3)
+    for row in range(3):
+        for column in range(3):
+            table.cell(row, column).text = f"{row}{column}"
+    buffer = io.BytesIO()
+    document.save(buffer)
+    document.close()
+    return buffer.getvalue()
+
+
+def _with_part(package: bytes, name: str, change) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(package)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == name:
+                changed = change(payload.decode("utf-8"))
+                assert changed != payload.decode("utf-8"), "the case changed nothing"
+                payload = changed.encode("utf-8")
+            target.writestr(info, payload, compress_type=info.compress_type)
+    return out.getvalue()
+
+
+def _once(pattern: str, replacement: str):
+    return lambda text: re.sub(pattern, replacement, text, count=1)
+
+
+def test_the_unchanged_document_passes() -> None:
+    report = validate_package(_table_document())
+    assert report.ok and not report.issues
+
+
+@pytest.mark.parametrize(
+    ("change", "marker"),
+    [
+        (_once(r'rowCnt="3"', 'rowCnt="4"'), "(table-row-count)"),
+        (_once(r'rowCnt="3"', 'rowCnt="2"'), "(table-row-count)"),
+        (_once(r'colCnt="3"', 'colCnt="2"'), "(table-cell-outside-grid)"),
+        (_once(r'colSpan="1"', 'colSpan="4"'), "(table-cell-outside-grid)"),
+        (_once(r'rowSpan="1"', 'rowSpan="5"'), "(table-cell-outside-grid)"),
+        (_once(r'colAddr="1" rowAddr="0"', 'colAddr="0" rowAddr="0"'), "(table-cell-address-twice)"),
+    ],
+)
+def test_a_table_grid_hancom_does_not_open_is_an_error(change, marker: str) -> None:
+    damaged = _with_part(_table_document(), SECTION, change)
+
+    report = validate_package(damaged)
+
+    assert [issue.message for issue in report.errors if marker in issue.message], report.issues
+    safety = validate_editor_open_safety(damaged)
+    assert not safety.ok
+    assert any(marker in issue.message for issue in safety.blocking_package_errors)
+
+
+def test_a_nested_table_is_counted_on_its_own() -> None:
+    document = HwpxDocument.new()
+    outer = document.add_table(2, 2)
+    outer.cell(0, 0).add_table(4, 5)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    document.close()
+
+    report = validate_package(buffer.getvalue())
+
+    assert not [issue for issue in report.issues if "(table-" in issue.message], report.issues
+
+
+def test_a_section_the_manifest_does_not_list_is_an_error() -> None:
+    damaged = _with_part(
+        _table_document(),
+        MANIFEST,
+        lambda text: re.sub(r'<opf:itemref idref="section0"[^>]*/>', "", re.sub(r'<opf:item id="section0"[^>]*/>', "", text)),
+    )
+
+    report = validate_package(damaged)
+
+    assert any("does not resolve any section parts" in issue.message for issue in report.errors), report.issues
+    assert not validate_editor_open_safety(damaged).ok
+
+
+def test_a_root_without_the_hwpunitchar_declaration_is_not_reported() -> None:
+    older = _with_part(_table_document(), SECTION, _once(r'\sxmlns:hwpunitchar="[^"]*"', ""))
+
+    report = validate_package(older)
+
+    assert report.ok and not report.issues, report.issues
+
+
+def test_a_hwpunitchar_declaration_bound_elsewhere_is_still_an_error() -> None:
+    wrong = _with_part(
+        _table_document(), SECTION, _once(r'xmlns:hwpunitchar="[^"]*"', 'xmlns:hwpunitchar="urn:example:other"')
+    )
+
+    report = validate_package(wrong)
+
+    assert any("root namespace declarations: hwpunitchar" in issue.message for issue in report.errors)
+
+
+def test_a_root_without_another_declaration_is_still_an_error() -> None:
+    damaged = _with_part(_table_document(), SECTION, _once(r'\sxmlns:hc="[^"]*"', ""))
+
+    report = validate_package(damaged)
+
+    assert any("root namespace declarations" in issue.message for issue in report.errors)
