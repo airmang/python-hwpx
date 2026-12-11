@@ -240,14 +240,14 @@ def test_a_tail_of_letters_wider_than_twice_its_line_still_lacks_lines() -> None
     assert any("lacks lines for its tail" in issue.message for issue in report.errors), report.issues
 
 
-def test_a_cache_of_two_lines_short_of_its_text_is_not_reported() -> None:
-    # Hancom lays such a paragraph out again by itself; only a cache of one line is drawn as cached
+def test_a_cache_of_two_lines_short_of_its_text_is_reported() -> None:
+    # Hancom for macOS draws from such a cache too (Hancom 2024 for Windows lays it out again)
     text = "가나다라마바사아자차" + "가나다라 마바사 " * 60
     saved = _with_part(_text_document(text), SECTION, _with_cache_on(text, _line_cache(0, 10)))
 
     report = validate_package(saved)
 
-    assert not [issue for issue in report.issues if "lacks lines for its tail" in issue.message], report.issues
+    assert any("lacks lines for its tail" in issue.message for issue in report.errors), report.issues
 
 
 def test_a_paragraph_holding_a_tracked_deletion_mark_is_not_judged() -> None:

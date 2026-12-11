@@ -525,11 +525,10 @@ def _check_line_seg_tail_coverage(
     :func:`narrowed_char_shapes`), so a valid cache of small glyphs is kept.
     """
 
-    # Hancom 2024 trusts a cache of one line and draws the whole paragraph on it, re-saving the
-    # cache as it is (108 of 108 paragraphs); a cache of two or more lines that does not fit the
-    # text it lays out again by itself (418 of 418), so that one loses nothing.
-    if len(line_segs) != 1:
-        return
+    # A cache of any number of lines is judged.  Hancom 2024 for Windows was seen to trust only a
+    # cache of one line (108 of 108) and to lay a longer one out again (418 of 418), but Hancom for
+    # macOS 12.30 draws from a cache of two or more lines as well (64 of 64 documents whose header
+    # says trackchageConfig flags="56", the value Hancom's own documents carry).
     last: tuple[int, int, int] | None = None
     for seg in line_segs:
         try:
