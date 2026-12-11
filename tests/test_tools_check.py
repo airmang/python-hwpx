@@ -236,3 +236,14 @@ def test_a_package_issue_carries_a_code_that_outlives_its_wording() -> None:
     assert PackageValidationIssue("part", "message").code is None  # as built before the field
     assert PackageValidationIssue("part", "message", "warning") == PackageValidationIssue("part", "message", "warning", None)
     assert [issue.code for issue in validate_package(b"not a zip").issues] == ["unreadable"]
+
+
+def test_a_schema_warning_is_a_note_and_the_schema_check_ran() -> None:
+    # an attribute the schema does not have: validate_document warns
+    document = _with_part(_document(), SECTION, r'pageBreak="0"', 'pageBreak="0" unheardOf="1"')
+
+    report = check(document)
+
+    assert any(run.name == "schema" and run.ran for run in report.checks), report.checks
+    assert "schema-deviation" in {finding.code for finding in report.at("note")}
+    assert report.ok

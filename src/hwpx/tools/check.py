@@ -181,17 +181,18 @@ def _package_findings(report: Any) -> list[CheckFinding]:
 
 
 def _document_findings(document: Any) -> list[CheckFinding]:
+    from .package_validator import _issue_code
     from .validator import validate_document
 
     findings: list[CheckFinding] = []
     for issue in validate_document(document).issues:
-        marker = _MARKER.search(issue.message)
+        named = _issue_code(issue.message)
         if issue.severity == "error":
             code, level = "unreadable", "cannot-open"
-        elif marker and marker.group(1) in _CONTENT_LOSS_CODES:
-            code, level = marker.group(1), "content-loss"
+        elif named in _CONTENT_LOSS_CODES:
+            code, level = named, "content-loss"
         else:
-            code, level = (marker.group(1) if marker else "schema-deviation"), "note"
+            code, level = named or "schema-deviation", "note"
         where = {"line": issue.line} if issue.line is not None else {}
         findings.append(CheckFinding(code=code, level=level, message=issue.message,  # type: ignore[arg-type]
                                      part=issue.part_name, where=where))
