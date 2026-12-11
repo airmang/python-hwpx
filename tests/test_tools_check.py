@@ -363,3 +363,41 @@ def test_the_command_passes_an_encrypted_document_and_says_it_was_not_checked(ca
     assert main([str(ENCRYPTED / "pw-ascii.hwpx")]) == 0
     printed = capsys.readouterr().out
     assert "encrypted-password" in printed and "not every check ran" in printed
+
+
+def _with_a_second_section_the_header_does_not_count(source: Path) -> bytes:
+    """The encrypted package plus a sound plain section in the spine; the header still says one."""
+
+    from hwpx.opc._decrypt import decrypt_parts
+
+    with zipfile.ZipFile(source) as archive:
+        infos = archive.infolist()
+        files = {info.filename: archive.read(info.filename) for info in infos}
+    section = decrypt_parts(files, "hwpx-Test-1234")[SECTION]
+    package = files["Contents/content.hpf"].decode("utf-8")
+    item = '<opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>'
+    ref = '<opf:itemref idref="section0" linear="yes"/>'
+    assert item in package and ref in package
+    package = package.replace(item, item + item.replace("section0", "section1"))
+    package = package.replace(ref, ref + ref.replace("section0", "section1"))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as made:
+        for info in infos:
+            data = package.encode("utf-8") if info.filename == "Contents/content.hpf" else files[info.filename]
+            made.writestr(info, data)
+        made.writestr("Contents/section1.xml", section)
+    return out.getvalue()
+
+
+def test_what_is_wrong_inside_a_decrypted_document_is_graded_not_called_a_password_problem() -> None:
+    damaged = _with_a_second_section_the_header_does_not_count(ENCRYPTED / "pw-ascii.hwpx")
+
+    report = check(damaged, password="hwpx-Test-1234")
+
+    assert not report.ok, report.findings
+    assert report.at("cannot-open"), report.findings
+    assert not [finding for finding in report.findings if finding.code.startswith("encrypted")]
+
+    without = check(damaged)
+    assert [finding.code for finding in without.findings if finding.code.startswith("encrypted")] == ["encrypted-password"]
+    assert not without.complete

@@ -341,6 +341,31 @@ def _protection(data: bytes) -> str | None:
     return _protection_kind(manifest, package)
 
 
+def _decrypted(data: bytes, secret: str) -> bytes:
+    """The package *data* with its encrypted parts as plain bytes, parts in their order, unjudged."""
+
+    import io
+    import zipfile
+
+    from ..opc._decrypt import decrypt_parts
+    from ..opc.security import ArchiveReader
+
+    with ArchiveReader(data) as reader:
+        names = [name for name in reader.names() if not name.endswith("/")]
+        files = {name: reader.read(name) for name in names}
+    plain = decrypt_parts(files, secret)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name in names:
+            # An encrypted part was stored because ciphertext does not deflate; its plain bytes do.
+            stored = name == "mimetype" or (plain[name] is files[name] and name.startswith("BinData/"))
+            archive.writestr(
+                zipfile.ZipInfo(name), plain[name],
+                compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED,
+            )
+    return out.getvalue()
+
+
 #: What an encrypted document gets in place of a verdict, by the kind of protection.
 _ENCRYPTED_NOTES = {
     "password": (
@@ -389,16 +414,16 @@ def check(
         code, message = _ENCRYPTED_NOTES[protection]
         refused: str | None = None
         if protection == "password" and password is not None:
-            try:
-                from ..document import HwpxDocument
+            from ..errors import HwpxEncryptionError
 
-                opened = HwpxDocument.open(data, password=password)
-                try:
-                    data = opened.to_bytes()
-                finally:
-                    opened.close()
+            # Only decryption is tried here, and only its own refusal (a wrong password, a scheme
+            # this library does not read, no ``cryptography`` package) keeps the note.  The plain
+            # parts are then checked as they are, never through a save, so what is wrong inside
+            # the document is graded like in any other.
+            try:
+                data = _decrypted(data, password)
                 protection = None
-            except Exception as exc:  # noqa: BLE001 - a wrong password, or content that does not decrypt
+            except HwpxEncryptionError as exc:
                 refused = f"{type(exc).__name__}: {exc}"
         if protection is not None:
             return _encrypted_report(data, code, message, refused, fail_on)
