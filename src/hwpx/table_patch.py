@@ -1695,7 +1695,6 @@ def _number_clones(table: str, context: str) -> str:
 BorderJoin = Callable[[str, str], str]
 
 _OPPOSITE_SIDE = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
-_TC_OPEN_RE = re.compile(r"<hp:tc\b[^>]*>")
 
 
 def _join_side(tc: str, side: str, joined: BorderJoin | None) -> str:
@@ -1711,14 +1710,14 @@ def _join_side(tc: str, side: str, joined: BorderJoin | None) -> str:
     opposite side. *joined* makes the border fill; without one the cell stays as it is."""
     if joined is None:
         return tc
-    opening = _TC_OPEN_RE.match(tc)
-    reference = xt.attributes(opening.group(0)).get("borderFillIDRef") if opening else None
-    if opening is None or not reference:
+    opening = tc[: tc.index(">") + 1]  # the cell's start tag
+    reference = xt.attributes(opening).get("borderFillIDRef")
+    if not reference:
         return tc
     new = joined(reference, side)
     if new == reference:
         return tc
-    return xt.set_attribute(opening.group(0), "borderFillIDRef", new) + tc[opening.end():]
+    return xt.set_attribute(opening, "borderFillIDRef", new) + tc[len(opening):]
 
 
 def _header_border_join(header: list[str]) -> BorderJoin:
@@ -1726,8 +1725,9 @@ def _header_border_join(header: list[str]) -> BorderJoin:
     border fill. A border fill the header lacks, or one without the two lines, stays as it is."""
     memo: dict[tuple[str, str], str] = {}
 
-    def line(item: str, side: str) -> re.Match[str] | None:
-        return re.search(rf"<(?:[A-Za-z_][\w.-]*:)?{side}Border\b[^>]*>", item)
+    def line(item: str, side: str) -> tuple[int, int] | None:
+        found = xt.find_element(item, f"{side}Border")
+        return None if found is None else (found[0], found[1])  # its start tag
 
     def body(item: str) -> str:
         opening = item[: item.index(">") + 1]
@@ -1745,16 +1745,16 @@ def _header_border_join(header: list[str]) -> BorderJoin:
         target, source = line(item, side), line(item, _OPPOSITE_SIDE[side])
         if target is None or source is None:
             return reference
-        values = xt.attributes(source.group(0))
+        values = xt.attributes(item[source[0]:source[1]])
 
         def edit(copy: str) -> str:
             place = line(copy, side)
             assert place is not None  # the copy has the lines of the item
-            tag = place.group(0)
+            tag = copy[place[0]:place[1]]
             for name in ("type", "width", "color"):
                 if name in values:
                     tag = xt.set_attribute(tag, name, values[name])
-            return copy[: place.start()] + tag + copy[place.end():]
+            return copy[: place[0]] + tag + copy[place[1]:]
 
         want = body(edit(item))
         if want == body(item):
