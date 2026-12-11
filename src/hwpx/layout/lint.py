@@ -39,13 +39,15 @@ from hwpx.tools.package_validator import (
     _check_line_seg_text_positions,
     _check_table_editor_acceptance,
     _local_name,
+    narrowed_char_shapes,
+    squeezed_paragraph_shapes,
 )
 
 from .report import LayoutFinding, LayoutLintReport
 from ..opc.security import ArchiveReader, parse_xml_stdlib
 from ..oxml.header import parse_char_property, parse_paragraph_property
 from ..oxml.section_format import _drawn_page_size, _page_margin
-from ..oxml.table_sizes import cell_margins_of
+from ..oxml.table_sizes import cell_margins_of, grid_widths_of
 
 if TYPE_CHECKING:
     from hwpx.quality.ledger import DirtyLayoutLedger
@@ -93,9 +95,10 @@ def lint_layout(
     section_roots = _section_roots(data)
     report.checked = [name for name, _ in section_roots]
 
-    _lint_stale_cache(report, section_roots)
+    header = _header_root(data)
+    _lint_stale_cache(report, section_roots, header)
     _lint_table_structure(report, section_roots)
-    _lint_table_page_fit(report, section_roots, overflow_policy, _header_root(data))
+    _lint_table_page_fit(report, section_roots, overflow_policy, header)
     if ledger is not None:
         _lint_dirty_lineseg(report, section_roots, ledger)
 
@@ -225,10 +228,16 @@ def _header_root(data: bytes) -> ET.Element | None:
 # --------------------------------------------------------------------------- #
 # 1 + 4: reuse the package_validator structural checks.
 # --------------------------------------------------------------------------- #
-def _lint_stale_cache(report: LayoutLintReport, roots: list[tuple[str, ET.Element]]) -> None:
+def _lint_stale_cache(
+    report: LayoutLintReport, roots: list[tuple[str, ET.Element]], header: ET.Element | None = None
+) -> None:
+    # The header's shapes, as validate_package reads them: a paragraph pressed onto one line and
+    # characters laid out narrower than their size keep caches this check would call too short.
+    squeezed = squeezed_paragraph_shapes(header)
+    narrowed = narrowed_char_shapes(header)
     for part_name, root in roots:
         issues: list[Any] = []
-        _check_line_seg_text_positions(issues, part_name, root)
+        _check_line_seg_text_positions(issues, part_name, root, squeezed, narrowed)
         for issue in issues:
             report.add(
                 LayoutFinding(
@@ -325,6 +334,8 @@ def _lint_overflow_risk(
             text = (cell.text or "").strip()
             if not text:
                 continue
+            if _laid_out(cell):
+                continue
             slot = resolve_slot_metrics(cell, doc, max_lines=1)
             if slot.available_width <= 0:
                 continue
@@ -371,6 +382,41 @@ def _lint_overflow_risk(
                 )
         except Exception:  # pragma: no cover - defensive: one bad cell never breaks the scan
             continue
+
+
+def _laid_out(cell: Any) -> bool:
+    """Whether every paragraph of *cell* that holds text carries lines an editor laid out.
+
+    Such a cell is as Hancom drew it: Hancom grows a row to its lines and keeps a smaller ``cellSz``
+    height, and breaks a run that does not fit inside the run, so the overflow estimate says nothing
+    about it (of 6,591 findings on documents Hancom saved, 84 to 99% by kind had Hancom's own lines
+    past the budget or wider than the estimated slot).  Editing a paragraph through this library
+    removes its lines, so a cell filled or changed since is still estimated.
+    """
+
+    element = getattr(cell, "element", None)
+    if element is None:
+        return False
+    sub_list = next((child for child in element if _local_name(child) == "subList"), None)
+    if sub_list is None:
+        return False
+    judged = False
+    for paragraph in sub_list:
+        if _local_name(paragraph) != "p":
+            continue
+        has_text = any(
+            _local_name(node) == "t" and ("".join(node.itertext())).strip()
+            for run in paragraph if _local_name(run) == "run" for node in run
+        )
+        if not has_text:
+            continue
+        cached = any(
+            _local_name(child).lower() == "linesegarray" and len(child) for child in paragraph
+        )
+        if not cached:
+            return False
+        judged = True
+    return judged
 
 
 def _longest_unbreakable_width(text, font_pt, break_fn, width_fn) -> float:
@@ -619,19 +665,45 @@ class _LineHeights:
                 self._spacings[element.get("id", "")] = (spacing.spacing_type or "PERCENT", spacing.value)
         self._shapes = _HeaderShapes(header) if header is not None else None
         self._styles: dict[tuple[str, str], Any] = {}
+        self._grid: tuple[int, Any, dict[int, int]] = (0, None, {})  # the last table's grid widths, table held
+        # Shapes whose text Hancom fits onto fewer lines than its glyph widths give: a paragraph pressed
+        # onto one line (SQUEEZE) or set to condense, and characters drawn narrower (장평, 상대 크기) or
+        # closer (자간 below 0).  Their wrapped lines are not counted, only their forced ones: in 82 of 89
+        # paragraphs of documents Hancom saved where the count came out above Hancom's lines, one applied.
+        self._unwrapped_paragraph_shapes = _fitted_paragraph_shapes(header)
+        self._narrowed = frozenset(narrowed_char_shapes(header))
 
     def cell_height(self, cell: ET.Element, table: ET.Element) -> int:
         sub_list = next((el for el in cell if _local_name(el) == "subList"), None)
         if sub_list is None or sub_list.get("textDirection", "HORIZONTAL") != "HORIZONTAL":
             return 0
         margins = cell_margins_of(cell, table)
-        width = _cell_int(cell, "cellSz", "width", 0) - (margins.left + margins.right if margins is not None else 0)
-        content = self._paragraphs_height([el for el in sub_list if _local_name(el) == "p"], width)
+        # A margin written as a negative number kept unsigned (4294967295) is none, as a height is:
+        # two documents agencies posted gave "at least" 77,309,477,770 for a table 16,670 tall.
+        left, right, top, bottom = (
+            (0 if side >= 1 << 31 else side for side in (margins.left, margins.right, margins.top, margins.bottom))
+            if margins is not None else (0, 0, 0, 0)
+        )
+        # As wide as Hancom lays the text out: on the table's column grid, where another row's cells can
+        # push a column apart (a line 5,000 wider than the saved cellSz in documents Hancom saved).
+        width = max(_cell_int(cell, "cellSz", "width", 0), self._grid_width(cell, table)) - (left + right)
+        squeezed = sub_list.get("lineWrap") == "SQUEEZE"
+        content = self._paragraphs_height([el for el in sub_list if _local_name(el) == "p"], width, squeezed)
         if content is None:
             return 0
-        return content + (margins.top + margins.bottom if margins is not None else 0)
+        return content + top + bottom
 
-    def _paragraphs_height(self, paragraphs: list[ET.Element], width: int) -> int | None:
+    def _grid_width(self, cell: ET.Element, table: ET.Element) -> int:
+        key = id(table)
+        if self._grid[0] != key:
+            try:
+                widths = grid_widths_of(table)
+            except (TypeError, ValueError):
+                widths = {}
+            self._grid = (key, table, {id(tc): width for tc, width in widths.items()})
+        return self._grid[2].get(id(cell), 0)
+
+    def _paragraphs_height(self, paragraphs: list[ET.Element], width: int, squeezed: bool = False) -> int | None:
         from hwpx.form_fit.measure import _line_pitch
 
         if not paragraphs:
@@ -644,7 +716,8 @@ class _LineHeights:
                 return None
             size = min(size for size in sizes if size is not None)
             pitch = int(_line_pitch(spacing[0], spacing[1], size))
-            total += max(_forced_lines(paragraph), self._wrapped_lines(paragraph, width)) * pitch
+            wrapped = 0 if squeezed else self._wrapped_lines(paragraph, width)
+            total += max(_forced_lines(paragraph), wrapped) * pitch
             if index == len(paragraphs) - 1:
                 total += size - pitch  # the last line takes its size, not a pitch
         return total
@@ -654,7 +727,11 @@ class _LineHeights:
 
         from hwpx.form_fit.measure import MIN_LINE_WIDTH, _uncertainty_band, hancom_line_starts, text_style_from_refs
 
+        if paragraph.get("paraPrIDRef", "") in self._unwrapped_paragraph_shapes:
+            return 0
         text, shapes = _measurable_text(paragraph)
+        if shapes & self._narrowed:
+            return 0
         size = self._sizes.get(next(iter(shapes), ""))
         if self._shapes is None or not text or len(shapes) != 1 or size is None:
             return 0
@@ -665,6 +742,18 @@ class _LineHeights:
         # Every advance narrower by the measurement error: the line holds at least as much as Hancom's.
         line = max(width - style.margin_left - style.margin_right, MIN_LINE_WIDTH) / (1.0 - _uncertainty_band(text))
         return sum(len(hancom_line_starts(part, [line], size / 100, style)) if part else 1 for part in text.split("\n"))
+
+
+def _fitted_paragraph_shapes(header: ET.Element | None) -> frozenset[str]:
+    """The ids of the paragraph shapes Hancom presses onto one line (SQUEEZE) or condenses to fit."""
+
+    if header is None:
+        return frozenset()
+    fitted = set(squeezed_paragraph_shapes(header))
+    for shape in header.iter():
+        if _local_name(shape) == "paraPr" and (shape.get("condense") or "0") not in ("0", ""):
+            fitted.add(shape.get("id") or "")
+    return frozenset(fitted)
 
 
 class _HeaderShapes:

@@ -186,13 +186,37 @@ HANCOM_INLINE_TEXT_WIDTHS = {"tab": 8, "lineBreak": 1, "hyphen": 1, "nbSpace": 1
 def hancom_text_length(text_element: etree._Element) -> int:
     """Length of an ``hp:t`` in Hancom's text positions, inline elements included."""
 
-    total = len(text_element.text or "")
+    total = _text_positions(text_element.text or "")
     for child in text_element:
         if isinstance(child.tag, str):
             total += HANCOM_INLINE_TEXT_WIDTHS.get(tag_local_name(child.tag), 0)
-            total += len("".join(child.itertext()))
-        total += len(child.tail or "")
+            total += _text_positions("".join(child.itertext()))
+        total += _text_positions(child.tail or "")
     return total
+
+
+def _text_positions(text: str) -> int:
+    """Hancom counts text in UTF-16 units: a character outside the BMP takes two positions
+    (measured on Hancom 2024, 2026-12-09; 7 paragraphs Hancom saved were read as stale without it)."""
+
+    if text.isascii():
+        return len(text)
+    return len(text) + sum(1 for character in text if character > "\uffff")
+
+
+#: The marks of a tracked deletion inside ``hp:t``.  The text a tracked deletion removed is not in the
+#: XML while Hancom's line cache still counts it (``hp:t`` holding only ``deleteBegin``/``deleteEnd``
+#: under line segments reaching position 325, in documents agencies posted), so the text length of a
+#: paragraph holding one cannot be told from its XML.  A tracked insertion's text is in the XML.
+TRACKED_DELETION_MARKS = frozenset({"deleteBegin", "deleteEnd"})
+
+
+def holds_tracked_deletion_mark(text_element: Any) -> bool:
+    """Whether *text_element* (an ``hp:t``) holds a tracked deletion's begin or end mark."""
+
+    return any(
+        isinstance(child.tag, str) and tag_local_name(child.tag) in TRACKED_DELETION_MARKS for child in text_element
+    )
 
 
 #: ``hp:lineseg@flags`` bit 16 (HWP ``LINE_SEG``): a segment no text is laid out on, as the second piece of a
