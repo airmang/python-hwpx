@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zlib
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -40,6 +41,96 @@ __all__ = [
     "MAX_ZIP_MIMETYPE_BYTES",
     "MAX_ZIP_SMALL_PART_BYTES",
 ]
+
+#: ODF package manifest. A protected HWPX declares its encrypted parts here.
+_ODF_MANIFEST_PATH = "META-INF/manifest.xml"
+_DEFAULT_PACKAGE_DOCUMENT_PATH = "Contents/content.hpf"
+
+
+def _xml_local_name(tag: object) -> str:
+    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+
+def _encrypted_part_names(manifest: bytes | None) -> frozenset[str]:
+    """Part names that ``META-INF/manifest.xml`` declares encrypted, as written there.
+
+    Hancom saves a protected HWPX with ODF package encryption: each encrypted part gets an
+    ``odf:file-entry`` with an ``odf:encryption-data`` child and its bytes are ciphertext. A plain
+    document has an empty ``odf:manifest`` or no such part at all. Detection only: an absent or
+    unreadable manifest declares nothing, so the ordinary path reports what is wrong."""
+
+    if not manifest:
+        return frozenset()
+    try:
+        root = parse_xml_stdlib(manifest, part_name=_ODF_MANIFEST_PATH)
+    except ValueError:  # unreadable, or over a guard
+        return frozenset()
+    declared: set[str] = set()
+    for entry in root.iter():
+        if _xml_local_name(entry.tag) != "file-entry":
+            continue
+        if not any(_xml_local_name(child.tag) == "encryption-data" for child in entry):
+            continue
+        for key, value in entry.attrib.items():
+            if _xml_local_name(key) == "full-path" and value.strip():
+                declared.add(value.strip().replace("\\", "/").lstrip("/"))
+    return frozenset(declared)
+
+
+_HPF_ROOT_START = re.compile(rb"<(?![?!])[^>]*>")
+_DISTRIBUTION_ATTRIBUTE = re.compile(rb"""[\s:]distribution\s*=\s*["']\s*(?:1|true)\s*["']""")
+
+
+def _declares_distribution(package_document: bytes | None) -> bool:
+    """Whether the package document (``Contents/content.hpf``) marks a distribution document.
+
+    A distribution (배포용) HWPX uses the same ODF encryption as a password document, but its key is
+    not a password the reader types: Hancom opens it without asking. The mark is
+    ``hpf:distribution="1"`` on the root element, which stays plain text."""
+
+    if not package_document:
+        return False
+    start = _HPF_ROOT_START.search(package_document[:65536])
+    return bool(start and _DISTRIBUTION_ATTRIBUTE.search(start.group(0)))
+
+
+def _protection_kind(manifest: bytes | None, package_document: bytes | None) -> str | None:
+    """``"password"``, ``"distribution"`` or ``None`` for a package that declares no encryption."""
+
+    if not _encrypted_part_names(manifest):
+        return None
+    return "distribution" if _declares_distribution(package_document) else "password"
+
+
+def _encrypted_part_notice(kind: str, part_name: str) -> tuple[str, str]:
+    """``(message, suggestion)`` for an encrypted part of a *kind* document; one wording everywhere."""
+
+    if kind == "distribution":
+        return (
+            "배포용 HWPX 문서는 지원하지 않습니다"
+            f"('{part_name}' 파트가 암호화돼 있습니다). "
+            "문서 암호가 아니라 배포용 보호로 암호화된 문서라, 한컴오피스에서 배포용 문서 "
+            "보호를 해제한 뒤 다시 저장해 사용하세요.",
+            "한컴오피스에서 배포용 문서 보호를 해제(만든 사람이 정한 배포용 암호 필요)하고 다시 저장한 뒤 여세요.",
+        )
+    return (
+        "암호가 걸린 HWPX 문서는 지원하지 않습니다"
+        f"('{part_name}' 파트가 암호화돼 있습니다). "
+        "한컴오피스에서 문서 암호를 해제한 뒤 다시 저장해 사용하세요.",
+        "한컴오피스에서 문서 암호를 해제하고 다시 저장한 뒤 여세요.",
+    )
+
+
+def _encrypted_part_error(kind: str, part_name: str) -> ValueError:
+    """The ``ValueError`` a stdlib reader raises for an encrypted part (code ``open-encrypted``)."""
+
+    message, suggestion = _encrypted_part_notice(kind, part_name)
+    error = ValueError(message)
+    error.code = "open-encrypted"  # type: ignore[attr-defined]
+    error.suggestion = suggestion  # type: ignore[attr-defined]
+    error.context = {"part": part_name, "protection": kind}  # type: ignore[attr-defined]
+    return error
+
 
 def _duplicate_entry_notice(names: Iterable[str]) -> str | None:
     """A sentence saying which names an archive holds more than once and what is read, or ``None``.

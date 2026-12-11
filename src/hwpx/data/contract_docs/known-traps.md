@@ -112,7 +112,9 @@
   찾아도 조용히 넘어가는 경로가 있다(recipes의 mutation-semantics 표 참조) —
   결과 리포트의 실측 필드를 확인하라.
 - **암호화 HWPX는 열리지 않는 게 정상이다.** 파싱 예외로 fail-closed 거부한다.
-  우회 API는 없다.
+  우회 API는 없다. 암호 문서와 배포용 문서는 같은 방식으로 암호화돼 있고, 오류의
+  `context["protection"]`(`password`/`distribution`)으로 구분한다. `validate_package`의
+  `encrypted part: …` 오류는 문서가 깨졌다는 뜻이 아니라 판정하지 못했다는 뜻이다.
 - **HWP 5.0(`.hwp`)은 `HwpxDocument.open`으로 연다.** `HwpxPackage.open`은 HWPX 전용이라
   `.hwp`를 `BadZipFile`로 거부한다. 암호·배포용·DRM `.hwp`는 `Hwp5Error`로 거부하고,
   옮기지 못한 내용은 `document.conversion_report`에 남는다.

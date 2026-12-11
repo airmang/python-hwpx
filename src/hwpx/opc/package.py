@@ -49,7 +49,9 @@ from .relationships import (
 )
 from .security import (
     ArchiveReader,
+    _declares_distribution,
     _duplicate_entry_notice,
+    _encrypted_part_notice,
     open_archive,
     register_written_archive,
     sharing_archive_reads,
@@ -1014,6 +1016,11 @@ class HwpxPackage:
         self._opened_zip_infos: dict[str, ZipInfo] = dict(zip_infos or {})
         self._zip_order = list(zip_order or files.keys())
         self._encrypted_parts = _declared_encrypted_parts(files.get(self.ODF_MANIFEST_PATH))
+        # A distribution (배포용) document encrypts the same way but is marked on the package
+        # document's root, which stays plain; it is not a password the reader can be asked for.
+        self._distribution = bool(self._encrypted_parts) and any(
+            _declares_distribution(files.get(rootfile.full_path)) for rootfile in self._rootfiles
+        )
         self._manifest_tree: etree._Element | None = None
         self._spine_cache: list[str] | None = None
         self._section_paths_cache: list[str] | None = None
@@ -1476,23 +1483,17 @@ class HwpxPackage:
             normalized = self._normalize_path(part_name)
             if normalized not in self._encrypted_parts:
                 raise HwpxXmlSyntaxError.wrap(exc, part_name=normalized) from exc
-            encrypted = HwpxXmlSyntaxError.wrap(
-                exc,
-                part_name=normalized,
-                message=(
-                    "암호가 걸린 HWPX 문서는 지원하지 않습니다"
-                    f"('{normalized}' 파트가 암호화돼 있습니다). "
-                    "한컴오피스에서 문서 암호를 해제한 뒤 다시 저장해 사용하세요."
-                ),
-            )
+            kind = "distribution" if self._distribution else "password"
+            message, suggestion = _encrypted_part_notice(kind, normalized)
+            encrypted = HwpxXmlSyntaxError.wrap(exc, part_name=normalized, message=message)
             # The reason is known, so ``code`` is the stable string, not lxml's number for
             # "start tag expected"; that number stays in ``lxml_code``.
             encrypted.lxml_code = exc.code  # type: ignore[attr-defined]
             raise _with_reason(
                 encrypted,
                 "open-encrypted",
-                "한컴오피스에서 문서 암호를 해제하고 다시 저장한 뒤 여세요.",
-                {"part": normalized},
+                suggestion,
+                {"part": normalized, "protection": kind},
             ) from exc
 
     def set_xml(self, part_name: str, element: etree._Element) -> None:

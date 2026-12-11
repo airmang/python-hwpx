@@ -231,7 +231,7 @@ except HwpxError as exc:
 |---|---|
 | `open-archive-damaged` | HWPX(ZIP)가 잘렸거나 압축 데이터가 손상됐다. |
 | `open-empty-file` | 연 파일이 비어 있다(0바이트). HwpxArchiveError 에 실린다. |
-| `open-encrypted` | 암호가 걸린 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). |
+| `open-encrypted` | 암호가 걸렸거나 배포용으로 저장해 내용이 암호화된 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). context.protection 이 password 또는 distribution 이다. TextExtractor·ObjectFinder 에서는 ValueError 에 같은 code·context 가 실린다. |
 | `open-hwp3-unsupported` | HWP 3.x 이하 .hwp 문서다(열지 못한다). |
 | `open-hwp5-not-package` | HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). TextExtractor·ObjectFinder·export_text 에 준 .hwp 도 이 코드다(그때는 zipfile.BadZipFile 그대로에 code·suggestion 만 단다). |
 | `open-input-unsafe` | 입력이 안전한 읽기 한도(ZIP 항목 수·크기·압축률·경로, XML 크기·깊이)를 넘었다(HwpxSecurityError, ValueError 이기도 하다). |

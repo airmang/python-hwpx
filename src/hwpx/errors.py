@@ -772,7 +772,7 @@ ERROR_CODES: dict[str, str] = {
     "open-archive-damaged": "HWPX(ZIP)가 잘렸거나 압축 데이터가 손상됐다.",
     "open-is-folder": "문서 파일 대신 폴더 경로를 주었다(IsADirectoryError 이기도 하다).",
     "open-invalid-type": "HwpxDocument.open 에 경로·bytes·이진 스트림이 아닌 값을 주었다.",
-    "open-encrypted": "암호가 걸린 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에).",
+    "open-encrypted": "암호가 걸렸거나 배포용으로 저장해 내용이 암호화된 HWPX 다(HwpxXmlSyntaxError, lxml 의 숫자 코드는 lxml_code 에). context.protection 이 password 또는 distribution 이다. TextExtractor·ObjectFinder 에서는 ValueError 에 같은 code·context 가 실린다.",
     "open-hwp5-not-package": "HwpxPackage.open 에 HWP 5.0(.hwp) 파일을 주었다(HwpxDocument.open 으로 연다). TextExtractor·ObjectFinder·export_text 에 준 .hwp 도 이 코드다(그때는 zipfile.BadZipFile 그대로에 code·suggestion 만 단다).",
     "open-hwp3-unsupported": "HWP 3.x 이하 .hwp 문서다(열지 못한다).",
     "quality-gate-failed": "품질 게이트가 저장을 막았다(quality 코드는 context 에, 게이트의 VisualCompleteReport 는 SaveError.report).",

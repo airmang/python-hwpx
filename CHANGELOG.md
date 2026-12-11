@@ -17,6 +17,14 @@
 
 ### 고침
 
+- 암호화된 HWPX를 읽는 길마다 사유가 달랐다. 이제 같다. 복호화는 여전히 하지 않는다.
+  - `validate_package`는 암호화된 파트를 `malformed XML`(깨진 파일처럼 보인다)로 알렸다. 이제 `encrypted part: …` 오류로
+    알리고, 그 파트를 판정하지 않았다고 적는다. 오류 수준과 건수는 그대로다.
+  - `TextExtractor`·`ObjectFinder`는 `package-xml-invalid`("파일이 손상됐다")를 냈다. 이제
+    `HwpxDocument.open`과 같은 `open-encrypted`와 같은 안내다(예외 타입 `ValueError`는 그대로).
+  - 배포용으로 저장한 HWPX(`content.hpf` 루트의 `hpf:distribution="1"`)에도 "문서 암호를 해제하세요"라고 안내했다. 배포용
+    문서는 사용자가 넣는 암호로 잠긴 것이 아니라서 따로 안내한다. 코드는 둘 다 `open-encrypted`이고, 오류의
+    `context["protection"]`이 `password` 또는 `distribution`이다.
 - 수식 상자 너비가 한/글 2024가 저장하는 너비와 어긋나던 경우를 고쳤다(#967, #973). 한/글 2024(13.0.0.653)에 222개 수식을
   다시 넣어 잰 값과 견주었고, 글자 크기 10·11·12pt와 두 글꼴에서 규칙이 다루는 것은 모두 같다. 공개 API 형태는 그대로다.
   - 괄호 앞 간격: 띄움(`` ` ``, `~`), 기호(`infty`, `in`, `cdot`, `!` …), 함수 이름 뒤의 닫는 괄호와 기호 뒤의 여는 괄호에

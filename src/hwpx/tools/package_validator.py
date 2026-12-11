@@ -20,6 +20,12 @@ from ..oxml.objects import _REQUIRED_SHAPE_CHILD_NAMES
 from ..oxml.utils import hancom_text_length, line_seg_past_text
 from ..opc.security import _duplicate_entry_notice, note_well_formed, open_archive
 from ..opc.security import (
+    _DEFAULT_PACKAGE_DOCUMENT_PATH,
+    _ODF_MANIFEST_PATH,
+    _encrypted_part_names,
+    _protection_kind,
+)
+from ..opc.security import (
     ArchiveReader,
     HwpxSecurityError,
     MAX_ZIP_MEMBER_BYTES,
@@ -1360,6 +1366,7 @@ def _parse_all_xml(
     # This pass reads every XML part once, under one budget of its own.
     reader = ArchiveReader(zf)
     max_total = reader.limits.max_total_uncompressed_bytes
+    encrypted, protection = _declared_protection(reader, unique_names)
     if HEADER_PATH in unique_names:
         header_payload = _safe_read(reader, HEADER_PATH)
         try:
@@ -1402,8 +1409,48 @@ def _parse_all_xml(
             _check_header_definition_order(issues, name, root)
             _check_hancom_required_structure(issues, name, root)
         except ValueError as exc:
-            _error(issues, name, str(exc))
+            if name in encrypted and getattr(exc, "code", None) == "package-xml-invalid":
+                # Ciphertext, not damage: say so, and that nothing in the part was judged.
+                _error(issues, name, _ENCRYPTED_PART_MESSAGES[protection or "password"])
+            else:
+                _error(issues, name, str(exc))
     return xml_roots
+
+
+#: What ``validate_package`` says for a part the ODF manifest declares encrypted. The text up to the
+#: colon is fixed, so a caller can tell "encrypted, not judged" from a damaged part.
+_ENCRYPTED_PART_MESSAGE_PREFIX = "encrypted part"
+_ENCRYPTED_PART_MESSAGES = {
+    "password": (
+        f"{_ENCRYPTED_PART_MESSAGE_PREFIX}: the document is password-protected (ODF package "
+        "encryption), so this part was not validated; remove the password in Hancom Office and "
+        "save again"
+    ),
+    "distribution": (
+        f"{_ENCRYPTED_PART_MESSAGE_PREFIX}: the document is a distribution (배포용) document, so "
+        "this part was not validated; remove the distribution protection in Hancom Office and "
+        "save again"
+    ),
+}
+
+
+def _declared_protection(
+    reader: ArchiveReader, names: Sequence[str]
+) -> tuple[frozenset[str], str | None]:
+    """The parts the ODF manifest declares encrypted and the kind of protection, if any."""
+
+    if _ODF_MANIFEST_PATH not in names:
+        return frozenset(), None
+    manifest = _safe_read(reader, _ODF_MANIFEST_PATH, limit=MAX_ZIP_SMALL_PART_BYTES)
+    encrypted = _encrypted_part_names(manifest)
+    if not encrypted:
+        return frozenset(), None
+    package_document = None
+    for name in (_DEFAULT_PACKAGE_DOCUMENT_PATH, *(n for n in names if n.endswith(".hpf"))):
+        if name in names and name not in encrypted:
+            package_document = _safe_read(reader, name, limit=MAX_ZIP_SMALL_PART_BYTES)
+            break
+    return encrypted, _protection_kind(manifest, package_document)
 
 
 def _check_rootfile_parts(
