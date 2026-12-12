@@ -137,7 +137,7 @@ def _check_what_hancom_reads_differently(doc: "HwpxDocument") -> None:
     save_checks.warn_about_misplaced_definitions(doc, stacklevel=6)
 
 
-def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
+def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> tuple[str, ...]:
     """Warn about each table of a section edited since the document was read or last saved that
     Hancom will cut at a page end (``table-taller-than-page``). Nothing is changed: a library does not
     rewrite a document it was not asked to. ``doc.tables.fix_page_overflow(scope="edited")``
@@ -156,7 +156,8 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
 
     edited = _layout.sections_edited_since_saved(doc)
     if not edited:
-        return
+        return ()
+    notices: list[str] = []
     by_edits, left = _layout.tables_cut_by_edits(doc, edited)
     for element, finding, made_so in [*((e, f, True) for e, f in by_edits), *((e, f, False) for e, f in left)]:
         detail = finding.detail or {}
@@ -167,13 +168,16 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
             else "The document was read with it so, and "
             "doc.tables.fix_page_overflow(scope=\"edited\") leaves it; doc.tables.fix_page_overflow() changes it too"
         )
-        warnings.warn(
+        notices.append(
             f"table {element.get('id')!r} in {finding.part} (paragraph {finding.paragraph}) is at least "
             f"{height / 7200 * 25.4:.0f} mm tall; Hancom does not split it across pages and cuts what does "
-            f"not fit the {body / 7200 * 25.4:.0f} mm page body. {how} (table-taller-than-page)",
-            UserWarning,
+            f"not fit the {body / 7200 * 25.4:.0f} mm page body. {how} (table-taller-than-page)"
+        )
+        warnings.warn(
+            notices[-1], UserWarning,
             stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
         )
+    return tuple(notices)
 
 
 def _summarize_validation_issues(issues: Sequence[Any], *, limit: int = 5) -> str:
@@ -708,7 +712,7 @@ def save(
     try:
         _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
-        _warn_about_tables_cut_at_page_end(doc)
+        table_notices = _warn_about_tables_cut_at_page_end(doc)
         _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, open_safety = _build_measured(doc, reset_dirty=False)
         actual_mode, fallback_used = _resolve_grade(mode, fallback, measurement)
@@ -791,7 +795,7 @@ def save(
         quality=report if quality is not None else None,
         editor_open_safety=open_safety,
         hwp5=hwp5 is not None,
-        notices=_later_section_settings_notices(doc),
+        notices=_later_section_settings_notices(doc) + table_notices,
     )
 
 
