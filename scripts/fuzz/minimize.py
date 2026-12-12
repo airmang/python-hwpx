@@ -3,10 +3,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from copy import deepcopy
-from typing import Any, Callable, Mapping
+from itertools import combinations
+from typing import Any, TypeVar
 
-from .catalog import normalize_scenario
+from .catalog import normalize_scenario, scenario_digest
+
+_T = TypeVar("_T")
+
+
+def shortest_subsequence(
+    steps: tuple[_T, ...], matches: Callable[[tuple[_T, ...]], bool]
+) -> tuple[_T, ...]:
+    """Find a shortest order-preserving witness, even for non-monotone failures.
+
+    The edit generator bounds the search. Including the empty sequence detects
+    failures in the input or the mandatory final save alone.
+    """
+    for size in range(len(steps) + 1):
+        for subset in combinations(steps, size):
+            if matches(subset):
+                return subset
+    raise ValueError("The original failure did not reproduce")
 
 
 def minimize_scenario(
@@ -30,4 +49,5 @@ def minimize_scenario(
                 current = candidate
                 changed = True
                 break
-    return normalize_scenario(current)
+    current["scenarioDigest"] = scenario_digest(current)
+    return current

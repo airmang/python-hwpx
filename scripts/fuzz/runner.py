@@ -7,33 +7,23 @@ import json
 import logging
 import shutil
 import tempfile
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from random import Random
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from typing import Any
 from uuid import UUID
 
-# The document builder is the MCP owner's. This fuzz harness is a repository QA
-# asset excluded from the distributed wheel, so depending on the companion
-# package here costs library users nothing.
-from hwpx_automation.office.authoring.builder import Document as BuilderDocument
-from hwpx_automation.office.authoring.builder import (
-    Footer,
-    Header,
-    Paragraph,
-    Section,
-    Table,
-)
 from hwpx.document import HwpxDocument
 from hwpx.tools.id_integrity import check_id_integrity
 from hwpx.tools.package_validator import validate_editor_open_safety
 from hwpx.tools.roundtrip_diff import roundtrip_report
 
 from .catalog import (
-    REPORT_SCHEMA_VERSION,
     REGRESSION_META_SCHEMA_VERSION,
+    REPORT_SCHEMA_VERSION,
     canonical_json_bytes,
     derive_expected,
     normalize_scenario,
@@ -127,6 +117,16 @@ def _body_tables(document: HwpxDocument) -> list[Any]:
 
 
 def _builder_document(op: Mapping[str, Any]) -> HwpxDocument:
+    # Editing an existing fixture does not need the optional automation builder.
+    from hwpx_automation.office.authoring.builder import Document as BuilderDocument
+    from hwpx_automation.office.authoring.builder import (
+        Footer,
+        Header,
+        Paragraph,
+        Section,
+        Table,
+    )
+
     children: list[Any] = [Paragraph(text=str(text)) for text in op.get("paragraphs") or []]
     table = op.get("table") or {}
     if table:
@@ -353,6 +353,17 @@ def run_scenario(
         )
 
 
+def _failure_signature(result: FuzzRunResult) -> tuple[Any, ...]:
+    """An unrelated builder exception must not replace an oracle failure."""
+    failed = tuple(
+        (group, name)
+        for group, checks in result.oracle_report.items()
+        for name, details in checks.items()
+        if isinstance(details, dict) and details.get("ok") is False
+    )
+    return result.ok, result.classification, result.error, failed
+
+
 def _failure_id(result: FuzzRunResult) -> str:
     seed = "unknown" if result.seed is None else f"{result.seed:06d}"
     classification = result.classification or "unknown"
@@ -475,19 +486,22 @@ def run_seed_range(
                 from .minimize import minimize_scenario
 
                 with tempfile.TemporaryDirectory(prefix="hwpx-fuzz-min-") as tmp:
+                    signature = _failure_signature(result)
                     minimized = minimize_scenario(
                         result.scenario,
-                        lambda candidate: not run_scenario(
-                            candidate,
-                            Path(tmp) / "candidate.hwpx",
-                        ).ok,
+                        lambda candidate, expected=signature: _failure_signature(
+                            run_scenario(candidate, Path(tmp) / "candidate.hwpx")
+                        ) == expected,
                     )
                     minimized_result = run_scenario(
                         minimized,
                         Path(tmp) / "minimized.hwpx",
                     )
-                    paths = fossilize_failure(minimized_result, regression_dir)
-                    failure["regressionFixture"] = {key: str(value) for key, value in paths.items()}
+                    if _failure_signature(minimized_result) == signature:
+                        paths = fossilize_failure(minimized_result, regression_dir)
+                        failure["regressionFixture"] = {key: str(value) for key, value in paths.items()}
+                    else:
+                        failure["reproduction"] = "unstable"
             failures.append(failure)
 
     selected = select_visual_review_samples(results, sample_count=sample_count)
