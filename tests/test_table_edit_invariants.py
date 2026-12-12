@@ -352,7 +352,7 @@ MEMO_FILES = [p for p in INLINE if "20251107" in p.name]
 
 
 @pytest.mark.parametrize("path", MEMO_FILES, ids=lambda p: p.name)
-@pytest.mark.parametrize("route", ["cell", "table", "bytes"])
+@pytest.mark.parametrize("route", ["cell", "table", "paragraph", "bytes"])
 @pytest.mark.parametrize("case", ["shift", "replace", "whole", "delete"])
 def test_external_memo_selection(path, route, case):
     data = path.read_bytes()
@@ -380,6 +380,8 @@ def test_external_memo_selection(path, route, case):
             with HwpxDocument.open(data) as doc:
                 if route == "cell":
                     doc.tables[0].cell(0, 0).text = value
+                elif route == "paragraph":
+                    doc.tables[0].cell(0, 0).paragraphs[0].text = value
                 else:
                     doc.tables[0].set_cell_text(0, 0, value)
                 doc.to_bytes()
@@ -485,3 +487,37 @@ def test_byte_patch_leaves_memo_bytes_alone_and_does_not_claim_a_refused_fill():
         edited = fill_cells(data, request)
     assert edited.ok and edited.applied
     assert memo_bytes(data) and memo_bytes(data) == memo_bytes(edited.data)
+
+
+@pytest.mark.parametrize("path", MEMO_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("route", ["replace", "row", "table"])
+def test_external_memo_replace_or_copy(path, route):
+    data = path.read_bytes()
+    original = ET.fromstring(read_archive_members(data)[SECTION]).find(TABLE)
+    old = original.find("./{*}tr/{*}tc")
+    with HwpxDocument.open(data) as doc:
+        if route == "replace":
+            assert doc.text.replace("화학Ⅱ", "생명과학Ⅰ", everywhere=True, limit=1) == 1
+        elif route == "row":
+            doc.tables[0].copy_rows(0, to=1)
+        else:
+            doc.tables[0].copy_after()
+        output = doc.to_bytes()
+    tables = ET.fromstring(read_archive_members(output)[SECTION]).findall(TABLE)
+    if route == "replace":
+        value = _direct_text(old).replace("화학Ⅱ", "생명과학Ⅰ")
+        _verify_table(original, tables[0], Edit("text.replace", text=value, selection=(18, 23)))
+        return
+    source = tables[0].find("./{*}tr/{*}tc")
+    copy = (tables[0].findall("./{*}tr")[1].find("./{*}tc") if route == "row"
+            else tables[1].find("./{*}tr/{*}tc"))
+    assert _direct_text(old) == _direct_text(source) == _direct_text(copy)
+    assert _selections(old) == _selections(source)
+    assert len(_selections(copy)) == 1
+    assert list(_selections(old).values()) == list(_selections(copy).values())
+    assert not _selections(old).keys() & _selections(copy).keys()
+    bodies = [c.find("./{*}subList/{*}p/{*}run/{*}ctrl/{*}fieldBegin/{*}subList") for c in (old, source, copy)]
+    assert len({"".join(body.itertext()) for body in bodies}) == 1
+    with HwpxDocument.open(output) as reopened:
+        assert reopened.tables[0].cell(0, 0).text == _direct_text(old)
+        assert reopened.tables[int(route == "table")].cell(int(route == "row"), 0).text == _direct_text(old)

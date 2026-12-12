@@ -85,6 +85,10 @@ def _paragraph_changes(para: ET.Element, new: str) -> tuple[list[Change], set[st
                 pieces.append(text)
                 size += len(text)
                 continue
+            # Section and column settings precede the first body text.
+            if not size and not controls and (node.tag == f"{_HP}secPr" or
+                    (node.tag == f"{_HP}ctrl" and len(node) == 1 and node[0].tag == f"{_HP}colPr")):
+                continue
             if node.tag != f"{_HP}ctrl" or len(node) != 1:
                 raise refuse_range()
             field = node[0]
@@ -141,12 +145,24 @@ def plan_memo_edit(
     if changes and shrink:
         # Remapping every run in a byte splice would also shrink the memo body.
         raise refuse_range()
+    _warn(notices)
+    return changes
+
+
+def plan_paragraph_edit(para: ET.Element, value: str) -> list[Change] | None:
+    if para.find(f"{_HP}run/{_HP}ctrl/{_HP}fieldBegin[@type='MEMO']") is None:
+        return None
+    changes, notices = _paragraph_changes(para, value)
+    _warn(notices)
+    return changes
+
+
+def _warn(notices: set[str]) -> None:
     for notice in sorted(notices):
         detail = ("The selected text was deleted. The memo remains at the deletion point."
                   if notice == "memo-range-empty" else
                   "The memo now covers the replacement. Its original wording and context were removed.")
-        warnings.warn(f"{notice} {detail}", UserWarning, stacklevel=3)
-    return changes
+        warnings.warn(f"{notice} {detail}", UserWarning, stacklevel=4)
 
 
 def apply_memo_edit(changes: list[Change], *, preserve_format: bool) -> None:

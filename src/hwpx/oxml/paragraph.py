@@ -433,6 +433,14 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         _require_text(value)  # before the old text goes
         if value == self.text:
             return
+        from ._cell_memo import apply_memo_edit, plan_paragraph_edit
+
+        changes = plan_paragraph_edit(self.element, value)
+        if changes is not None:
+            apply_memo_edit(changes, preserve_format=True)
+            _clear_paragraph_layout_cache(self.element)
+            self.section.mark_dirty()
+            return
         runs = self._run_elements()
 
         # Identify first run — its charPrIDRef will be kept.
