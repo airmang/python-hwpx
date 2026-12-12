@@ -612,3 +612,78 @@ def test_independent_replacements_of_two_memos_keep_their_roles(route):
     with HwpxDocument.open(output) as doc:
         cell = doc.tables[0].cell(0, 0)
         assert _selections(cell.element) == {first: ((0, 3), (0, 7)), second: ((0, 13), (0, 16))}
+
+
+@pytest.mark.parametrize("workload", ["long-cell", "merged-rows"])
+def test_overflow_repair_preserves_a_complete_edited_grid_across_previews(workload):
+    """A saved table can retain every value even when Hancom cuts it at the paper edge."""
+    from hwpx.tools.check import check
+
+    path = FIXTURES / "m105_evalplan" / "blank_form_3hak.hwpx"
+
+    def grid(table):
+        cells = table.findall("./{*}tr/{*}tc")
+        result = {_geometry(c): _direct_text(c) for c in cells}
+        assert len(result) == len(cells)
+        return result
+
+    original = ET.fromstring(read_archive_members(path.read_bytes())[SECTION]).findall(TABLE)[2]
+    expected = grid(original)
+    if workload == "long-cell":
+        edits = {
+            (1, 5): "\n".join(f"EV{i:03} 관찰 기록" for i in range(1, 97)),
+            (4, 4): "\n".join(f"MT{i:03} 실기 점검" for i in range(1, 17)),
+        }
+    else:
+        # Both vertical merges in row 3 must extend over the new rows.
+        expected = {
+            (r + (64 if r > 3 else 0), c, h + (64 if r <= 3 < r + h - 1 else 0), w): text
+            for (r, c, h, w), text in expected.items()
+        }
+        for row in range(4, 68):
+            for col in (0, 1, 4, 5):
+                expected[row, col, 1, 1] = ""
+        edits = {(row, 5): f"RS{row - 3:03}" for row in range(4, 68)}
+    for (row, col), value in edits.items():
+        expected[row, col, 1, 1] = value
+
+    outputs = []
+    for previews in (0, 2):
+        with HwpxDocument.open(path, seed=89) as doc:
+            table = doc.tables[2]
+            if workload == "merged-rows":
+                table.treat_as_char = True
+                table.page_split = "CELL"
+                table.insert_rows(3, 64)
+            for (row, col), value in edits.items():
+                table.cell(row, col).text = value
+            for _ in range(previews):
+                doc.to_bytes()
+            saved = io.BytesIO()
+            with pytest.warns(UserWarning, match=FLOW):
+                doc.save(saved, mode="patch")
+            fixed, = doc.tables.fix_page_overflow(scope="edited")
+            assert fixed.element is table.element
+            repaired = doc.to_bytes(mode="patch")
+            assert doc.tables.fix_page_overflow(scope="edited") == ()
+
+        before = read_archive_members(saved.getvalue())
+        after = read_archive_members(repaired)
+        assert before.keys() == after.keys()
+        assert {k for k in before if before[k] != after[k]} == {SECTION}
+        root = ET.fromstring(before[SECTION])
+        target = root.findall(TABLE)[2]
+        assert grid(target) == expected
+        unsafe = check(saved.getvalue())
+        assert unsafe.complete and not unsafe.ok
+        finding, = [f for f in unsafe.findings if f.code == "table-past-paper-edge"]
+        assert finding.where["table_id"] == target.get("id")
+        if workload == "long-cell":
+            target.set("pageBreak", "CELL")
+        else:
+            target.find("./{*}pos").set("treatAsChar", "0")
+        assert ET.tostring(root) == ET.tostring(ET.fromstring(after[SECTION]))
+        safe = check(repaired)
+        assert safe.complete and safe.ok
+        outputs.append((before[SECTION], after[SECTION]))
+    assert outputs[0] == outputs[1]
