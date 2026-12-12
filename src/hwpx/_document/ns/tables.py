@@ -133,7 +133,7 @@ class TablesNamespace(_Namespace):
 
         return get_table_map(self._doc)
 
-    def fix_page_overflow(self) -> tuple["Table", ...]:
+    def fix_page_overflow(self, *, scope: str = "all") -> tuple["Table", ...]:
         """한/글이 쪽 끝에서 잘라 그릴 본문 표를 쪽을 넘어 흐르게 고치고, 고친 표를 돌려준다.
 
         한/글은 글자처럼 취급한 표(``treat_as_char``, 새 표의 기본)와 ``page_split="NONE"`` 표를
@@ -142,14 +142,35 @@ class TablesNamespace(_Namespace):
         ``treat_as_char = False``, ``page_split = "CELL"``(셀 단위로 나눔)로 바꾼다(필요한 쪽만).
         높이는 하한(칸 글이 차지하는 줄)으로 재므로 고친 표는 실제로 쪽보다 높다. 칸을 채운 뒤,
         저장하기 전에 부른다. 잘릴 표가 없으면 아무것도 바꾸지 않고 빈 튜플을 돌려준다.
-        ``doc.save()``도 고친 구역에서 이번 편집으로 쪽을 넘게 된 표를 같은 식으로 고친다. 읽을 때
-        이미 잘리던 표까지 고치려면 이 메서드를 부른다.
+
+        *scope*:
+
+        - ``"all"``(기본): 문서의 모든 본문 표를 본다. 받은 문서에서 원래 잘리던 표도 고친다.
+        - ``"edited"``: 문서를 읽은 뒤(또는 마지막으로 저장한 뒤) 고친 구역에서, 이번 편집으로 잘리게
+          된 표만 고친다. 그때의 파일에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다(문서를 만든
+          사람이 본 모양이다). 그때 파일의 어느 표인지 분명하지 않은 표(``id``가 없거나 같은 구역에서
+          겹침)도 그대로 둔다. ``to_bytes()``로 미리 본 편집도 고친 것으로 센다.
+
+        ``doc.save()``는 표를 바꾸지 않고 잘릴 표를 ``UserWarning``(``table-taller-than-page``)으로만 알린다.
         """
 
         from .. import layout as _layout
 
+        if scope not in ("all", "edited"):
+            from ...errors import HwpxValueError
+
+            raise HwpxValueError(
+                f"scope must be 'all' or 'edited', not {scope!r}",
+                code="table-fix-page-overflow-scope",
+                suggestion='doc.tables.fix_page_overflow(scope="edited")처럼 "all"이나 "edited"를 주세요.',
+            )
+        if scope == "edited":
+            edited = _layout.sections_edited_since_read(self._doc)
+            found = _layout.tables_cut_by_edits(self._doc, edited)[0] if edited else []
+        else:
+            found = _layout.tables_cut_at_page_end(self._doc)
         # The elements themselves, held while comparing: an lxml proxy's id() lasts only as long as it does.
-        cut = [element for element, _finding in _layout.tables_cut_at_page_end(self._doc)]
+        cut = [element for element, _finding in found]
         fixed: list["Table"] = []
         for table in self.all if cut else ():
             if not any(table.element is element for element in cut):

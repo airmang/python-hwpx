@@ -1460,3 +1460,45 @@ def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str | N
         key = (finding.part, table.get("id"))
         found[key] = max(found.get(key, 0), (finding.detail or {}).get("min_height", 0))
     return found
+
+
+def sections_edited_since_read(doc: "HwpxDocument") -> list[Any]:
+    """The sections changed since the bytes the document was read with (or last saved as): those with
+    edits not yet serialized, and those a ``to_bytes()`` serialized since then. ``to_bytes()`` hands
+    bytes back without moving that baseline, so a preview before saving does not hide an edit."""
+
+    declared = set(getattr(doc._package, "_declared_since_baseline", None) or ())
+    return [section for section in doc.sections if section.dirty or section.part_name in declared]
+
+
+def tables_cut_by_edits(doc: "HwpxDocument", sections: Any) -> tuple[list[tuple[Any, Any]], list[tuple[Any, Any]]]:
+    """Split the body tables of *sections* that Hancom would cut at a page end now (see
+    :func:`tables_cut_at_page_end`) into ``(made so by edits, left as they are)``, each a list of
+    ``(table element, finding)``.
+
+    A table is made so by edits when the bytes the document was read with (or last saved as) did not
+    have it cut: it fitted, or it is new. One already cut in those bytes is left as it is, taller now
+    or not: what the author of the document saw is theirs to change. So is a table whose match in
+    those bytes is unclear (no ``id``, or an ``id`` that two tables of its section share)."""
+
+    cut = tables_cut_at_page_end(doc, sections)
+    if not cut:
+        return [], []
+    as_read = tables_cut_as_read(doc, sections)
+    seen: dict[tuple[str | None, str], int] = {}
+    for section in sections:
+        for element in section.element.iter(f"{HP}tbl"):
+            table_id = element.get("id")
+            if table_id is not None:
+                key = (section.part_name, table_id)
+                seen[key] = seen.get(key, 0) + 1
+    by_edits: list[tuple[Any, Any]] = []
+    left: list[tuple[Any, Any]] = []
+    for element, finding in cut:
+        table_id = element.get("id")
+        unclear = table_id is None or seen.get((finding.part, table_id), 0) > 1
+        if unclear or (finding.part, table_id) in as_read:
+            left.append((element, finding))
+        else:
+            by_edits.append((element, finding))
+    return by_edits, left
