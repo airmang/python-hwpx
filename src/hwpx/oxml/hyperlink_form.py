@@ -23,7 +23,7 @@ from copy import deepcopy
 import re
 from typing import Any
 
-from .namespaces import HH, tag_local_name
+from .namespaces import HH, HP, tag_local_name
 
 #: The ``fieldid`` Hancom gives every hyperlink field (control id ``%hlk``).
 HYPERLINK_FIELD_ID = "627600491"
@@ -182,6 +182,21 @@ def hyperlink_field_shapes(paragraph: Any, field_char_pr_id_ref: str | int | Non
             suggestion="Make the shape with doc.styles.ensure_run(...) and pass its id.",
         )
     return surrounding, str(found.get("id"))
+
+
+def retarget_bookmark_link(field: Any, old: str, new: str) -> None:
+    """Replace just the internal destination. Keep tips, opening options and unknown parameters."""
+    if field.get("name") == "#" + old:
+        field.set("name", "#" + new)
+    for param in field.iterfind(f"{HP}parameters/*"):
+        name, value = param.get("name"), param.text or ""
+        if name == "Path" and value == "#" + old:
+            param.text = "#" + new
+        elif name in ("Command", "RefPath"):
+            for prefix, replacement in (("?" + _escape(old), "?" + _escape(new)), ("?" + old, "?" + new)):
+                if value.startswith(prefix) and value[len(prefix):len(prefix) + 1] in ("", "|", ";"):
+                    param.text = replacement + value[len(prefix):]
+                    break
 
 
 def set_hyperlink_target(field_begin: Any, url: str) -> None:
