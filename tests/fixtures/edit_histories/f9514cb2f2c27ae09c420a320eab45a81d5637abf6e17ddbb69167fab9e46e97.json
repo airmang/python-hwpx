@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "hwpx.edit-history.v1",
+  "seed": 4,
+  "inputs": {
+    "form_fields_spanning_before.hwpx": "3c5e6d6d1f24ae4dd5f9b0535642591b8cea41a6e1b24b334687631868e71a6f",
+    "memos_numbered.hwpx": "6028c9425679b42d48474538893d524ccc023865a446cab015cc6a213743bf95",
+    "mid_text_bookmark.hwpx": "2b967604f383edd6e6d8465dbd3692cb2d9d265880fcf560ca1f23e3e0c8752f",
+    "picture_cropped.hwpx": "d6d9d8fe21f3e182e4458b317382eb3659b51dd750234919c8d331a91e58233e",
+    "reader_writer__SimpleEquation.hwpx": "15091aadf5dc5ac451383472afbdf02af75c225db894f3f9ace621634db9d57a",
+    "reader_writer__SimplePicture.hwpx": "7ed3bdf89986fd88fdbcd92eaeac3f852aa6984fb1f7ddf4dd4f582afe20084c",
+    "reader_writer__SimpleTable.hwpx": "502d75c289813ce4b99648ecbc3cbe333bd8acd78e9f4b4b370566f308c1e6de"
+  },
+  "operations": [
+    {
+      "op": "insert-at-mark",
+      "role": "mark",
+      "value": "추가"
+    }
+  ],
+  "scenarioDigest": "f9514cb2f2c27ae09c420a320eab45a81d5637abf6e17ddbb69167fab9e46e97"
+}

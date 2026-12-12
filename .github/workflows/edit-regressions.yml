@@ -1,0 +1,78 @@
+name: Edit regressions
+
+on:
+  pull_request:
+  merge_group:
+  schedule:
+    # Monday 03:17 in Korea.
+    - cron: "17 18 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  edit-regressions:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[test]"
+      - name: Run required and affected edit tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: python -m scripts.fuzz.ci --base "$BASE" --out build/edit-pr
+      - name: Keep selection, results and reproducible failures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edit-pr
+          path: |
+            build/edit-pr/**/*.json
+            build/edit-pr/tests.xml
+          if-no-files-found: error
+
+  weekly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [histories, mutations, public-documents]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[test]"
+      - name: Replay the fixed histories
+        if: matrix.suite == 'histories'
+        run: python -m scripts.fuzz.edits run --count 256 --reduce-once --out build/edit-weekly/fixed
+      - name: Explore a new range of histories, stable on reruns
+        if: "!cancelled() && matrix.suite == 'histories'"
+        run: |
+          start=$((GITHUB_RUN_NUMBER * 256))
+          python -m scripts.fuzz.edits run --start "$start" --count 256 --reduce-once --out build/edit-weekly/explore
+      - if: matrix.suite == 'mutations'
+        run: python -m scripts.fuzz.mutations --jobs 2 --out build/edit-weekly
+      - if: matrix.suite == 'public-documents'
+        run: python -m scripts.fuzz.public_documents --out build/edit-weekly
+      - name: Keep evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edit-${{ matrix.suite }}
+          path: |
+            build/edit-weekly/**/*.json
+            build/edit-weekly/*.log
+          if-no-files-found: error

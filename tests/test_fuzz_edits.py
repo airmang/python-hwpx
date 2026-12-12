@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,7 +14,7 @@ from fuzz import edits
 from fuzz.edit_model import MAX_STEPS, Inputs, Step, generate
 from fuzz.minimize import shortest_subsequence
 
-CASES = Path(__file__).parent / "fixtures" / "edit_histories"
+CASES = edits.CASES
 
 
 @pytest.fixture(scope="module")
@@ -28,9 +29,11 @@ def test_generated_sequences_are_deterministic_and_replay_cleanly(
     steps = generate(seed)
     assert steps == generate(seed) and len(steps) <= MAX_STEPS
     assert {"copy", "move", "delete", "save", "reopen"} <= {s.op for s in steps}
-    record = edits.run_case(inputs, edits.scenario(inputs, seed, steps), tmp_path)
+    out = Path(os.environ.get("HWPX_EDIT_EVIDENCE", tmp_path))
+    out.mkdir(exist_ok=True, parents=True)
+    record = edits.run_case(inputs, edits.scenario(inputs, seed, steps), out)
     if record["status"] != "pass":
-        directory = tmp_path / f"seed-{seed}"
+        directory = out / f"seed-{seed}"
         path = directory / "minimal.json"
         if not path.exists():
             path = directory / "original.json"
@@ -41,9 +44,15 @@ def test_generated_sequences_are_deterministic_and_replay_cleanly(
     )
 
 
-@pytest.mark.parametrize("name", ["renamed-bookmark", "partial-form", "shared-picture"])
-def test_regressions_extracted_from_old_engines(inputs, name):
-    seed, steps = edits.load_plan(inputs, CASES / f"{name}.json")
+def test_original_histories_remain_registered():
+    assert {"renamed-bookmark", "partial-form", "shared-picture"} <= {
+        p.stem for p in CASES.glob("*.json")
+    }
+
+
+@pytest.mark.parametrize("path", sorted(CASES.glob("*.json")), ids=lambda p: p.stem)
+def test_saved_edit_histories(inputs, path):
+    seed, steps = edits.load_plan(inputs, path)
     result = edits.replay(inputs, seed, steps)
     assert result.status == "pass", result.summary()
 
@@ -95,8 +104,50 @@ def test_failure_extraction_replays_the_same_bug_and_ignores_other_errors(
     assert steps == (Step("cross", "cross"), Step("rename", "mark", "위치0"))
     assert list(edits.replay(inputs, seed, steps).signature) == failed["signature"]
     assert edits.main(["replay", str(path)]) == 1
+    cases = tmp_path / "registered"
+    cases.mkdir()
+    monkeypatch.setattr(edits, "CASES", cases)
+    assert edits.main(["promote", str(path.parent)]) == 0
+    (added,) = cases.glob("*.json")
+    assert added.read_bytes() == path.read_bytes()
     monkeypatch.undo()
     assert edits.main(["replay", str(path)]) == 0
+    monkeypatch.setattr(edits, "CASES", cases)
+    assert edits.promote(inputs, path.parent) == added
+    assert list(cases.iterdir()) == [added]
+    failed["reduction"]["replay"]["signature"] = ["different"]
+    (path.parent / "result.json").write_text(json.dumps(failed), encoding="utf-8")
+    with pytest.raises(ValueError, match="evidence"):
+        edits.promote(inputs, path.parent)
+
+
+def test_one_reduction_per_signature_keeps_every_original(
+    inputs, tmp_path, monkeypatch
+):
+    out = tmp_path / "reports"
+
+    def defect(inputs, seed, steps):
+        return edits.Outcome(
+            "fail", ("xml", "drift", "mark" if seed < 2 else "link"), 1, "drift", None
+        )
+
+    monkeypatch.setattr(edits, "replay", defect)
+    report = edits.run(inputs, 0, 3, out, reduce_once=True)
+    assert report["passed"] == 0
+    assert report["results"][1]["reduction"] == {
+        "status": "same-signature",
+        "exampleSeed": 0,
+    }
+    assert len(list(out.glob("*/original.json"))) == 3
+    assert len(list(out.glob("*/minimal.json"))) == 2
+    with pytest.raises(ValueError, match="confirmed"):
+        edits.promote(inputs, out / "seed-1")
+    monkeypatch.setattr(edits, "CASES", tmp_path)
+    monkeypatch.setattr(
+        edits, "replay", lambda *args: edits.Outcome("error", ("other",), 1, "", None)
+    )
+    with pytest.raises(ValueError, match="consistently"):
+        edits.promote(inputs, out / "seed-0")
 
 
 def test_incomplete_checks_cannot_pass_and_intermittent_failures_are_not_promoted(

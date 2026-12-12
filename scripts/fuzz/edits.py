@@ -36,6 +36,7 @@ from .minimize import shortest_subsequence
 from .runner import REPLAY_CLOCK
 
 VERSION = "hwpx.edit-history.v1"
+CASES = Path(__file__).resolve().parents[2] / "tests/fixtures/edit_histories"
 
 
 @dataclass(frozen=True)
@@ -255,19 +256,64 @@ def reduce_failure(inputs, seed, steps, original, directory):
     confirmed = replay(inputs, seed, minimal)
     if (confirmed.status, confirmed.signature) != (original.status, original.signature):
         return {"status": "unstable", "attempts": dict(counts)}
-    _write(directory / "minimal.json", scenario(inputs, seed, minimal))
+    witness = scenario(inputs, seed, minimal)
+    _write(directory / "minimal.json", witness)
     if confirmed.snapshot is not None:
         (directory / "last-saved.hwpx").write_bytes(confirmed.snapshot)
     counts[confirmed.status] += 1
     return {
         "status": "shortest-subsequence",
         "length": len(minimal),
+        "scenarioDigest": witness["scenarioDigest"],
         "attempts": dict(counts),
         "replay": confirmed.summary(),
     }
 
 
-def run_case(inputs, plan, out):
+def promote(inputs, directory):
+    """Import only a confirmed witness, never a snapshot or a generated filename from CI."""
+    record = json.loads((directory / "result.json").read_text(encoding="utf-8"))
+    reduction = record.get("reduction", {})
+    if reduction.get("status") != "shortest-subsequence":
+        raise ValueError("Expected a confirmed shortest subsequence")
+    seed, original = load_plan(inputs, directory / "original.json")
+    witness_seed, steps = load_plan(inputs, directory / "minimal.json")
+    plan = scenario(inputs, seed, steps)
+    remaining = iter(original)
+    proof = reduction["replay"]
+    if not (
+        seed == witness_seed == record["seed"]
+        and scenario(inputs, seed, original)["scenarioDigest"]
+        == record["scenarioDigest"]
+        and plan["scenarioDigest"] == reduction["scenarioDigest"]
+        and len(steps) == reduction["length"]
+        and all(step in remaining for step in steps)
+        and record["status"] in ("fail", "error")
+        and (record["status"], record["signature"])
+        == (proof["status"], proof["signature"])
+    ):
+        raise ValueError("Failure evidence does not match the recorded plans")
+    # Permit adding a red test or importing after a fix. Do not silently accept
+    # a different failure, a missing prerequisite or intermittent behaviour.
+    observed = set()
+    for sequence in (original, steps, steps):
+        result = replay(inputs, seed, sequence)
+        observed.add((result.status, result.signature))
+    if observed not in (
+        {("pass", ())},
+        {(record["status"], tuple(record["signature"]))},
+    ):
+        raise ValueError("The original and minimal case did not replay consistently")
+    for path in sorted(CASES.glob("*.json")):
+        if load_plan(inputs, path) == (seed, steps):
+            return path
+    path = CASES / (plan["scenarioDigest"] + ".json")
+    with path.open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
+    return path
+
+
+def run_case(inputs, plan, out, *, reduced=None):
     """Both pytest and the batch CLI keep the actual history and the reduced witness."""
     seed = plan["seed"]
     steps = tuple(Step(**op) for op in plan["operations"])
@@ -279,12 +325,25 @@ def run_case(inputs, plan, out):
         _write(directory / "original.json", plan)
         if result.snapshot is not None:
             (directory / "original-last-saved.hwpx").write_bytes(result.snapshot)
-        record["reduction"] = reduce_failure(inputs, seed, steps, result, directory)
+        key = result.status, result.signature
+        if reduced is not None and key in reduced:
+            record["reduction"] = {
+                "status": "same-signature",
+                "exampleSeed": reduced[key],
+            }
+        else:
+            _write(directory / "result.json", record)
+            record["reduction"] = reduce_failure(inputs, seed, steps, result, directory)
+            if (
+                reduced is not None
+                and record["reduction"]["status"] == "shortest-subsequence"
+            ):
+                reduced[key] = seed
         _write(directory / "result.json", record)
     return record
 
 
-def run(inputs, start, count, out):
+def run(inputs, start, count, out, *, reduce_once=False):
     if count < 1 or start < 0:
         raise ValueError("use a non-negative first seed and a positive count")
     out.mkdir(parents=True, exist_ok=False)
@@ -292,9 +351,8 @@ def run(inputs, start, count, out):
         scenario(inputs, seed, generate(seed)) for seed in range(start, start + count)
     ]
     _write(out / "plans.json", plans)
-    results = []
-    for plan in plans:
-        results.append(run_case(inputs, plan, out))
+    reduced = {} if reduce_once else None
+    results = [run_case(inputs, plan, out, reduced=reduced) for plan in plans]
     report = {
         "schemaVersion": VERSION,
         "python": platform.python_version(),
@@ -313,13 +371,27 @@ def main(argv=None):
     batch.add_argument("--start", type=int, default=0)
     batch.add_argument("--count", type=int, default=12)
     batch.add_argument("--out", type=Path, required=True)
+    batch.add_argument(
+        "--reduce-once",
+        action="store_true",
+        help="Reduce one stable example of each failure signature",
+    )
+    register = commands.add_parser(
+        "promote", help="Register a confirmed seed directory for pytest"
+    )
+    register.add_argument("directory", type=Path)
     single = commands.add_parser("replay")
     single.add_argument("plan", type=Path)
     single.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     inputs = Inputs()
+    if args.command == "promote":
+        print(promote(inputs, args.directory))
+        return 0
     if args.command == "run":
-        report = run(inputs, args.start, args.count, args.out)
+        report = run(
+            inputs, args.start, args.count, args.out, reduce_once=args.reduce_once
+        )
         print(
             f"{report['passed']}/{report['planned']} passed. {args.out / 'report.json'}"
         )

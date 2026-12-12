@@ -60,11 +60,31 @@ shortest witness on fresh input. If either check disagrees, the result is
 (1,024 subsequences). This searches for the fewest operations with fixed
 arguments and inputs. It does not shrink XML, strings or the source file.
 
-For a confirmed regression, copy the reduced plan to
-`tests/fixtures/edit_histories/` and register it in
-`test_regressions_extracted_from_old_engines`. The regular pytest run also
-executes seven generated histories. On failure it prints the reduced plan, or
-the original if the failure could not be confirmed.
+To register a confirmed failure, unpack the JSON artifact and run the
+following command with the directory containing `result.json`,
+`original.json` and `minimal.json`.
+
+```sh
+python -m scripts.fuzz.edits promote build/edit-run/seed-0
+python -m pytest -q tests/test_fuzz_edits.py
+```
+
+The importer checks the two plans, the input hashes, the recorded failure and
+the order of operations. It replays the original and repeats the reduced case.
+Both must reproduce the recorded failure or both must now pass. Review and
+commit the resulting JSON with the fix. Importing the same case twice reuses
+the existing file. Pytest discovers every JSON plan in
+`tests/fixtures/edit_histories/` and runs seven generated histories as well.
+
+The three plans added from mutation testing cover insertion at a bookmark
+(`f9514cb2`), a clickable contents reference after a rename (`3a78268a`) and
+an internal link after a rename (`0ef337ef`). The prefixes identify plan files.
+
+With `run --reduce-once`, the first reproducible example of each signature
+supplies the reduced plan. Other failing seeds still have their original plan
+and a result pointing to that example. Run a single seed with
+`--start N --count 1` to reduce it separately. A shared signature can have
+several causes.
 
 To cover another operation, add its prerequisites and prediction in
 `edit_model.advance`, its public API call in `edits._apply`, and a chain in
@@ -99,3 +119,41 @@ timeouts, stale edits and mismatched inputs or tests invalidate the result.
 The process exits nonzero for a failed baseline or any mutation without a
 confirmed detection. These results describe only the listed defects and
 samples. They cannot establish overall engine correctness or rendering fidelity.
+
+## Continuous regression checks
+
+The `edit-regressions` job runs on pull requests and merge groups alongside
+the full test matrix. Every change exercises the saved and generated histories,
+mutation catalogue, corpus runner on a Hancom fixture and CI selection rules.
+A diff against the base commit adds tests for tables, references, document
+transfer or saving. Renames count as deletion and addition. Unknown paths,
+shared code, an empty diff and an unavailable base run all four groups.
+Documentation-only changes keep the common tests. The selection and JUnit
+results go into the `edit-pr` artifact.
+
+Run from an editable installation with the test extra. Omit `--base` for all
+groups. The comparison ends at HEAD and excludes uncommitted changes.
+
+```sh
+python -m scripts.fuzz.ci --base HEAD~1 --out build/edit-pr
+python -m scripts.fuzz.public_documents --out build/public-edit
+python -m scripts.fuzz.public_documents --inputs /path/to/cache --id 198528703 --out build/replay-public
+```
+
+The weekly run starts on Sundays at 18:17 UTC and is also available via
+manual dispatch. The histories job repeats seeds 0 through 255 and tries
+another 256 starting at 256 times the workflow run number. Rerunning the
+same workflow run preserves that range. Independent jobs exercise the full
+mutation catalogue and the pinned public documents. Each job retains its own reports
+on failure. The workflow has read-only repository access. It uploads reports
+and logs only. Review generated regressions locally before adding them.
+
+Public inputs are downloaded by ID and verified against the size and SHA-256
+in [the corpus manifest](../../tests/fixtures/public_document_corpus/baseline-edit-v1.json).
+Use `--inputs` to read only local `<id>.hwpx` files. Missing or changed inputs
+fail as `input-error`. Use `--id` to repeat one document. The four paths are
+an unchanged save, two edits, the same edits with an intermediate snapshot,
+and the same edits with an intermediate reopen. Checks compare ZIP members,
+reported changes, expected XML, text after reopening, diagnostics and final
+output hashes. These recurring cases measure preservation on known inputs.
+They do not measure page rendering or performance on unseen documents.
