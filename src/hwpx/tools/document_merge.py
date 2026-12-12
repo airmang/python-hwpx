@@ -350,7 +350,7 @@ def _check_partial_fields(source: HwpxDocument, paragraphs: list[Any]) -> None:
         for section in source.sections:
             for end in section.element.iter(f"{_HP}fieldEnd"):
                 key = end.get("beginIDRef")
-                if key in missing:
+                if key is not None and key in missing:
                     raise _missing_reference("fieldEnd", key)
 
 
@@ -694,11 +694,11 @@ def _stored_resources(target: HwpxDocument, formats: set[str]) -> dict[tuple[Any
     # An unused item may have been registered independently for a later
     # attachment. Do not turn it into a live reference as a side effect.
     active = refs.names([s.element for s in target.sections], "binaryItem")
-    index = {}
+    index: dict[tuple[Any, ...], str] = {}
     for item in target._package._manifest_items():
         path = item.get("href") or ""
         key = item.get("id")
-        if key not in active or not path.startswith("BinData/") or is_linked_file(path, item.get("isEmbeded")):
+        if key is None or key not in active or not path.startswith("BinData/") or is_linked_file(path, item.get("isEmbeded")):
             continue
         fmt = Path(path).suffix.lstrip(".").lower()
         if fmt not in formats:
@@ -1434,7 +1434,7 @@ def _apply_memo_field_param_remaps(
                     used.add(key)
                 elif name == "MemoShapeIDRef" and param.text in memo_shape:
                     param.text = memo_shape[param.text]
-                elif name == "Command" and (param.text or "").startswith("MEMO/"):
+                elif name == "Command" and param.text is not None and param.text.startswith("MEMO/"):
                     parts = param.text.split("/")
                     if len(parts) > 2 and parts[1] in memo_shape:
                         parts[1] = memo_shape[parts[1]]

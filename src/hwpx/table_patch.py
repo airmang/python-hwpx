@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import html
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -282,7 +283,7 @@ def _reference_cell_edits(
     # ET and the byte scanner both enumerate elements in start-tag order,
     # including nested content. Latin-1 keeps string and byte offsets equal.
     xml = cell.decode("latin-1")
-    spans = {}
+    spans: dict[ET.Element, tuple[int, int]] = {}
     names = {mark.tag.rpartition("}")[2] for change in changes for _, mark in change.marks}
     names.update(change.node.tag.rpartition("}")[2] for change in changes if change.side)
     if fit_runs is not None:
