@@ -138,7 +138,7 @@ def _check_what_hancom_reads_differently(doc: "HwpxDocument") -> None:
 
 
 def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
-    """Warn about each table of a section edited since the document was read (or last saved) that
+    """Warn about each table of a section edited since the document was read or last saved that
     Hancom will cut at a page end (``table-taller-than-page``). Nothing is changed: a library does not
     rewrite a document it was not asked to. ``doc.tables.fix_page_overflow(scope="edited")``
     lets the tables this session's edits made too tall run across pages, and leaves the ones the
@@ -154,7 +154,7 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
 
     from . import layout as _layout
 
-    edited = _layout.sections_edited_since_read(doc)
+    edited = _layout.sections_edited_since_saved(doc)
     if not edited:
         return
     by_edits, left = _layout.tables_cut_by_edits(doc, edited)

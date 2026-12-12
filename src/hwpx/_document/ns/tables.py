@@ -146,10 +146,10 @@ class TablesNamespace(_Namespace):
         *scope*:
 
         - ``"all"``(기본): 문서의 모든 본문 표를 본다. 받은 문서에서 원래 잘리던 표도 고친다.
-        - ``"edited"``: 문서를 읽은 뒤(또는 마지막으로 저장한 뒤) 고친 구역에서, 이번 편집으로 잘리게
-          된 표만 고친다. 그때의 파일에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다(문서를 만든
-          사람이 본 모양이다). 그때 파일의 어느 표인지 분명하지 않은 표(``id``가 없거나 같은 구역에서
-          겹침)도 그대로 둔다. ``to_bytes()``로 미리 본 편집도 고친 것으로 센다.
+        - ``"edited"``: 문서를 읽은 뒤의 편집으로 잘리게 된 표(읽은 파일에서는 쪽에 들어가던 표와 새 표)만
+          고친다. 읽은 파일에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다(문서를 만든 사람이 본
+          모양이다). 읽은 파일의 어느 표인지 분명하지 않은 표(``id``가 없거나 같은 구역에서 겹침)도
+          그대로 둔다. 기준은 처음 읽은 파일이다: 중간에 저장했거나 ``to_bytes()``로 미리 봤어도 같다.
 
         ``doc.save()``는 표를 바꾸지 않고 잘릴 표를 ``UserWarning``(``table-taller-than-page``)으로만 알린다.
         """
@@ -165,8 +165,7 @@ class TablesNamespace(_Namespace):
                 suggestion='doc.tables.fix_page_overflow(scope="edited")처럼 "all"이나 "edited"를 주세요.',
             )
         if scope == "edited":
-            edited = _layout.sections_edited_since_read(self._doc)
-            found = _layout.tables_cut_by_edits(self._doc, edited)[0] if edited else []
+            found = _layout.tables_cut_by_edits(self._doc, self._doc.sections)[0]
         else:
             found = _layout.tables_cut_at_page_end(self._doc)
         # The elements themselves, held while comparing: an lxml proxy's id() lasts only as long as it does.

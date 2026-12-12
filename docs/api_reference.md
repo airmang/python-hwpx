@@ -515,7 +515,7 @@
   | 쪽 경계에서: 나누지 않음 | `pageBreak="NONE"` | `page_split = "NONE"`: 표 전체를 한 쪽에 그립니다 |
   | 제목 줄 자동 반복 / 제목 셀 | `@repeatHeader` / `hp:tc/@header` | `repeat_header`, `header_rows`, `set_header_rows(n)`, `cell.is_header` |
 
-  칸을 채운 뒤 저장 전에 `doc.tables.fix_page_overflow(scope="edited")`를 부르면 문서를 읽은 뒤(또는 마지막으로 저장한 뒤) 이번 편집으로 한/글이 쪽 끝에서 잘라 그리게 된 본문 표만 골라 `treat_as_char = False`, `page_split = "CELL"`로 고치고 고친 표를 돌려줍니다. 받은 문서에서 이미 잘리던 표는 더 높아졌어도 그대로 둡니다. `scope`를 주지 않으면(`"all"`) 문서의 잘릴 표를 모두 고칩니다. `doc.save()`는 표를 바꾸지 않고, 고친 구역의 잘릴 표를 `UserWarning`(`table-taller-than-page`)으로만 알립니다(`to_bytes()`로 미리 본 편집도 셉니다).
+  칸을 채운 뒤 저장 전에 `doc.tables.fix_page_overflow(scope="edited")`를 부르면 문서를 읽은 뒤의 편집으로 한/글이 쪽 끝에서 잘라 그리게 된 본문 표만 골라 `treat_as_char = False`, `page_split = "CELL"`로 고치고 고친 표를 돌려줍니다. 받은 문서에서 이미 잘리던 표는 더 높아졌어도 그대로 둡니다. 기준은 처음 읽은 파일이라 중간에 저장했어도 같습니다. `scope`를 주지 않으면(`"all"`) 문서의 잘릴 표를 모두 고칩니다. `doc.save()`는 표를 바꾸지 않고, 고친 구역의 잘릴 표를 `UserWarning`(`table-taller-than-page`)으로만 알립니다(`to_bytes()`로 미리 본 편집도 셉니다).
 
   글자처럼 취급한 표는 `page_split`과 관계없이 나뉘지 않습니다. 표를 쪽 너머로 흘리려면 `table.treat_as_char = False`, `table.page_split = "CELL"`로 둘 다 정합니다. `treat_as_char`에는 `True`/`False`만 줍니다(`table-treat-as-char-value`). `set_treat_as_char(value)`도 그대로 씁니다.
 - `repeat_header`: 제목 줄이 쪽마다 반복되는지(`hp:tbl/@repeatHeader`, 한/글 표 속성 → 제목 줄 자동 반복). 쓰면 이 값만 바뀌고 제목 칸(`cell.is_header`)은 그대로입니다(한/글이 만든 표도 제목 칸 없이 `repeatHeader="1"`을 적습니다). `True`/`False`만 받고(`table-header-rows-value`), 바뀌면 표를 담은 문단의 줄 배치 캐시를 지웁니다. 제목 칸이 하나도 없으면 이 값이 켜져 있어도 한/글은 다음 쪽에 반복할 행이 없습니다(Windows 한/글 2024 실측, #862). 쪽마다 제목 줄을 되풀이하려면 `set_header_rows(count, repeat=True)`로 제목 행과 반복을 함께 정합니다. 반복은 쪽을 넘어 흐르는 표에서만 보입니다(글자처럼 취급한 표는 쪽에서 나뉘지 않습니다).

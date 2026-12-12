@@ -334,3 +334,66 @@ def test_wrapped_lines_are_not_counted_where_hancom_fits_text_onto_fewer(part: s
         return text.replace(old, new)
 
     assert _taller(_long_text_table(change)) == []
+
+
+_HANCOM_SAVED = Path(__file__).parent / "fixtures" / "hancom_saved" / "cell_border_2x3_base.hwpx"
+
+
+def _eighty_lines(doc: HwpxDocument) -> None:
+    doc.tables.all[0].cell(0, 0).text = "\n".join(f"{line}줄" for line in range(80))
+
+
+def test_scope_edited_after_a_save_still_fixes_what_this_session_made_too_tall(tmp_path: Path) -> None:
+    """The save warns and points at ``fix_page_overflow(scope="edited")``; called after that save, it
+    must still find the table (the baseline is the file as received, not the file just saved)."""
+
+    with HwpxDocument.open(_HANCOM_SAVED) as doc:
+        _eighty_lines(doc)
+        with pytest.warns(UserWarning, match=r'fix_page_overflow\(scope="edited"\).*table-taller-than-page'):
+            doc.save(tmp_path / "first.hwpx")
+        [fixed] = doc.tables.fix_page_overflow(scope="edited")
+        assert (fixed.treat_as_char, fixed.page_split) == (False, "CELL")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            doc.save(tmp_path / "second.hwpx")
+    assert _taller((tmp_path / "second.hwpx").read_bytes()) == []
+
+
+@pytest.mark.parametrize("previews", [0, 1, 2])
+def test_a_document_hancom_saved_warns_and_fixes_the_same_after_previews(tmp_path: Path, previews: int) -> None:
+    with HwpxDocument.open(_HANCOM_SAVED) as doc:
+        before = [(t.treat_as_char, t.page_split) for t in doc.tables.all]
+        _eighty_lines(doc)
+        for _ in range(previews):
+            doc.to_bytes()
+        with pytest.warns(UserWarning, match="table-taller-than-page"):
+            doc.save(tmp_path / f"saved-{previews}.hwpx")
+        assert [(t.treat_as_char, t.page_split) for t in doc.tables.all] == before  # the save changed nothing
+    with HwpxDocument.open(_HANCOM_SAVED) as doc:
+        _eighty_lines(doc)
+        for _ in range(previews):
+            doc.to_bytes()
+        assert len(doc.tables.fix_page_overflow(scope="edited")) == 1
+
+
+def test_scope_edited_on_a_document_hancom_saved_edited_three_ways(tmp_path: Path) -> None:
+    """Eighty lines typed into a cell, a row set taller than the page, eighty rows put in: each is a
+    table this session made too tall."""
+
+    from hwpx.layout import lint_layout as _lint
+
+    def rows(doc: HwpxDocument) -> None:
+        table = doc.tables.all[0]
+        table.insert_rows(1, 80)
+        for row in range(1, 81):
+            table.cell(row, 0).text = f"{row}번"
+
+    def height(doc: HwpxDocument) -> None:
+        table = doc.tables.all[0]
+        table.set_row_heights([300_000] + [1_000] * (table.row_count - 1))  # the first row past an A4 page
+
+    for change in (_eighty_lines, rows, height):
+        with HwpxDocument.open(_HANCOM_SAVED) as doc:
+            change(doc)
+            assert [f for f in _lint(doc.to_bytes(), check_overflow=False).findings if f.code == "TABLE_TALLER_THAN_PAGE"]
+            assert len(doc.tables.fix_page_overflow(scope="edited")) == 1, change.__name__
