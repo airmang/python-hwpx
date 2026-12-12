@@ -220,7 +220,7 @@ OTHER_WRITES = {
 
 
 def _require_registration(edits, writes=WRITES):
-    locked = json.loads((FIXTURES.parent / "data/public_surface.json").read_text())["model"]
+    locked = json.loads((FIXTURES.parent / "data/public_surface.json").read_text(encoding="utf-8"))["model"]
     registered = {edit.entry for edit in edits}
     required = {f"{obj}.{name}" for obj, known in OTHER_WRITES.items()
                 for name in writes["model." + obj] - known}
