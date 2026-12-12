@@ -401,3 +401,21 @@ def test_what_is_wrong_inside_a_decrypted_document_is_graded_not_called_a_passwo
     without = check(damaged)
     assert [finding.code for finding in without.findings if finding.code.startswith("encrypted")] == ["encrypted-password"]
     assert not without.complete
+
+
+def test_a_part_that_cannot_be_read_is_reported_with_or_without_the_password() -> None:
+    # version.xml is not encrypted; one byte of its stored data is changed so its CRC no longer fits
+    source = (ENCRYPTED / "pw-ascii.hwpx").read_bytes()
+    with zipfile.ZipFile(io.BytesIO(source)) as archive:
+        info = archive.getinfo("version.xml")
+        assert info.compress_type == zipfile.ZIP_STORED
+        content = archive.read("version.xml")
+    at = source.index(content, info.header_offset)
+    damaged = source[:at] + bytes([source[at] ^ 0x01]) + source[at + 1:]
+
+    for password in (None, "hwpx-Test-1234"):
+        report = check(damaged, password=password)
+
+        assert not report.ok, (password, report.findings)
+        assert report.at("cannot-open"), (password, report.findings)
+        assert not report.complete

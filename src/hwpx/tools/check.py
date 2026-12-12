@@ -405,6 +405,7 @@ def check(
     if protection is not None:
         code, message = _ENCRYPTED_NOTES[protection]
         refused: str | None = None
+        broken: BaseException | None = None
         if protection == "password" and password is not None:
             from ..errors import HwpxEncryptionError
 
@@ -417,8 +418,10 @@ def check(
                 protection = None
             except HwpxEncryptionError as exc:
                 refused = f"{type(exc).__name__}: {exc}"
+            except Exception as exc:  # noqa: BLE001 - a part that cannot be read: reported, not raised
+                broken = exc
         if protection is not None:
-            return _encrypted_report(data, code, message, refused, fail_on)
+            return _encrypted_report(data, code, message, refused, broken, fail_on)
 
     def run(name: str, look: Any, *args: Any) -> None:
         try:
@@ -468,7 +471,9 @@ def check(
     return CheckReport(findings=tuple(ordered), fail_on=fail_on, checks=(*runs, *_NEVER_RUN))
 
 
-def _encrypted_report(data: bytes, code: str, message: str, refused: str | None, fail_on: Level) -> CheckReport:
+def _encrypted_report(
+    data: bytes, code: str, message: str, refused: str | None, broken: BaseException | None, fail_on: Level
+) -> CheckReport:
     """The report of a document whose content stays encrypted: what is readable is graded, the
     rest is listed as not looked at."""
 
@@ -485,6 +490,8 @@ def _encrypted_report(data: bytes, code: str, message: str, refused: str | None,
         plain = [issue for issue in report.issues if not issue.message.startswith(_ENCRYPTED_PART_WORDS)]
         findings.extend(_package_findings(plain))
         runs.append(CheckRun("package", False, "only the parts that are not encrypted were looked at"))
+    if broken is not None and not any(finding.level == "cannot-open" for finding in findings):
+        findings.append(_unreadable(broken))
     if refused is not None:
         message = f"{message} (the password given did not open it: {refused})"
     findings.append(CheckFinding(code=code, level="note", message=message))
