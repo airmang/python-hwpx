@@ -344,26 +344,18 @@ def _protection(data: bytes) -> str | None:
 def _decrypted(data: bytes, secret: str) -> bytes:
     """The package *data* with its encrypted parts as plain bytes, parts in their order, unjudged."""
 
-    import io
-    import zipfile
-
+    from ..errors import HwpxEncryptionError
+    from ..hwp5.package import to_hwpx_bytes
     from ..opc._decrypt import decrypt_parts
     from ..opc.security import ArchiveReader
 
     with ArchiveReader(data) as reader:
-        names = [name for name in reader.names() if not name.endswith("/")]
-        files = {name: reader.read(name) for name in names}
-    plain = decrypt_parts(files, secret)
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as archive:
-        for name in names:
-            # An encrypted part was stored because ciphertext does not deflate; its plain bytes do.
-            stored = name == "mimetype" or (plain[name] is files[name] and name.startswith("BinData/"))
-            archive.writestr(
-                zipfile.ZipInfo(name), plain[name],
-                compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED,
-            )
-    return out.getvalue()
+        files = {name: reader.read(name) for name in reader.names() if not name.endswith("/")}
+    if "mimetype" not in files:
+        raise HwpxEncryptionError(
+            "the package has no mimetype part, so it was not decrypted"
+        )
+    return to_hwpx_bytes(decrypt_parts(files, secret))
 
 
 #: What an encrypted document gets in place of a verdict, by the kind of protection.
