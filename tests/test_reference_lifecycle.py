@@ -309,3 +309,47 @@ def test_range_bookmark_start_cannot_move_past_its_end():
             ps[2].move_after(ps[5])
         assert exc.value.code == "ref-text-range-unsupported"
         assert ET.tostring(doc.sections[0].element) == before
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_cross_paragraph_fields_exclude_other_stories_and_keep_direct_indices(native):
+    from lxml import etree
+
+    from hwpx.oxml._reference_text import _spans
+    from hwpx.oxml.namespaces import HP
+
+    make = etree if native else ET
+    parent = make.Element("story")
+
+    def marker(story, name, **attrs):
+        para = make.SubElement(story, HP + "p")
+        run = make.SubElement(para, HP + "run")
+        return make.SubElement(make.SubElement(run, HP + "ctrl"), HP + name, attrs)
+
+    marker(parent, "fieldBegin", type="BOOKMARK", id="7")
+    middle = make.SubElement(parent, HP + "p")
+    nested = make.SubElement(middle, HP + "subList")
+    marker(nested, "fieldBegin", type="MEMO", id="7")
+    marker(nested, "fieldEnd", beginIDRef="7")
+    make.SubElement(parent, "metadata")
+    end = marker(parent, "fieldEnd", beginIDRef="7")
+    assert list(_spans(parent)) == [(0, 2, "BOOKMARK", end)]
+
+
+def test_local_link_does_not_require_iterating_all_paragraphs():
+    from lxml import etree
+
+    from hwpx.oxml._reference_text import _spans
+    from hwpx.oxml.namespaces import HP
+
+    class NoParagraphWalk(etree.ElementBase):
+        def iterfind(self, path, *args, **kwargs):
+            pytest.fail(f"unexpected paragraph scan for a local link: {path}")
+
+    parser = etree.XMLParser()
+    parser.set_element_class_lookup(etree.ElementDefaultClassLookup(element=NoParagraphWalk))
+    parent = parser.makeelement("story")
+    run = etree.SubElement(etree.SubElement(parent, HP + "p"), HP + "run")
+    etree.SubElement(etree.SubElement(run, HP + "ctrl"), HP + "fieldBegin", type="HYPERLINK", id="7")
+    etree.SubElement(etree.SubElement(run, HP + "ctrl"), HP + "fieldEnd", beginIDRef="7")
+    assert list(_spans(parent)) == []

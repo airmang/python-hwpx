@@ -375,19 +375,43 @@ def plan_cell_edit(
     return _plan(paragraphs, values, shrink)
 
 
+def _story_fields(parent: Any) -> Iterator[tuple[Any, Any]]:
+    """Yield direct paragraph fields, never fields in a cell, note or text box."""
+    if not hasattr(parent, "getparent"):
+        for para in parent.iterfind(f"{_HP}p"):
+            for field in para.iterfind(f"{_HP}run/{_HP}ctrl/*"):
+                yield para, field
+        return
+
+    # lxml filters tags in native code. Do not allocate a Python wrapper
+    # and run an ElementPath query for every paragraph in a large section.
+    for field in parent.iter(f"{_HP}fieldBegin", f"{_HP}fieldEnd"):
+        ctrl = field.getparent()
+        if ctrl.tag != f"{_HP}ctrl":
+            continue
+        run = ctrl.getparent()
+        if run is None or run.tag != f"{_HP}run":
+            continue
+        para = run.getparent()
+        if para is not None and para.tag == f"{_HP}p" and para.getparent() is parent:
+            yield para, field
+
+
 def _spans(parent: Any) -> Iterator[tuple[int, int, str, Any]]:
-    """Paired fields crossing paragraphs of one list. Cells and notes have their own lists."""
+    """Only a pair spanning two paragraphs needs paragraph numbers."""
     if next(parent.iter(f"{_HP}fieldEnd"), None) is None:
         return
-    opened: dict[str, tuple[int, str]] = {}
-    for index, para in enumerate(parent.iterfind(f"{_HP}p")):
-        for field in para.iterfind(f"{_HP}run/{_HP}ctrl/*"):
-            if field.tag == f"{_HP}fieldBegin" and field.get("id"):
-                opened[field.attrib["id"]] = index, field.get("type", "")
-            elif field.tag == f"{_HP}fieldEnd":
-                pair = opened.pop(field.get("beginIDRef", ""), None)
-                if pair and pair[0] != index:
-                    yield pair[0], index, pair[1], field
+    opened: dict[str, tuple[Any, str]] = {}
+    positions = None
+    for para, field in _story_fields(parent):
+        if field.tag == f"{_HP}fieldBegin" and field.get("id"):
+            opened[field.attrib["id"]] = para, field.get("type", "")
+        elif field.tag == f"{_HP}fieldEnd":
+            pair = opened.pop(field.get("beginIDRef", ""), None)
+            if pair and pair[0] is not para:
+                if positions is None:
+                    positions = {p: i for i, p in enumerate(parent.iterfind(f"{_HP}p"))}
+                yield positions[pair[0]], positions[para], pair[1], field
 
 
 def ends_to_remove(parent: Any, taken: set[int]) -> list[Any]:
