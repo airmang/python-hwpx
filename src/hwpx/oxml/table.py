@@ -444,7 +444,17 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         sanitized_value = sanitize_keeping_tabs(value)
         if sanitized_value == previous_text and preserve_format:
             return  # the same text changes nothing: paragraphs, runs and line caches stay
+        from ._cell_memo import apply_memo_edit, plan_memo_edit
+
+        memo_edit = plan_memo_edit(self._ensure_sublist(), sanitized_value, split=split_paragraphs)
         self._wrap_new_content(sanitized_value, previous_text)
+        if memo_edit is not None:
+            apply_memo_edit(memo_edit, preserve_format=preserve_format)
+            for paragraph in self.paragraphs:
+                _clear_paragraph_layout_cache(paragraph.element)
+            self.element.set("dirty", "1")
+            self.table.mark_dirty()
+            return
         if split_paragraphs:
             self._set_split_paragraph_text(sanitized_value)
             self._clear_own_layout_caches()

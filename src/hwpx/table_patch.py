@@ -248,6 +248,63 @@ def _all_paragraph_spans(cell: bytes) -> list[tuple[int, int]]:
 _P_OPEN_TAG_RE = re.compile(rb"<(?P<prefix>(?:[A-Za-z_][\w.-]*:)?)p\b[^>]*>")
 
 
+def _memo_cell_edits(
+    cell: bytes, text: str, scope: Mapping[str, str], *, fit: bool,
+) -> tuple[list[tuple[int, int, bytes]], str] | None:
+    """Share the range plan with TableCell, but splice the original bytes.
+
+    Only direct text and the edited paragraph's cache can change. In
+    particular, never reserialize a memo body or shrink text inside it.
+    """
+    from .opc.security import parse_xml_stdlib
+    from .oxml._cell_memo import plan_memo_edit, refuse_range
+    from .oxml._document_primitives import _HP, _text_element_content
+
+    declarations = "".join(
+        f' xmlns{":" + key if key else ""}="{html.escape(uri, quote=True)}"' for key, uri in scope.items()
+    )
+    try:
+        root = parse_xml_stdlib(f"<root{declarations}>".encode() + cell + b"</root>")[0]
+    except ValueError as exc:
+        raise refuse_range() from exc
+    sublist = root.find(f"{_HP}subList")
+    if sublist is None:
+        raise refuse_range()
+    changes = plan_memo_edit(sublist, text, shrink=fit)
+    if changes is None:
+        return None
+    original = "".join(_text_element_content(t) for t in sublist.findall(f"{_HP}p/{_HP}run/{_HP}t"))
+    if not changes:
+        return [], original
+    # ET and the byte scanner both enumerate elements in start-tag order,
+    # including nested content. Latin-1 keeps string and byte offsets equal.
+    xml = cell.decode("latin-1")
+    spans = {}
+    for name in ("t", "ctrl", "linesegarray"):
+        nodes = [n for n in root.iter() if n.tag.rpartition("}")[2] == name]
+        offsets = xt.element_spans(xml, name)
+        if len(nodes) != len(offsets):
+            raise refuse_range()
+        spans.update(zip(nodes, offsets))
+    edits = []
+    for change in changes:
+        start, end = spans[change.node]
+        tag = next(xt.iter_tags(xml, start, end))
+        prefix = (tag.prefix + ":" if tag.prefix else "").encode("latin-1")
+        content = _escaped_text(change.value, prefix)
+        closing = b"</" + prefix + b"t>"
+        if change.side:
+            pos = start if change.side < 0 else end
+            edits.append((pos, pos, b"<" + prefix + b"t>" + content + closing))
+        elif tag.empty:
+            edits.append((tag.end - 2, tag.end, b">" + content + closing))
+        else:
+            edits.append((tag.end, cell.rindex(b"</", tag.end, end), content))
+    for cache in sublist.findall(f"{_HP}p/{_HP}linesegarray"):
+        edits.append((*spans[cache], b""))
+    return edits, original
+
+
 def _cell_text_edits(
     cell: bytes, text: str, shrink: tuple[str, str] | None, scope: Mapping[str, str] | None = None
 ) -> tuple[list[tuple[int, int, bytes]], str | None]:
@@ -884,7 +941,14 @@ def fill_cells(
             # wrap past it gets its run pointed at a smaller (materialised) charPr.
             shrink: tuple[str, str] | None = None
             target = mx or fit_max_lines
-            if target and header_xml is not None and text.strip():
+            memo_edits = None
+            if b"fieldBegin" in cell_bytes:
+                try:
+                    memo_edits = _memo_cell_edits(cell_bytes, text, section_scope, fit=bool(target))
+                except HwpxValueError as exc:
+                    skipped.append(CellSkipped(section_path, ti, row, col, exc.code))
+                    continue
+            if memo_edits is None and target and header_xml is not None and text.strip():
                 res = _shrunk_font_id(header_xml, table, cell_bytes, text, target, min_font_pt, charpr_cache)
                 if res is not None:
                     header_xml, base_id, new_id = res
@@ -893,7 +957,7 @@ def fill_cells(
             # Replace the WHOLE cell's own visible text with `text` (stale multi-line
             # template content — e.g. stacked 성취기준 codes — does not survive);
             # a nested table in the cell keeps its bytes (_cell_text_edits).
-            edits, first_orig = _cell_text_edits(cell_bytes, text, shrink, section_scope)
+            edits, first_orig = memo_edits or _cell_text_edits(cell_bytes, text, shrink, section_scope)
             if not edits:
                 continue
             span = (ts + cell.start, ts + cell.end)

@@ -17,7 +17,7 @@ import pytest
 
 from hwpx import HwpxDocument, QualityPolicy
 from hwpx._write_guard import WRITES
-from hwpx.errors import SaveError
+from hwpx.errors import HwpxValueError, SaveError
 from hwpx.mutation_report import read_archive_members
 from hwpx.table_patch import fill_cells
 
@@ -34,6 +34,7 @@ class Edit:
     entry: str
     text: str | None = None
     delta: int = 0
+    selection: tuple[int, int] | None = None
     height: int | None = None
 
     def apply(self, table):
@@ -70,24 +71,48 @@ def _external_tables():
     return names, inline
 
 
+def _read(text):
+    return (text.text or "") + "".join(
+        ({"lineBreak": "\n", "tab": "\t", "fwSpace": "\u3000", "nbSpace": "\xa0", "hyphen": "\xad"}.get(
+            child.tag.split("}")[-1], "") + (child.tail or ""))
+        for child in text
+    )
+
+
 def _direct_text(cell):
-    def read(text):
-        return (text.text or "") + "".join(
-            ({"lineBreak": "\n", "tab": "\t"}.get(child.tag.split("}")[-1], "") + (child.tail or ""))
-            for child in text
-        )
-    return "\n".join("".join(read(t) for t in p.findall("./{*}run/{*}t"))
+    return "\n".join("".join(_read(t) for t in p.findall("./{*}run/{*}t"))
                      for p in cell.findall("./{*}subList/{*}p"))
 
 
+def _selections(cell, omit=None):
+    # Read actual offsets independently of the editor. Nested memo bodies do
+    # not contribute to the offset in the text the reader sees in the cell.
+    begins, ends = {}, {}
+    for pi, para in enumerate(cell.findall("./{*}subList/{*}p")):
+        pos = 0
+        for node in para.findall("./{*}run/*"):
+            if node.tag.endswith("}t"):
+                pos += len(_read(node))
+            elif node.tag.endswith("}ctrl"):
+                for field in node:
+                    if field.tag.endswith("}fieldBegin") and field.get("type") == "MEMO":
+                        key = field.get("id")
+                        assert key and key not in begins
+                        begins[key] = (pi, pos)
+                    if field.tag.endswith("}fieldEnd"):
+                        key = field.get("beginIDRef")
+                        if key in begins:
+                            assert key not in ends
+                            ends[key] = (pi, pos)
+    assert begins.keys() == ends.keys(), "memo range pair"
+    return {key: (begin, ends[key]) for key, begin in begins.items() if key != omit}
+
+
 def _memo(cell, omit=None):
-    # A value replacement can erase the selected words. Preserve the two
-    # controls at their paragraph/run positions and the body, without claiming
-    # that a selection in new text is semantically identical to the old one.
     anchors = []
     for p, paragraph in enumerate(cell.findall("./{*}subList/{*}p")):
         for r, run in enumerate(paragraph.findall("./{*}run")):
-            for index, node in enumerate(run):
+            for index, node in enumerate(n for n in run if not n.tag.endswith("}t")):
                 if node.tag.endswith("}ctrl"):
                     for field in node:
                         if not field.tag.endswith(("}fieldBegin", "}fieldEnd")):
@@ -122,6 +147,14 @@ def _verify_table(before, after, edit, *, delete_memo=None):
             expected = (r + (edit.delta if r else 0), c, h + (edit.delta if not r and h > 1 else 0), w)
             assert _geometry(cell) == expected, "merge or address"
             assert _memo(old, delete_memo) == _memo(cell), "memo anchor or body"
+            expected_ranges = _selections(old, delete_memo)
+            if i == j == 0 and edit.text is not None and expected_ranges:
+                # The two external variants have one range. The two original
+                # matrix values replace the whole title, with a warning.
+                [key] = expected_ranges
+                start, end = edit.selection or (0, len(edit.text))
+                expected_ranges = {key: ((0, start), (0, end))}
+            assert _selections(cell) == expected_ranges, "memo selection"
             # Resizing invalidates each cell crossing that row. Text invalidates
             # the target cell alone. Neither operation owns another row's cache.
             resized = edit.height is not None and r == 0
@@ -152,6 +185,8 @@ def _run(path, edit, sequence):
         warnings.simplefilter("always")
         table = doc.tables[0]
         edit.apply(table)
+        if edit.text is not None and _selections(ET.fromstring(before[SECTION]).find(TABLE).find("./{*}tr/{*}tc")):
+            assert any("memo-range-replaced" in str(w.message) for w in caught)
         if sequence == "retry":
             held = ET.tostring(table.element)
             stream = io.BytesIO(b"prior output")
@@ -262,7 +297,7 @@ def test_mutated_result_is_rejected_for_the_right_reason():
     first_run = original.find("./{*}subList/{*}p/{*}run")
     first_run.remove(controls[0])
     first_run.insert(0, controls[0])
-    with pytest.raises(AssertionError, match="memo anchor"):
+    with pytest.raises(AssertionError, match="memo selection"):
         _verify_table(old, table, EDITS[-1])
     for ctrl in controls:
         parent = next(run for run in original.findall("./{*}subList/{*}p/{*}run") if ctrl in run)
@@ -311,3 +346,142 @@ def test_independent_byte_edit(name, index, identifier):
         return table
 
     _verify_table(target(before), target(after), SHORT)
+
+
+MEMO_FILES = [p for p in INLINE if "20251107" in p.name]
+
+
+@pytest.mark.parametrize("path", MEMO_FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("route", ["cell", "table", "bytes"])
+@pytest.mark.parametrize("case", ["shift", "replace", "whole", "delete"])
+def test_external_memo_selection(path, route, case):
+    data = path.read_bytes()
+    parts = read_archive_members(data)
+    old = ET.fromstring(parts[SECTION]).find(TABLE)
+    first = old.find("./{*}tr/{*}tc")
+    original = _direct_text(first)
+    [span] = _selections(first).values()
+    assert span == ((0, 18), (0, 21)) and original[18:21] == "화학Ⅱ"
+    prefix = "📝\t개정\n"
+    value, selected, warning = {
+        "shift": (prefix + original + " (안)", (18 + len(prefix), 21 + len(prefix)), None),
+        "replace": (original.replace("화학Ⅱ", "생명과학Ⅰ"), (18, 23), None),
+        "whole": ("MEMOCHECK89", (0, 11), "memo-range-replaced"),
+        "delete": (original.replace("화학Ⅱ", ""), (18, 18), "memo-range-empty"),
+    }[case]
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        if route == "bytes":
+            result = fill_cells(data, [{"table_index": 0, "row": 0, "col": 0, "text": value}])
+            assert result.ok and len(result.applied) == 1
+            output = result.data
+            assert result.applied[0].original_text == original
+        else:
+            with HwpxDocument.open(data) as doc:
+                if route == "cell":
+                    doc.tables[0].cell(0, 0).text = value
+                else:
+                    doc.tables[0].set_cell_text(0, 0, value)
+                doc.to_bytes()
+                output = doc.to_bytes()
+        assert [str(w.message).split(" ")[0] for w in seen if "memo-range-" in str(w.message)] == (
+            [warning] if warning else []
+        )
+    new = ET.fromstring(read_archive_members(output)[SECTION]).find(TABLE)
+    _verify_table(old, new, Edit("TableCell.text", text=value, selection=selected))
+    with HwpxDocument.open(output) as again:
+        assert again.tables[0].cell(0, 0).text == value
+
+
+def test_memo_selection_drift_with_same_controls_and_body_is_detected():
+    cell_xml = read_archive_members(MEMO_FILES[0].read_bytes())[SECTION]
+    old, new = [ET.fromstring(cell_xml).find(TABLE) for _ in range(2)]
+    a, b = new.findall("./{*}tr/{*}tc/{*}subList/{*}p/{*}run/{*}t")[:2]
+    a.text, b.text = a.text + b.text, ""
+    with pytest.raises(AssertionError, match="memo selection"):
+        _verify_table(old, new, Edit("TableCell.text", text=_direct_text(old.find("./{*}tr/{*}tc")),
+                                     selection=(18, 21)))
+
+
+@pytest.mark.parametrize("route", ["cell", "bytes"])
+@pytest.mark.parametrize("old,mark,new,expected", [
+    ("화학", "화학", "앞 화학 뒤", (2, 4)),
+    ("가나다", "가", "X가나다", (1, 2)),
+    ("가나다", "다", "가나다X", (2, 3)),
+    ("가나다", "나", "가안\t녕\n!다", (1, 6)),
+    ("가나다", "나다", "가나☆다", (1, 4)),
+])
+def test_range_at_edges_or_across_inline_characters(route, old, mark, new, expected):
+    with HwpxDocument.new() as doc:
+        cell = doc.add_table(1, 1).cell(0, 0)
+        cell.text = old
+        doc.notes.add_memo("별도 본문", paragraph=cell.paragraphs[0], match=mark)
+        data = doc.to_bytes()
+        if route == "cell":
+            cell.text = new
+            output = doc.to_bytes()
+        else:
+            result = fill_cells(data, [{"table_index": 0, "row": 0, "col": 0, "text": new}])
+            assert result.ok and len(result.applied) == 1
+            output = result.data
+    with HwpxDocument.open(output) as reopened:
+        target = reopened.tables[0].cell(0, 0)
+        assert target.text == new
+        assert [m.text for m in reopened.notes.memos] == ["별도 본문"]
+        assert list(_selections(target.element).values()) == [((0, expected[0]), (0, expected[1]))]
+
+
+def test_ambiguous_memo_or_warning_as_error_leaves_the_input_intact():
+    source = MEMO_FILES[0].read_bytes()
+    duplicate = "새 화학Ⅱ와 화학Ⅱ 중 하나"
+    with HwpxDocument.open(source) as doc:
+        cell = doc.tables[0].cell(0, 0)
+        before = ET.tostring(cell.element)
+        with pytest.raises(HwpxValueError) as fault:
+            cell.text = duplicate
+        assert fault.value.code == "table-cell-memo-range-unsupported"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            with pytest.raises(UserWarning, match="memo-range-replaced"):
+                cell.text = "MEMOCHECK89"
+        with pytest.raises(HwpxValueError):
+            cell.set_text("한 줄\n두 줄", split_paragraphs=True)
+        assert before == ET.tostring(cell.element)
+        assert not doc.sections[0].dirty
+    result = fill_cells(source, [{"table_index": 0, "row": 0, "col": 0, "text": duplicate}])
+    assert not result.applied and result.data == source
+    assert [s.reason for s in result.skipped] == ["table-cell-memo-range-unsupported"]
+
+
+def test_two_memos_follow_their_own_words_and_cannot_merge_implicitly():
+    with HwpxDocument.new() as doc:
+        cell = doc.add_table(1, 1).cell(0, 0)
+        cell.text = "첫째 중간 둘째"
+        for word in ("첫째", "둘째"):
+            doc.notes.add_memo(word + " 메모", paragraph=cell.paragraphs[0], match=word)
+        ids = list(_selections(cell.element))
+        cell.text = "A 첫째 중간 둘째 B"
+        assert _selections(cell.element) == {ids[0]: ((0, 2), (0, 4)), ids[1]: ((0, 8), (0, 10))}
+        before = ET.tostring(cell.element)
+        with pytest.raises(HwpxValueError):
+            cell.text = "한 구간"
+        assert ET.tostring(cell.element) == before
+
+
+def test_byte_patch_leaves_memo_bytes_alone_and_does_not_claim_a_refused_fill():
+    from hwpx import _xml_text
+
+    def memo_bytes(data):
+        xml = read_archive_members(data)[SECTION].decode("latin-1")
+        return [xml[a:b] for a, b in _xml_text.element_spans(xml, "fieldBegin") if 'type="MEMO"' in xml[a:b]]
+
+    data = MEMO_FILES[0].read_bytes()
+    request = [{"table_index": 0, "row": 0, "col": 0, "text": "MEMOCHECK89"}]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        result = fill_cells(data, request, fit_max_lines=1)
+    assert result.data == data and not result.applied and result.skipped
+    with pytest.warns(UserWarning, match="memo-range-replaced"):
+        edited = fill_cells(data, request)
+    assert edited.ok and edited.applied
+    assert memo_bytes(data) and memo_bytes(data) == memo_bytes(edited.data)
