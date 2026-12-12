@@ -544,6 +544,12 @@
       "rationale": "Map bookmarks and paired fields to edited paragraph and cell text. Object and byte edits use the same rules."
     },
     {
+      "path": "src/hwpx/oxml/_paragraph_breaks.py",
+      "disposition": "core",
+      "approvedBy": "paragraph-and-cell-structure-edits",
+      "rationale": "Split and join paragraph runs in place while preserving field boundaries, section settings and memo selection across paragraph breaks."
+    },
+    {
       "path": "src/hwpx/oxml/_paragraph_text_edit.py",
       "disposition": "core",
       "approvedBy": "bounded-text-edit-implementation-review",

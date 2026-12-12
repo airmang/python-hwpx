@@ -1524,7 +1524,7 @@ def _split_cell_vertical(table: str, row: int, col: int, sizes: Sequence[int], *
             raise TableStructureError("split_cell_vertical: boundary beyond table rows")
         new_tc = _ss(target, "cellSpan", "rowSpan", sizes[i])
         new_tc = _ss(new_tc, "cellAddr", "rowAddr", boundary)
-        new_tc = _PARA_ID_RE.sub(fresh_id, _empty_cell_like(new_tc))
+        new_tc = _PARA_ID_RE.sub(fresh_id, _empty_split_part(new_tc))
         rows[boundary] = _insert_tc_in_order(rows[boundary], new_tc, col)
     out = _rebuild(prefix, rows, suffix)
     _validate_or_raise(out)
@@ -1592,7 +1592,7 @@ def _split_cell_columns(table: str, row: int, col: int, parts: int, fresh_id: Ca
             return _ss(tc, "cellSpan", "colSpan", index[lines[start + span]] - index[lines[start]])
         pieces = []
         for part in range(parts):
-            piece = _drop_line_caches(tc) if part == 0 else _PARA_ID_RE.sub(fresh_id, _empty_cell_like(tc))
+            piece = _drop_line_caches(tc) if part == 0 else _PARA_ID_RE.sub(fresh_id, _empty_split_part(tc))
             piece = _ss(piece, "cellAddr", "colAddr", index[cuts[part]])
             piece = _ss(piece, "cellSpan", "colSpan", index[cuts[part + 1]] - index[cuts[part]])
             pieces.append(_ss(piece, "cellSz", "width", sizes[part]))
@@ -1639,7 +1639,7 @@ def _split_cell_rows(table: str, row: int, col: int, parts: int, fresh_id: Calla
     opening = re.match(r"<hp:tr\b[^>]*>", rows[last])
     new_rows[last + 1:last + 1] = [(opening.group(0) if opening else "<hp:tr>") + "</hp:tr>"] * added
     for part in range(1, parts):
-        piece = _PARA_ID_RE.sub(fresh_id, _empty_cell_like(target))
+        piece = _PARA_ID_RE.sub(fresh_id, _empty_split_part(target))
         piece = _ss(piece, "cellAddr", "rowAddr", row + part * each)
         piece = _ss(_ss(piece, "cellSpan", "rowSpan", each), "cellSz", "height", sizes[part])
         new_rows[row + part * each] = _insert_tc_in_order(new_rows[row + part * each], piece, col)
@@ -1674,6 +1674,15 @@ def _split_cell(
         for part in [start for start in starts if start >= col][:cols]:
             table = _split_cell_rows(table, row, part, rows, fresh_id)
     return table
+
+
+def _empty_split_part(tc: str) -> str:
+    """Only the original part remains addressable through the cell field name."""
+    part = _empty_cell_like(tc)
+    opening = part[:next(xt.iter_tags(part)).end]
+    if not xt.attributes(opening).get("name"):
+        return part
+    return xt.set_attribute(opening, "name", "") + part[len(opening):]
 
 
 def _empty_cell_like(tc: str) -> str:

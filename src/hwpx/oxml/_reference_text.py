@@ -7,6 +7,7 @@ import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import Any
 
 from ..errors import HwpxValueError
 from ._document_primitives import _HP, _text_element_content
@@ -248,8 +249,61 @@ def plan_cell_edit(
     return _plan(paragraphs, values, shrink)
 
 
+def field_pairs(parent: Any, affected: list[Any]) -> dict[str, str]:
+    """Match direct fields only. A memo's own story is a different coordinate space."""
+    path = f"{_HP}run/{_HP}ctrl/*"
+    begin, end = f"{_HP}fieldBegin", f"{_HP}fieldEnd"
+    keys = {node.get("id" if node.tag == begin else "beginIDRef")
+            for para in affected for node in para.iterfind(path) if node.tag in (begin, end)}
+    if not keys:
+        return {}
+    kinds: dict[str, str] = {}
+    active: set[str] = set()
+    for para in parent.iterfind(f"{_HP}p"):
+        for field in para.iterfind(path):
+            if field.tag not in (begin, end):
+                continue
+            key = field.get("id" if field.tag == begin else "beginIDRef")
+            if key not in keys:
+                continue
+            if not key:
+                raise refuse_range()
+            if field.tag == begin:
+                if key in kinds:
+                    raise refuse_range()
+                kinds[key] = field.get("type", "")
+                active.add(key)
+            elif key in active:
+                active.remove(key)
+            else:
+                raise refuse_range()
+        if any(kinds[key] != "MEMO" for key in active):
+            raise refuse_range()
+    if active:
+        raise refuse_range()
+    return kinds
+
+
 def plan_paragraph_edit(para: ET.Element, value: str) -> list[Change] | None:
-    return _plan([para], [value], False)
+    # After a split the end can be the only control in this paragraph. Find
+    # its partner in the same story before deciding that the text is plain.
+    path = f"{_HP}run/{_HP}ctrl/"
+    starts = {n.get("id") for n in para.iterfind(path + f"{_HP}fieldBegin")}
+    ends = {n.get("beginIDRef") for n in para.iterfind(path + f"{_HP}fieldEnd")}
+    if starts == ends:
+        return _plan([para], [value], False)
+    parent = getattr(para, "getparent", lambda: None)()
+    if parent is None or len(ends - starts) > 1 or len(starts - ends) > 1:
+        raise refuse_range()
+    kinds = field_pairs(parent, [para])
+    incoming = next(iter(ends - starts), None)
+    outgoing = next(iter(starts - ends), None)
+    opened = (incoming, kinds[incoming]) if incoming else None
+    changes, notices, result = _paragraph_changes(para, value, set(), opened)
+    if result != ((outgoing, kinds[outgoing]) if outgoing else None):
+        raise refuse_range()
+    _warn(notices)
+    return changes
 
 
 def _plan(paragraphs: list[ET.Element], values: list[str], shrink: bool) -> list[Change] | None:

@@ -43,6 +43,8 @@ _CASES: dict[str, Callable[[HwpxDocument, Any, Any], object]] = {
     "format_range": lambda d, live, gone: gone.format_range(0, 1, bold=True),
     "alignment": lambda d, live, gone: setattr(gone, "alignment", "CENTER"),
     "run bold": lambda d, live, gone: setattr(gone.runs[0], "bold", True),
+    "split_at": lambda d, live, gone: gone.split_at(1),
+    "merge_with_next": lambda d, live, gone: gone.merge_with_next(),
     "insert_before": lambda d, live, gone: gone.insert_before("z"),
     "insert_after": lambda d, live, gone: gone.insert_after("z"),
     "insert_after (a copy)": lambda d, live, gone: gone.insert_after(),

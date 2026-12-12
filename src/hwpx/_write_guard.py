@@ -548,9 +548,9 @@ WRITES: dict[str, frozenset[str]] = {
         "add_picture add_rectangle add_run add_table alignment char_pr_id_ref clear_content "
         "clear_layout_cache clear_text column_break copy_to delete_range first_line_indent_mm "
         "format_range indent_left_mm indent_right_mm insert_after insert_before insert_text "
-        "keep_lines keep_with_next line_spacing move_after move_before move_range outline_level "
+        "keep_lines keep_with_next line_spacing merge_with_next move_after move_before move_range outline_level "
         "page_break page_break_before para_pr_id_ref remove replace_range set_bullet set_numbering "
-        "spacing_after_pt spacing_before_pt split_run style style_id_ref text widow_orphan"
+        "spacing_after_pt spacing_before_pt split_at split_run style style_id_ref text widow_orphan"
     ),
     "model.Picture": _names(
         "copy_to crop description flip_horizontal flip_vertical move_to numbering_type remove "
@@ -759,6 +759,13 @@ def _section_settings(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) 
                         mark.deep(run)
 
 
+def _next_paragraph(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+    """Joining paragraphs also moves children of the receiver's next sibling."""
+    element = args[0].element
+    if hasattr(element, "getnext") and element.getnext() is not None:
+        mark.deep(element.getnext())
+
+
 def _tracked_changes(mark: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
     """The paragraphs holding a mark of a tracked change, and the paragraph after each (accepting a
     deleted paragraph end joins it): what accepting or rejecting changes writes."""
@@ -926,6 +933,7 @@ REACHES: dict[str, _Reach] = {
     "model.Document.clear_layout_cache": _layout_caches,
     **{f"namespaces.page.{name}": _section_settings for name in WRITES["namespaces.page"]},
     **{f"model.SectionProperties.{name}": _section_settings for name in WRITES["model.SectionProperties"]},
+    "model.Paragraph.merge_with_next": _next_paragraph,
     "namespaces.tracking.accept": _tracked_changes,
     "namespaces.tracking.reject": _tracked_changes,
     **{f"namespaces.tracking.{name}": _indexed_paragraphs for name in ("insert", "delete", "replace", "change")},

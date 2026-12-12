@@ -19,6 +19,32 @@ from ._document_primitives import _HP
 __all__ = ["TableGridCache", "collapse_merged_grid", "cell_out_of_range", "check_merge_range"]
 
 
+def merged_field_name(region: list[ET.Element]) -> str:
+    """Keep one named destination, including when it was on a covered cell."""
+    from ..errors import HwpxValueError
+    from ._reference_text import field_pairs, refuse_range
+
+    # Combining two stories must not bind a loose end to a different cell's
+    # start, or make two independent field pairs share an id.
+    seen: set[str] = set()
+    for cell in region:
+        story = cell.find(f"{_HP}subList")
+        if story is not None:
+            fields = field_pairs(story, story.findall(f"{_HP}p"))
+            if seen.intersection(fields):
+                raise refuse_range()
+            seen.update(fields)
+
+    names = {name for cell in region if (name := cell.get("name"))}
+    if len(names) > 1:
+        raise HwpxValueError(
+            "The cells have distinct field names that cannot share one destination.",
+            code="table-cell-name-conflict",
+            suggestion="Clear or rename the conflicting cell fields before merging.",
+        )
+    return next(iter(names), "")
+
+
 def cell_out_of_range(row: int, col: int, rows: int, cols: int) -> Exception:
     """The error for cell coordinates outside a *rows* x *cols* table (an ``IndexError`` too)."""
 

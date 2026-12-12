@@ -1327,6 +1327,25 @@ class ParagraphFormats:
 
         apply_paragraph_style(self, value)
 
+    def split_at(self, offset: int) -> HwpxOxmlParagraph:
+        """Start a new paragraph at a character offset and return the right paragraph.
+
+        The original keeps its id and page settings. Memo selections may span the
+        break. A split inside another field or an unsupported object is refused.
+        """
+        from ._paragraph_breaks import split_at
+
+        return split_at(cast("HwpxOxmlParagraph", self), offset)
+
+    def merge_with_next(self) -> HwpxOxmlParagraph:
+        """Append the next sibling's runs without a separator and return this paragraph.
+
+        This paragraph keeps its formatting. The removed paragraph is no longer live.
+        """
+        from ._paragraph_breaks import merge_with_next
+
+        return merge_with_next(cast("HwpxOxmlParagraph", self))
+
     def split_run(self, offset: int) -> "HwpxOxmlRun":
         """Make character *offset* (``0 < offset < len(paragraph.text)``) a run boundary
         and return the run that starts there.
@@ -1587,7 +1606,7 @@ def install_detached_guard() -> None:
         HwpxOxmlParagraph, *paragraph,
         methods=(
             # a paragraph beside it
-            "insert_before", "insert_after",
+            "insert_before", "insert_after", "split_at", "merge_with_next",
             # marks and objects the document counts (ids, z-order, doc.text.highlights ...)
             "add_highlight", "add_table", "add_rectangle", "add_ellipse", "add_line", "add_equation", "add_arc",
             "add_polygon", "add_curve", "add_container", "add_date_field",  # add_shape, add_control: in them

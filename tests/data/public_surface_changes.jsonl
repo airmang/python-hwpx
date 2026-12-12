@@ -844,3 +844,5 @@
 {"date": "2026-12-11", "version": "0+unknown", "kind": "additive", "change": "doc.open: 인자 생김 password", "reason": "문서 암호가 걸린 HWPX 읽기: HwpxDocument.open(password=)와 그 실패를 알리는 HwpxEncryptionError (7.x 추가 기능)"}
 {"date": "2026-12-11", "version": "0+unknown", "kind": "additive", "change": "hwpx.errors.HwpxEncryptionError: 생김", "reason": "문서 암호가 걸린 HWPX 읽기: HwpxDocument.open(password=)와 그 실패를 알리는 HwpxEncryptionError (7.x 추가 기능)"}
 {"date": "2026-12-12", "version": "7.3.1", "kind": "additive", "change": "doc.tables.fix_page_overflow: 인자 생김 scope", "reason": "doc.save()는 표를 바꾸지 않고 경고만 하므로, 이번 편집으로 쪽을 넘게 된 표만 고치는 fix_page_overflow(scope=\"edited\") (받은 문서에서 원래 잘리던 표는 보존)"}
+{"date": "2026-12-12", "version": "7.3.1", "kind": "additive", "change": "model.Paragraph.merge_with_next: 계약에 생김", "reason": "문단 경계를 옮길 때 선택 범위와 필드의 대상을 보존하는 두 문단 편집 메서드를 추가한다."}
+{"date": "2026-12-12", "version": "7.3.1", "kind": "additive", "change": "model.Paragraph.split_at: 계약에 생김", "reason": "문단 경계를 옮길 때 선택 범위와 필드의 대상을 보존하는 두 문단 편집 메서드를 추가한다."}
