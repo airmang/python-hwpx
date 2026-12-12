@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import warnings
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
@@ -11,10 +12,15 @@ from itertools import pairwise
 from typing import Any
 
 from ..errors import HwpxValueError
-from ._document_primitives import _HP, _text_element_content
-from ._paragraph_text_edit import set_text_with_tabs
+from ._document_primitives import _HP, _TEXT_INLINE_ATOMS, _text_element_content
+from ._paragraph_text_edit import sanitize_keeping_tabs, set_text_with_tabs, text_marks_as_elements
 
 _FIELDS = {"MEMO", "BOOKMARK", "HYPERLINK", "CLICK_HERE"}
+
+
+_PENS = {f"{_HP}markpenBegin", f"{_HP}markpenEnd"}
+_TRACKING = {f"{_HP}{name}" for name in ("insertBegin", "insertEnd", "deleteBegin", "deleteEnd")}
+_ATOMS = {f"{_HP}{name}": atom for name, atom in _TEXT_INLINE_ATOMS.items()}
 
 
 def _references(para: ET.Element) -> set[str]:
@@ -24,6 +30,9 @@ def _references(para: ET.Element) -> set[str]:
             kinds.add("point")
         elif mark.tag == f"{_HP}fieldBegin" and mark.get("type") in _FIELDS:
             kinds.add(mark.attrib["type"])
+    for child in para.iterfind(f"{_HP}run/{_HP}t/*"):
+        if child.tag in _PENS or child.tag in _TRACKING:
+            kinds.add("highlight" if child.tag in _PENS else "tracking")
     return kinds
 
 
@@ -48,6 +57,7 @@ class Change:
     value: str
     # Insert a missing text slot before (-1) or after (+1) a control.
     side: int = 0
+    marks: tuple[tuple[int, ET.Element], ...] = ()
 
 
 def _replacement(old: str, new: str) -> tuple[int, int, int]:
@@ -92,6 +102,73 @@ def _project(old: str, new: str, a: int, b: int, edit: tuple[int, int, int]) -> 
     return start, end, "memo-range-replaced" if left < a or right > b else ""
 
 
+def _protect_tracking(nodes: list[ET.Element], changes: list[Change]) -> None:
+    """Compare the text between tracking marks, including runs without a mark."""
+    edits = {edit.node: edit for edit in changes}
+    active = set()
+    for node in nodes:
+        edit = edits.get(node)
+        old = _text_element_content(node)
+        new = edit.value if edit else old
+        projected = {mark: pos for pos, mark in edit.marks} if edit else {}
+        offset = len(node.text or "")
+        before = after = 0
+        for mark in node:
+            if mark.tag in _TRACKING:
+                pos = projected.get(mark, offset)
+                if active and old[before:offset] != new[after:pos]:
+                    raise _tracking_error()
+                key = (mark.tag.removesuffix("Begin").removesuffix("End"), mark.get("Id"), mark.get("TcId"))
+                if mark.tag.endswith("Begin") and key not in active:
+                    active.add(key)
+                elif mark.tag.endswith("End") and key in active:
+                    active.remove(key)
+                else:
+                    raise _tracking_error()
+                before, after = offset, pos
+            offset += len(_ATOMS.get(mark.tag, "")) + len(mark.tail or "")
+        if active and old[before:] != new[after:]:
+            raise _tracking_error()
+    if active or any(edit.side for edit in changes):
+        raise _tracking_error()
+
+
+def _tracking_error() -> HwpxValueError:
+    return HwpxValueError(
+        "The edit would rewrite tracked text or separate its marks.",
+        code="paragraph-range-splits-mark",
+        suggestion="Accept or reject the tracked change before editing its text.",
+    )
+
+
+def _inline_marks(node: ET.Element, old: str, new: str) -> Iterator[tuple[int, ET.Element]]:
+    """Keep both ends even when the other end lives in an unchanged run."""
+    if not len(node):
+        return
+    left, right, stop = _replacement(old, new)
+    offset = len(node.text or "")
+    previous = 0
+    for child in node:
+        if child.tag in _PENS or child.tag in _TRACKING:
+            if offset == left == right and child.tag.endswith("Begin"):
+                position = stop
+            elif offset <= left:
+                position = offset
+            elif offset >= right:
+                position = offset + stop - right
+            else:
+                position = min(offset, stop)
+            if position < previous:
+                raise refuse_range()
+            previous = position
+            yield position, child
+        elif child.tag in _ATOMS:
+            offset += len(_ATOMS[child.tag])
+        else:
+            raise refuse_range()
+        offset += len(child.tail or "")
+
+
 def _styled_changes(nodes: list[tuple[ET.Element, ET.Element]], new: str) -> list[Change]:
     """Keep unchanged text with its run. Replaced characters inherit the
     corresponding old style, surplus characters the last replaced style."""
@@ -114,7 +191,7 @@ def _styled_changes(nodes: list[tuple[ET.Element, ET.Element]], new: str) -> lis
             new_end = min(old_end, stop)
         value = new[new_start:new_end]
         if value != part:
-            changes.append(Change(run, node, value))
+            changes.append(Change(run, node, value, marks=tuple(_inline_marks(node, part, value))))
         new_start = new_end
     return changes
 
@@ -127,7 +204,10 @@ def _separate_edits(
     When the original phrases survive, let the normal projection follow
     them rather than treating a change in surrounding text as a fill.
     """
-    if len(ranges) < 2 or any(kind == "point" or a == b or old[a:b] in new for kind, a, b in ranges):
+    if len(ranges) < 2 or any(
+        kind == "point" or (a == b and kind != "CLICK_HERE") or (a != b and old[a:b] in new)
+        for kind, a, b in ranges
+    ):
         return []
     head = old[:ranges[0][1]]
     tail = old[ranges[-1][2]:]
@@ -135,17 +215,51 @@ def _separate_edits(
         return []
     start = len(head)
     parts = []
-    for (_, _, end), (_, following, _) in pairwise(ranges):
+    for (kind, _, end), (_, following, _) in pairwise(ranges):
         gap = old[end:following]
         if not gap.strip() or old.find(gap) != old.rfind(gap):
             return []
         pos = new.find(gap)
-        if pos <= start or pos != new.rfind(gap):
+        if pos < start or (pos == start and kind != "CLICK_HERE") or pos != new.rfind(gap):
             return []
         parts.append((start, pos))
         start = pos + len(gap)
     stop = len(new) - len(tail)
-    return [*parts, (start, stop)] if start < stop else []
+    if start > stop or (start == stop and ranges[-1][0] != "CLICK_HERE"):
+        return []
+    return [*parts, (start, stop)]
+
+
+def _single_form(
+    old: str, new: str, a: int, b: int, edit: tuple[int, int, int], notices: set[str],
+) -> tuple[int, int]:
+    """Prefer a fill between two stable labels, then a surviving value."""
+    head, tail = old[:a], old[b:]
+    if (len(new) >= len(head) + len(tail) and new.startswith(head) and new.endswith(tail)
+            and (a == b or old[a:b] not in new or new == old)):
+        # A leading space in the fill can also start the following label.
+        return a, len(new) - len(tail)
+    if new == old[a:b]:
+        return 0, len(new)
+    start, end, notice = _project(old, new, a, b, edit)
+    if notice == "memo-range-replaced" or (a == b and edit[0] <= a <= edit[1]):
+        # Whole-cell assignment can consume the label as well as the
+        # placeholder. Keep any surviving label outside the field.
+        left = len(head) if new.startswith(head) else 0
+        right = len(new) - len(tail) if new.endswith(tail) else len(new)
+        if tail and not new.endswith(tail) and head and new.startswith(head):
+            # A changed suffix can still have a unique delimiter, as in
+            # "Name: Kim (signature)" -> "Name: Lee (seal)".
+            separator = re.match(r"[\W_]+", tail)
+            if separator is not None and new.count(separator[0], left) == 1:
+                right = new.index(separator[0], left)
+            elif edit[1] < len(old):
+                raise refuse_range()
+            notices.add("ref-form-range-replaced")
+        if left > right:
+            raise refuse_range()
+        return left, right
+    return start, end
 
 
 def _paragraph_changes(
@@ -171,6 +285,12 @@ def _paragraph_changes(
             # Section and column settings precede the first body text.
             if not size and not controls and (node.tag == f"{_HP}secPr" or
                     (node.tag == f"{_HP}ctrl" and len(node) == 1 and node[0].tag == f"{_HP}colPr")):
+                continue
+            if node.tag in (f"{_HP}equation", f"{_HP}pic") and not opened:
+                # The object itself stays in its run, like a point anchor.
+                ranges.append(("point", size, size))
+                controls.append((run, node))
+                slots.append([])
                 continue
             if node.tag != f"{_HP}ctrl" or len(node) != 1:
                 raise refuse_range()
@@ -200,9 +320,12 @@ def _paragraph_changes(
     separate = _separate_edits(old, new, ranges)
     for index, (kind, a, b) in enumerate(ranges):
         if kind == "point" and edit[0] < a < edit[1]:
-            raise refuse_range()  # both sides of the mark disappeared
+            notices.add("ref-position-replaced")
         if separate:
             start, end = separate[index]
+            notice = ""
+        elif kind == "CLICK_HERE" and len(ranges) == 1 and not continued and not opened:
+            start, end = _single_form(old, new, a, b, edit, notices)
             notice = ""
         elif kind == "CLICK_HERE" and a == b == edit[0] == edit[1]:
             start, end, notice = a, edit[2], ""
@@ -238,6 +361,8 @@ def _paragraph_changes(
         # Preserve runs and inline marks byte-for-byte in unchanged slots.
         if nodes:
             changes.extend(_styled_changes(nodes, value))
+    if changes and any(c.tag in _TRACKING for c in para.iterfind(f"{_HP}run/{_HP}t/*")):
+        _protect_tracking([node for slot in slots for _, node in slot], changes)
     return changes, notices, opened
 
 
@@ -287,7 +412,7 @@ def check_move(parent: Any, position: int, destination: Any, gap: int) -> None:
     Positions and insertion gaps are both measured before the move."""
     for holder in (parent,) if parent is destination else (parent, destination):
         for start, end, kind, _ in _spans(holder):
-            if kind not in {"MEMO", "CLICK_HERE", "HYPERLINK", "CROSSREF"}:
+            if kind not in {"MEMO", "CLICK_HERE", "HYPERLINK", "CROSSREF", "BOOKMARK"}:
                 continue
             if holder is parent and position in (start, end):
                 raise refuse_range()
@@ -333,6 +458,7 @@ def field_pairs(parent: Any, affected: list[Any]) -> dict[str, str]:
 
 
 def plan_paragraph_edit(para: ET.Element, value: str) -> list[Change] | None:
+    value = sanitize_keeping_tabs(value)
     # After a split the end can be the only control in this paragraph. Find
     # its partner in the same story before deciding that the text is plain.
     path = f"{_HP}run/{_HP}ctrl/"
@@ -358,6 +484,14 @@ def _plan(paragraphs: list[ET.Element], values: list[str], shrink: bool) -> list
     kinds = {kind for p in paragraphs for kind in _references(p)}
     if not kinds:
         return None
+    if kinds == {"highlight"}:
+        # A plain multi-line fill clears unused paragraphs and keeps excess
+        # lines in the last one. Highlight marks stay with their own runs.
+        if len(values) < len(paragraphs):
+            values = values + [""] * (len(paragraphs) - len(values))
+        elif len(values) > len(paragraphs):
+            last = len(paragraphs) - 1
+            values = [*values[:last], "\n".join(values[last:])]
     changes: list[Change] = []
     notices: set[str] = set()
     ids: set[str] = set()
@@ -369,7 +503,7 @@ def _plan(paragraphs: list[ET.Element], values: list[str], shrink: bool) -> list
             edits, alerts, opened = _paragraph_changes(para, line, ids, opened)
             changes.extend(edits)
             notices.update(alerts)
-        if opened or (changes and shrink):
+        if opened or (changes and shrink and kinds != {"highlight"}):
             raise refuse_range()
     except HwpxValueError as exc:
         if kinds == {"MEMO"} and exc.code == "ref-text-range-unsupported":
@@ -379,12 +513,17 @@ def _plan(paragraphs: list[ET.Element], values: list[str], shrink: bool) -> list
     return changes
 
 
+_NOTICE_TEXT = {
+    "memo-range-empty": "The selected text was deleted. The memo remains at the deletion point.",
+    "memo-range-replaced": "The memo now covers the replacement. Its original wording and context were removed.",
+    "ref-form-range-replaced": "The form value and its surrounding text changed. Check the field boundary.",
+    "ref-position-replaced": "The anchor now follows the replacement.",
+}
+
+
 def _warn(notices: set[str]) -> None:
     for notice in sorted(notices):
-        detail = ("The selected text was deleted. The memo remains at the deletion point."
-                  if notice == "memo-range-empty" else
-                  "The memo now covers the replacement. Its original wording and context were removed.")
-        warnings.warn(f"{notice} {detail}", UserWarning, stacklevel=4)
+        warnings.warn(f"{notice} {_NOTICE_TEXT[notice]}", UserWarning, stacklevel=4)
 
 
 def apply_changes(changes: list[Change], *, preserve_format: bool) -> None:
@@ -394,6 +533,16 @@ def apply_changes(changes: list[Change], *, preserve_format: bool) -> None:
             node = change.run.makeelement(f"{_HP}t", {})
             index = list(change.run).index(change.node)
             change.run.insert(index + int(change.side > 0), node)
-        set_text_with_tabs(node, change.value)
+        if change.marks:
+            for child in list(node):
+                node.remove(child)
+            node.text = change.value[:change.marks[0][0]]
+            for i, (offset, mark) in enumerate(change.marks):
+                end = change.marks[i + 1][0] if i + 1 < len(change.marks) else len(change.value)
+                mark.tail = change.value[offset:end]
+                node.append(mark)
+            text_marks_as_elements(node)
+        else:
+            set_text_with_tabs(node, change.value)
         if not preserve_format and change.value:
             change.run.set("charPrIDRef", "0")

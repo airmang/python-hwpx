@@ -249,7 +249,7 @@ _P_OPEN_TAG_RE = re.compile(rb"<(?P<prefix>(?:[A-Za-z_][\w.-]*:)?)p\b[^>]*>")
 
 
 def _reference_cell_edits(
-    cell: bytes, text: str, scope: Mapping[str, str], *, fit: bool,
+    cell: bytes, text: str, scope: Mapping[str, str], *, fit_runs: list[tuple[int, int]] | None,
 ) -> tuple[list[tuple[int, int, bytes]], str] | None:
     """Share the range plan with TableCell, but splice the original bytes.
 
@@ -270,7 +270,7 @@ def _reference_cell_edits(
     sublist = root.find(f"{_HP}subList")
     if sublist is None:
         raise refuse_range()
-    changes = plan_cell_edit(sublist, text, shrink=fit)
+    changes = plan_cell_edit(sublist, text, shrink=fit_runs is not None)
     if changes is None:
         return None
     original = "\n".join(
@@ -283,18 +283,33 @@ def _reference_cell_edits(
     # including nested content. Latin-1 keeps string and byte offsets equal.
     xml = cell.decode("latin-1")
     spans = {}
-    for name in ("t", "ctrl", "linesegarray"):
+    names = {mark.tag.rpartition("}")[2] for change in changes for _, mark in change.marks}
+    names.update(change.node.tag.rpartition("}")[2] for change in changes if change.side)
+    if fit_runs is not None:
+        names.add("run")
+    for name in sorted(names | {"t", "ctrl", "linesegarray"}):
         nodes = [n for n in root.iter() if n.tag.rpartition("}")[2] == name]
         offsets = xt.element_spans(xml, name)
         if len(nodes) != len(offsets):
             raise refuse_range()
         spans.update(zip(nodes, offsets))
+    if fit_runs is not None:
+        for run in {change.run for change in changes if change.value}:
+            start, end = spans[run]
+            fit_runs.append((start, next(xt.iter_tags(xml, start, end)).end))
     edits = []
     for change in changes:
         start, end = spans[change.node]
         tag = next(xt.iter_tags(xml, start, end))
         prefix = (tag.prefix + ":" if tag.prefix else "").encode("latin-1")
-        content = _escaped_text(change.value, prefix)
+        chunks = []
+        prev = 0
+        for offset, mark in change.marks:
+            chunks.append(_escaped_text(change.value[prev:offset], prefix))
+            chunks.append(cell[slice(*spans[mark])])
+            prev = offset
+        chunks.append(_escaped_text(change.value[prev:], prefix))
+        content = b"".join(chunks)
         closing = b"</" + prefix + b"t>"
         if change.side:
             pos = start if change.side < 0 else end
@@ -945,18 +960,29 @@ def fill_cells(
             shrink: tuple[str, str] | None = None
             target = mx or fit_max_lines
             reference_edits = None
-            if b"fieldBegin" in cell_bytes or b"bookmark" in cell_bytes:
+            fit_runs: list[tuple[int, int]] = []
+            if any(key in cell_bytes for key in (
+                b"fieldBegin", b"bookmark", b"markpen", b"insertBegin", b"insertEnd", b"deleteBegin", b"deleteEnd",
+            )):
                 try:
-                    reference_edits = _reference_cell_edits(cell_bytes, text, section_scope, fit=bool(target))
+                    reference_edits = _reference_cell_edits(
+                        cell_bytes, text, section_scope, fit_runs=fit_runs if target else None,
+                    )
                 except HwpxValueError as exc:
                     skipped.append(CellSkipped(section_path, ti, row, col, exc.code))
                     continue
-            if reference_edits is None and target and header_xml is not None and text.strip():
+            if (reference_edits is None or fit_runs) and target and header_xml is not None and text.strip():
                 res = _shrunk_font_id(header_xml, table, cell_bytes, text, target, min_font_pt, charpr_cache)
                 if res is not None:
                     header_xml, base_id, new_id = res
                     header_changed = True
                     shrink = (base_id, new_id)
+                    if reference_edits is not None:
+                        for start, end in fit_runs:
+                            opening = cell_bytes[start:end].decode("latin-1")
+                            if xt.attributes(opening).get("charPrIDRef") == base_id:
+                                changed = xt.set_attribute(opening, "charPrIDRef", new_id)
+                                reference_edits[0].append((start, end, changed.encode("latin-1")))
             # Replace the WHOLE cell's own visible text with `text` (stale multi-line
             # template content — e.g. stacked 성취기준 codes — does not survive);
             # a nested table in the cell keeps its bytes (_cell_text_edits).

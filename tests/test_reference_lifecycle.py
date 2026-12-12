@@ -297,3 +297,15 @@ def test_missing_bookmark_is_reported_at_the_master_page_link():
         missing = [(f.part, f.where["target"]) for f in after.findings
                    if f.code == "reference-target-missing"]
         assert missing == [(page.part_name, "가운데")]
+
+
+def test_range_bookmark_start_cannot_move_past_its_end():
+    with HwpxDocument.open(FORM) as doc:
+        ps = doc.paragraphs
+        mark = ps[2].element.find("./{*}run/{*}ctrl/{*}fieldBegin")
+        mark.set("type", "BOOKMARK")
+        before = ET.tostring(doc.sections[0].element)
+        with pytest.raises(HwpxValueError) as exc:
+            ps[2].move_after(ps[5])
+        assert exc.value.code == "ref-text-range-unsupported"
+        assert ET.tostring(doc.sections[0].element) == before
