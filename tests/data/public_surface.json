@@ -129,7 +129,7 @@
    "all": {"kind": "property", "settable": false, "returns": "tuple[Table, ...]"},
    "delete_columns": {"kind": "method", "params": [["table", "P", false], ["cols", "P", false]], "returns": "None"},
    "delete_rows": {"kind": "method", "params": [["table", "P", false], ["rows", "P", false]], "returns": "None"},
-   "fix_page_overflow": {"kind": "method", "params": [], "returns": "tuple[Table, ...]"},
+   "fix_page_overflow": {"kind": "method", "params": [["scope", "K", true]], "returns": "tuple[Table, ...]"},
    "insert_columns": {"kind": "method", "params": [["table", "P", false], ["ref_col", "P", false], ["count", "P", true], ["side", "K", true], ["copy_content", "K", true]], "returns": "None"},
    "insert_rows": {"kind": "method", "params": [["table", "P", false], ["ref_row", "P", false], ["count", "P", true], ["side", "K", true], ["copy_content", "K", true]], "returns": "None"},
    "map": {"kind": "method", "params": [], "returns": "TableMapResult"},
