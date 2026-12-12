@@ -45,6 +45,7 @@ class Row:
     mark: str = ""
     link: str = ""
     cross: str = ""
+    contents: bool = False
     image: str = ""
     table: tuple[str, ...] = ()
     equation: str = ""
@@ -86,12 +87,28 @@ def read_row(para, role):
             row = replace(row, mark=name)
         elif kind == "HYPERLINK":
             require("label", role, "이동", display)
-            row = replace(row, link=values["Command"])
+            command = values["Command"]
+            require("link-name", role, "#" + command[1:].split(";")[0], name)
+            row = replace(row, link=command)
         elif kind == "CROSSREF":
+            contents = values["RefContentType"] == "OBJECT_TYPE_CONTENTS"
             require(
-                "cross-command", role, values["RefPath"] + "6;0;0;0;", values["Command"]
+                "cross-content",
+                role,
+                "OBJECT_TYPE_CONTENTS" if contents else "OBJECT_TYPE_PAGE",
+                values["RefContentType"],
             )
-            row = replace(row, cross=values["RefPath"])
+            require(
+                "cross-link",
+                role,
+                "true" if contents else "false",
+                values["RefHyperLink"],
+            )
+            suffix = "6;2;1;0;" if contents else "6;0;0;0;"
+            require(
+                "cross-command", role, values["RefPath"] + suffix, values["Command"]
+            )
+            row = replace(row, cross=values["RefPath"], contents=contents)
         else:
             raise Mismatch("field-type", role, "known field", kind)
     return row
@@ -153,6 +170,8 @@ def advance(rows, step, inputs):
                 result[role] = row
     elif op == "replace" and (row.memo or role == "last") and value:
         result[role] = replace(row, text=value)
+    elif op == "insert-at-mark" and role == "mark" and value:
+        result[role] = replace(row, text=row.text[:5] + value + row.text[5:])
     elif op == "swap" and row.image and not value:
         result[role] = replace(row, image=hashlib.sha256(inputs.png).hexdigest())
     elif op == "delete" and role not in ROLES[:-1] and value in ("batch", "single"):
@@ -161,8 +180,15 @@ def advance(rows, step, inputs):
         result[role] = replace(
             row, text=row.text + "이동", link=f"?{rows['mark'].mark};0;0;0;"
         )
-    elif op == "cross" and role == "cross" and not row.cross and not value:
-        result[role] = replace(row, cross=f"?{rows['mark'].mark};")
+    elif (
+        op == "cross"
+        and role == "cross"
+        and not row.cross
+        and value in ("", "contents")
+    ):
+        result[role] = replace(
+            row, cross=f"?{rows['mark'].mark};", contents=bool(value)
+        )
     elif op == "rename" and role == "mark" and value:
         result[role] = replace(row, mark=value)
         if rows["link"].link:
@@ -182,13 +208,19 @@ def generate(seed):
     text = f"수정한 문단 {seed}"
     profile = seed % 4
     if profile == 0:
+        references = [Step("cross", "cross")]
+        if seed % 8 == 4:
+            references = [
+                Step("cross", "cross", "contents"),
+                Step("insert-at-mark", "mark", "추가"),
+            ]
         chains = [
             [
                 Step("copy", "a", "memo"),
                 Step("move", "a", anchor),
                 Step("replace", "a", text),
             ],
-            [Step("cross", "cross"), Step("rename", "mark", f"위치{seed}")],
+            [*references, Step("rename", "mark", f"위치{seed}")],
             [Step("link", "link")],
             [Step("delete", "last", delete)],
         ]
@@ -252,7 +284,7 @@ def verify(data, rows):
     ids, numbers, bodies = set(), set(), set()
     for (role, expected), para in zip(rows.items(), paras, strict=True):
         actual = read_row(para, role)
-        for name in ("text", "memo", "mark", "link", "cross"):
+        for name in ("text", "memo", "mark", "link", "cross", "contents"):
             require(name, role, getattr(expected, name), getattr(actual, name))
         for name, tag in (("image", "pic"), ("equation", "equation"), ("table", "tbl")):
             require(

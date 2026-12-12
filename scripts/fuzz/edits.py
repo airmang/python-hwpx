@@ -88,6 +88,10 @@ def _apply(doc, rows, step, inputs, seed):
         ps[role].move_after(ps[value])
     elif op == "replace":
         ps[role].text = value
+    elif op == "insert-at-mark":
+        paragraph = ps[role]
+        offset = doc.refs.bookmarks[0].offset
+        paragraph.text = paragraph.text[:offset] + value + paragraph.text[offset:]
     elif op == "swap":
         pictures = [key for key, row in rows.items() if row.image]
         doc.media.replace_picture(inputs.png, "png", index=pictures.index(role))
@@ -100,7 +104,10 @@ def _apply(doc, rows, step, inputs, seed):
     elif op == "link":
         ps[role].add_hyperlink("#" + rows["mark"].mark, "이동")
     elif op == "cross":
-        doc.refs.add_cross_reference(rows["mark"].mark, paragraph=ps[role])
+        options = (
+            {"content_type": "OBJECT_TYPE_CONTENTS", "hyperlink": True} if value else {}
+        )
+        doc.refs.add_cross_reference(rows["mark"].mark, paragraph=ps[role], **options)
     elif op == "rename":
         doc.refs.bookmarks[0].rename(value)
     else:

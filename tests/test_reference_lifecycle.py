@@ -243,3 +243,57 @@ def test_reordering_an_interior_paragraph_keeps_it_inside_its_form():
         ps[3].move_after(ps[4])
         with HwpxDocument.open(doc.to_bytes()) as saved:
             assert saved.fields.all[0].value == "첫 줄\n\n가운데 문단\n끝 앞"
+
+
+def test_insertion_exactly_at_a_bookmark_keeps_it_before_the_inserted_text():
+    with HwpxDocument.open(BOOKMARK) as doc:
+        paragraph = doc.paragraphs[1]
+        text, [point] = _references(paragraph.element)
+        offset = point[4]
+        paragraph.text = text[:offset] + "추가" + text[offset:]
+        data = doc.to_bytes()
+    saved = ET.fromstring(read_archive_members(data)[SECTION]).findall("./{*}p")[1]
+    actual, [mark] = _references(saved)
+    assert actual == text[:offset] + "추가" + text[offset:]
+    assert mark == point
+
+
+@pytest.mark.parametrize("terminator", [";", ""])
+def test_rename_keeps_the_link_name_and_nondefault_cross_reference_options(terminator):
+    with HwpxDocument.open(BOOKMARK) as doc:
+        host = doc.paragraphs[2]
+        host.add_hyperlink("#가운데", "이동")
+        cross = doc.refs.add_cross_reference(
+            "가운데", paragraph=host, content_type="OBJECT_TYPE_CONTENTS", hyperlink=True,
+        )
+        # The reader also accepts RefPath without a trailing delimiter.
+        cross.element.find("./{*}parameters/*[@name='RefPath']").text = "?가운데" + terminator
+        before = doc.to_bytes()
+    with HwpxDocument.open(before) as doc:
+        doc.refs.bookmarks[0].rename("목표")
+        data = doc.to_bytes()
+    saved = ET.fromstring(read_archive_members(data)[SECTION]).findall("./{*}p")[2]
+    _, [link, cross] = _references(saved)
+    assert link[1] == "#목표"
+    assert dict(link[3])["Command"] == "?목표;0;0;0;"
+    params = dict(cross[3])
+    assert params["RefPath"] == "?목표" + terminator
+    assert params["Command"] == "?목표;6;2;1;0;"
+    assert (params["RefContentType"], params["RefHyperLink"]) == ("OBJECT_TYPE_CONTENTS", "true")
+
+
+def test_missing_bookmark_is_reported_at_the_master_page_link():
+    from hwpx.tools.check import check
+
+    with HwpxDocument.open(BOOKMARK) as doc:
+        page = doc.parts.add_master_page(text="바탕쪽", section=0)
+        page.paragraphs[0].add_hyperlink("#가운데", "이동")
+        before = check(doc.to_bytes())
+        assert before.complete
+        assert not [f for f in before.findings if f.code == "reference-target-missing"]
+        doc.refs.bookmarks[0].remove()
+        after = check(doc.to_bytes())
+        assert after.complete
+        missing = [(f.part, f.where["target"]) for f in after.findings
+                   if f.code == "reference-target-missing"]
+        assert missing == [(page.part_name, "가운데")]

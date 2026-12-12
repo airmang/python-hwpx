@@ -21,7 +21,7 @@ def inputs():
     return Inputs()
 
 
-@pytest.mark.parametrize("seed", [0, 1, 2, 3, 57, 58])
+@pytest.mark.parametrize("seed", [0, 1, 2, 3, 4, 57, 58])
 def test_generated_sequences_are_deterministic_and_replay_cleanly(
     inputs, seed, tmp_path
 ):

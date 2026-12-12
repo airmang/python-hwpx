@@ -286,3 +286,28 @@ def test_numbered_links_do_not_reinterpret_other_target_types_as_paragraph_ids()
         paths.append(path)
     _follow_paragraph_links([paragraph], [(paragraph, "12")], [(table, "12")])
     assert [p.text for p in paths] == ["?#21;", "?#22;", "?#12;", "?#12;"]
+
+
+def test_imported_memo_command_and_parameter_share_the_new_shape():
+    with HwpxDocument.open(MEMOS) as source, HwpxDocument.open(MEMOS) as target:
+        shape = source.styles.ensure_memo_shape(fill_color="#FEDCBA")
+        other = target.styles.ensure_memo_shape(fill_color="#123456")
+        assert shape == other
+        # The fixture uses the default sentinel. Supply an explicit field override.
+        params = {n.get("name"): n for n in source.paragraphs[1].element.findall(
+            ".//{*}fieldBegin/{*}parameters/*")}
+        params["MemoShapeIDRef"].text = shape
+        params["Command"].text = params["Command"].text.replace("MEMO/65535/", f"MEMO/{shape}/")
+        source.sections[0].mark_dirty()
+        with HwpxDocument.open(source.to_bytes()) as prepared:
+            index, _ = transfer(target, prepared, "paragraph", 1)
+        data = target.to_bytes()
+    saved = ET.fromstring(read_archive_members(data)[SECTION]).findall("./{*}p")[index]
+    _, [memo] = _references(saved)
+    values = dict(memo[3])
+    new_id = values["MemoShapeIDRef"]
+    assert new_id != other
+    assert values["Command"].split("/")[1] == new_id
+    with HwpxDocument.open(data) as merged:
+        assert merged.styles.memo_shapes[other].fill_color == "#123456"
+        assert merged.styles.memo_shapes[new_id].fill_color == "#FEDCBA"

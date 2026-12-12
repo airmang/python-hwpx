@@ -17,11 +17,14 @@ Each replay starts from the original fixture bytes with a fixed clock and
 seeded IDs. A digest covers the schema, seed, input hashes and operations.
 Changing the input files or modifying a recorded plan invalidates the replay.
 
-Each generated history interleaves nine operations. It includes copying an
+Each generated history interleaves nine or ten operations. It includes copying an
 external paragraph, moving, replacing and deleting content, saving and
 continuing, and saving and reopening. The four families exercise bookmarks
 and cross references, shared pictures, memo selections, and tables with
-equations. Some plans also try to copy half of a spanning form. That call must
+equations. Histories with `seed % 8 == 4` also insert text at
+a bookmark and rename it after creating a clickable contents reference.
+Previously recorded plans replay their stored operations. Some plans also
+try to copy half of a spanning form. That call must
 refuse with the expected code and leave the document unchanged.
 
 The independent model predicts paragraph order and content by role. At save
@@ -60,10 +63,39 @@ arguments and inputs. It does not shrink XML, strings or the source file.
 For a confirmed regression, copy the reduced plan to
 `tests/fixtures/edit_histories/` and register it in
 `test_regressions_extracted_from_old_engines`. The regular pytest run also
-executes six generated histories. On failure it prints the reduced plan, or
+executes seven generated histories. On failure it prints the reduced plan, or
 the original if the failure could not be confirmed.
 
 To cover another operation, add its prerequisites and prediction in
 `edit_model.advance`, its public API call in `edits._apply`, and a chain in
 `edit_model.generate`. Extend the saved-data checks and include a negative
 control for any new preservation rule.
+
+## Testing the checks with engine mutations
+
+Run this slower experiment explicitly. Use a fresh output directory.
+
+```sh
+PYTHONPATH=src:. python -m scripts.fuzz.mutations --out build/edit-mutations --jobs 4
+```
+
+The runner tests a clean copy first. Each worker then copies the engine,
+changes one expression, compiles the module and checks the path and SHA-256
+of the module it imports. It runs the seven generated histories once each
+without reduction, plus the reference, transfer, lifecycle and structure
+tests and the memo and range cases from the table suite. The regular pytest
+run checks the mutation catalogue and scoring rules without launching this
+campaign. When moving engine code, update any stale mutation sites.
+
+Read `report.json` alongside the per-mutation pytest logs. The report records
+the baseline node IDs, history input hashes, each source change, failing
+expectations, other exceptions and per-seed outcomes. A mutation is
+`killed` when a test expectation fails or a history reports a semantic
+mismatch. An unexpected exception alone earns no credit. If another test
+also raises, it remains visible under `errors`. A clean run with the defect
+is `survived`. Check whether the changed branch was exercised and whether
+its effect was observable before interpreting a survivor. Worker failures,
+timeouts, stale edits and mismatched inputs or tests invalidate the result.
+The process exits nonzero for a failed baseline or any mutation without a
+confirmed detection. These results describe only the listed defects and
+samples. They cannot establish overall engine correctness or rendering fidelity.
