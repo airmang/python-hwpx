@@ -1480,28 +1480,17 @@ def tables_cut_by_edits(doc: "HwpxDocument", sections: Any) -> tuple[list[tuple[
     A table is made so by edits when the bytes the document was read with did not have it cut: it
     fitted, or it is new. Saves in this session do not change that (see :func:`tables_cut_as_read`).
     One already cut in those bytes is left as it is, taller now or not: what the author of the
-    document saw is theirs to change. So is a table whose match in those bytes is unclear (no ``id``,
-    or an ``id`` that two tables of its section share; none of 4,761 tables in 1,274 documents Hancom
-    saved was either)."""
+    document saw is theirs to change. Tables are matched by section and ``id``: a table sharing its
+    ``id`` (or its lack of one) with a table cut in those bytes is left too. None of 4,761 tables in
+    1,274 documents Hancom saved lacked an ``id`` or shared one within its section, and a copied table
+    gets a new one."""
 
     cut = tables_cut_at_page_end(doc, sections)
     if not cut:
         return [], []
     as_read = tables_cut_as_read(doc, sections)
-    seen: dict[tuple[str | None, str], int] = {}
-    for section in sections:
-        for element in section.element.iter(f"{HP}tbl"):
-            table_id = element.get("id")
-            if table_id is not None:
-                key = (section.part_name, table_id)
-                seen[key] = seen.get(key, 0) + 1
     by_edits: list[tuple[Any, Any]] = []
     left: list[tuple[Any, Any]] = []
     for element, finding in cut:
-        table_id = element.get("id")
-        unclear = table_id is None or seen.get((finding.part, table_id), 0) > 1
-        if unclear or (finding.part, table_id) in as_read:
-            left.append((element, finding))
-        else:
-            by_edits.append((element, finding))
+        (left if (finding.part, element.get("id")) in as_read else by_edits).append((element, finding))
     return by_edits, left

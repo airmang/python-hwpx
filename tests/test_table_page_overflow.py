@@ -397,3 +397,13 @@ def test_scope_edited_on_a_document_hancom_saved_edited_three_ways(tmp_path: Pat
             change(doc)
             assert [f for f in _lint(doc.to_bytes(), check_overflow=False).findings if f.code == "TABLE_TALLER_THAN_PAGE"]
             assert len(doc.tables.fix_page_overflow(scope="edited")) == 1, change.__name__
+
+
+def test_a_copied_table_this_session_made_too_tall_is_fixed() -> None:
+    with HwpxDocument.open(_HANCOM_SAVED) as doc:
+        original = doc.tables.all[0]
+        twin = original.copy_after()
+        twin.cell(0, 0).text = "\n".join(f"{line}줄" for line in range(80))
+        assert twin.element.get("id") != original.element.get("id")
+        [fixed] = doc.tables.fix_page_overflow(scope="edited")
+        assert fixed.element is twin.element

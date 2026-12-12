@@ -164,7 +164,7 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> None:
         how = (
             "Call doc.tables.fix_page_overflow(scope=\"edited\") before saving to let it run across pages"
             if made_so
-            else "The document was read with it so (or its match there is unclear), and "
+            else "The document was read with it so, and "
             "doc.tables.fix_page_overflow(scope=\"edited\") leaves it; doc.tables.fix_page_overflow() changes it too"
         )
         warnings.warn(

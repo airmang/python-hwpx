@@ -8,7 +8,7 @@
 
 - `doc.tables.fix_page_overflow(scope="edited")`: 문서를 읽은 뒤의 편집으로 쪽을 넘게 된 표만 흐르게 고친다
   (`treat_as_char = False`, `page_split = "CELL"`). 받은 문서에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다. 기준은 처음 읽은
-  파일이라 중간에 저장하거나 `to_bytes()`로 미리 봤어도 같다. 그때 파일의 어느 표인지 분명하지 않은 표(`id` 없음·같은 구역에서 겹침)도 그대로다. 기본 `scope="all"`은 전처럼 문서의 모든
+  파일이라 중간에 저장하거나 `to_bytes()`로 미리 봤어도 같다. 표는 구역과 `id`로 맞춘다. 기본 `scope="all"`은 전처럼 문서의 모든
   잘릴 표를 고친다. 잘못된 값은 `HwpxValueError`(`table-fix-page-overflow-scope`).
 - 문서 하나를 한 번에 점검하고 한/글 2024에서 실제로 벌어지는 일로 등급을 매기는 `hwpx.tools.check.check()`와 명령
   `hwpx-check`. 이미 있는 검사(`validate_package`, `validate_document`, `check_id_integrity`, `lint_layout`)를 한 번에
