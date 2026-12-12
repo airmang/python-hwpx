@@ -411,7 +411,7 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # +1: the guard every public call that writes goes through (_write_guard.py).
     # +1: the unified check over the existing checks, graded by what Hancom does (tools/check.py).
     # +1: reading a password-protected package (opc/_decrypt.py).
-    # +1: cell memo selection mapping shared by object and byte edits (oxml/_cell_memo.py).
+    # +1: reference mapping shared by object and byte edits (oxml/_reference_text.py).
     assert report["classifiedFiles"] == 196
 
 

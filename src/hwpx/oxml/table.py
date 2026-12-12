@@ -444,12 +444,12 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         sanitized_value = sanitize_keeping_tabs(value)
         if sanitized_value == previous_text and preserve_format:
             return  # the same text changes nothing: paragraphs, runs and line caches stay
-        from ._cell_memo import apply_memo_edit, plan_memo_edit
+        from ._reference_text import apply_changes, plan_cell_edit
 
-        memo_edit = plan_memo_edit(self._ensure_sublist(), sanitized_value, split=split_paragraphs)
+        reference_edit = plan_cell_edit(self._ensure_sublist(), sanitized_value, split=split_paragraphs)
         self._wrap_new_content(sanitized_value, previous_text)
-        if memo_edit is not None:
-            apply_memo_edit(memo_edit, preserve_format=preserve_format)
+        if reference_edit is not None:
+            apply_changes(reference_edit, preserve_format=preserve_format)
             for paragraph in self.paragraphs:
                 _clear_paragraph_layout_cache(paragraph.element)
             self.element.set("dirty", "1")

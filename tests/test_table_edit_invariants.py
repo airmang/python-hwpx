@@ -597,3 +597,18 @@ def test_one_memo_spans_two_paragraphs_without_collecting_their_unselected_text(
         assert cell.text == "새 앞 시작\n끝 뒤 수정"
         assert _selections(cell.element) == {key: ((0, 4), (1, 1))}
         assert [m.text for m in doc.notes.memos] == ["범위 메모"]
+
+
+@pytest.mark.parametrize("route", ["cell", "bytes"])
+def test_independent_replacements_of_two_memos_keep_their_roles(route):
+    with HwpxDocument.new() as doc:
+        cell = doc.add_table(1, 1).cell(0, 0)
+        cell.text = "과목 수학 / 학년 삼학년"
+        for word in ("수학", "삼학년"):
+            doc.notes.add_memo(word + " 설명", paragraph=cell.paragraphs[0], match=word)
+        data = doc.to_bytes()
+        first, second = _selections(cell.element)
+    output = _write_cell(data, "과목 생명과학 / 학년 일학년", route)
+    with HwpxDocument.open(output) as doc:
+        cell = doc.tables[0].cell(0, 0)
+        assert _selections(cell.element) == {first: ((0, 3), (0, 7)), second: ((0, 13), (0, 16))}

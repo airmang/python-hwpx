@@ -727,6 +727,7 @@ ERROR_CODES: dict[str, str] = {
     "track-format-change-unconfirmed": "글자·문단 모양 변경 추적(CharShape/ParaShape)은 쓰지도 거절하지도 않는다(본문이 가리키는 것은 수락도) — 한/글 2024는 스키마대로 쓴 서식 변경을 저장 때 버린다.",
     "track-selector-conflict": "수락·거절할 변경을 change 와 author 로 함께 골랐다(하나만 준다).",
     # -- 책갈피·하이퍼링크·상호 참조 ---------------------------------------
+    "ref-text-range-unsupported": "변경할 글에서 책갈피나 필드의 대상을 안전하게 정할 수 없다.",
     "ref-bookmark-name-empty": "책갈피 이름이 비어 있다.",
     "ref-link-target-empty": "하이퍼링크 대상이 비어 있다.",
     "ref-link-end-missing": "하이퍼링크의 끝이 그 문단에 없어 글을 고칠 수 없다.",

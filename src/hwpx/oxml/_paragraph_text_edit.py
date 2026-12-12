@@ -38,6 +38,28 @@ def sanitize_keeping_tabs(value: str) -> str:
     return "\t".join(_sanitize_text(part) for part in value.split("\t"))
 
 
+def replace_paragraph_text(paragraph: "HwpxOxmlParagraph", value: str) -> None:
+    """Replace direct text, retaining any reference's controls in their runs."""
+    from ._reference_text import apply_changes, plan_paragraph_edit
+    from ._document_primitives import _append_text_with_tabs, _clear_paragraph_layout_cache
+
+    changes = plan_paragraph_edit(paragraph.element, value)
+    if changes is not None:
+        apply_changes(changes, preserve_format=True)
+    else:
+        runs = paragraph._run_elements()
+        first_run = paragraph._ensure_run()
+        for run in runs:
+            for child in list(run):
+                if tag_local_name(child.tag) in {"t", "tab"} or _is_tab_control_element(child):
+                    run.remove(child)
+            if run is not first_run and not len(run):
+                paragraph.element.remove(run)
+        _append_text_with_tabs(first_run, value)
+    _clear_paragraph_layout_cache(paragraph.element)
+    paragraph.section.mark_dirty()
+
+
 def checked_tab_widths(text: str, tab_widths: "Sequence[int] | None") -> "tuple[int, ...]":
     """*tab_widths* checked against the tabs of *text* (``add_run(tab_widths=)``)."""
 

@@ -248,7 +248,7 @@ def _all_paragraph_spans(cell: bytes) -> list[tuple[int, int]]:
 _P_OPEN_TAG_RE = re.compile(rb"<(?P<prefix>(?:[A-Za-z_][\w.-]*:)?)p\b[^>]*>")
 
 
-def _memo_cell_edits(
+def _reference_cell_edits(
     cell: bytes, text: str, scope: Mapping[str, str], *, fit: bool,
 ) -> tuple[list[tuple[int, int, bytes]], str] | None:
     """Share the range plan with TableCell, but splice the original bytes.
@@ -257,7 +257,7 @@ def _memo_cell_edits(
     particular, never reserialize a memo body or shrink text inside it.
     """
     from .opc.security import parse_xml_stdlib
-    from .oxml._cell_memo import plan_memo_edit, refuse_range
+    from .oxml._reference_text import plan_cell_edit, refuse_range
     from .oxml._document_primitives import _HP, _text_element_content
 
     declarations = "".join(
@@ -270,7 +270,7 @@ def _memo_cell_edits(
     sublist = root.find(f"{_HP}subList")
     if sublist is None:
         raise refuse_range()
-    changes = plan_memo_edit(sublist, text, shrink=fit)
+    changes = plan_cell_edit(sublist, text, shrink=fit)
     if changes is None:
         return None
     original = "\n".join(
@@ -944,14 +944,14 @@ def fill_cells(
             # wrap past it gets its run pointed at a smaller (materialised) charPr.
             shrink: tuple[str, str] | None = None
             target = mx or fit_max_lines
-            memo_edits = None
-            if b"fieldBegin" in cell_bytes:
+            reference_edits = None
+            if b"fieldBegin" in cell_bytes or b"bookmark" in cell_bytes:
                 try:
-                    memo_edits = _memo_cell_edits(cell_bytes, text, section_scope, fit=bool(target))
+                    reference_edits = _reference_cell_edits(cell_bytes, text, section_scope, fit=bool(target))
                 except HwpxValueError as exc:
                     skipped.append(CellSkipped(section_path, ti, row, col, exc.code))
                     continue
-            if memo_edits is None and target and header_xml is not None and text.strip():
+            if reference_edits is None and target and header_xml is not None and text.strip():
                 res = _shrunk_font_id(header_xml, table, cell_bytes, text, target, min_font_pt, charpr_cache)
                 if res is not None:
                     header_xml, base_id, new_id = res
@@ -960,7 +960,7 @@ def fill_cells(
             # Replace the WHOLE cell's own visible text with `text` (stale multi-line
             # template content — e.g. stacked 성취기준 codes — does not survive);
             # a nested table in the cell keeps its bytes (_cell_text_edits).
-            edits, first_orig = memo_edits or _cell_text_edits(cell_bytes, text, shrink, section_scope)
+            edits, first_orig = reference_edits or _cell_text_edits(cell_bytes, text, shrink, section_scope)
             if not edits:
                 continue
             span = (ts + cell.start, ts + cell.end)

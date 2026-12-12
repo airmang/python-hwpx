@@ -1,20 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Plan a cell fill around MEMO controls without moving or rewriting the controls."""
+"""Plan text edits around references without moving or rewriting the controls."""
 
 from __future__ import annotations
 
 import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
+from itertools import pairwise
 
 from ..errors import HwpxValueError
 from ._document_primitives import _HP, _text_element_content
 from ._paragraph_text_edit import set_text_with_tabs
 
+_FIELDS = {"MEMO", "BOOKMARK", "HYPERLINK", "CLICK_HERE"}
 
-def refuse_range() -> HwpxValueError:
+
+def _references(para: ET.Element) -> set[str]:
+    kinds = set()
+    for mark in para.iterfind(f"{_HP}run/{_HP}ctrl/*"):
+        if mark.tag == f"{_HP}bookmark":
+            kinds.add("point")
+        elif mark.tag == f"{_HP}fieldBegin" and mark.get("type") in _FIELDS:
+            kinds.add(mark.attrib["type"])
+    return kinds
+
+
+def refuse_range(*, memo: bool = False) -> HwpxValueError:
+    if not memo:
+        return HwpxValueError(
+            "Cannot safely map a field or bookmark to the requested text",
+            code="ref-text-range-unsupported",
+            suggestion="Edit the target field or a specific text run.",
+        )
     return HwpxValueError(
-        "Cannot map the cell's memo ranges unambiguously",
+        "Cannot map the memo ranges unambiguously",
         code="table-cell-memo-range-unsupported",
         suggestion="Edit the specific text run, or remove and explicitly reattach the memo.",
     )
@@ -55,10 +74,12 @@ def _project(old: str, new: str, a: int, b: int, edit: tuple[int, int, int]) -> 
     selected = old[a:b]
     # Two independent edits around an untouched selection can look like one
     # large replacement. Only follow a unique occurrence in both strings.
-    at = new.find(selected)
-    if at >= 0 and left <= a and b <= right:
-        if (new.find(selected, at + 1) >= 0 or old.find(selected) != a
-                or old.find(selected, a + 1) >= 0):
+    # A form label may repeat its placeholder ("이름: 이름"). Only
+    # occurrences inside the changed text are candidates for the field.
+    at = new.find(selected, left, stop) if left <= a and b <= right else -1
+    if at >= 0:
+        if (new.find(selected, at + 1, stop) >= 0 or old.find(selected, left, right) != a
+                or old.find(selected, a + 1, right) >= 0):
             raise refuse_range()
         return at, at + len(selected), ""
     start, end = min(a, left), max(stop, b + delta)
@@ -96,15 +117,45 @@ def _styled_changes(nodes: list[tuple[ET.Element, ET.Element]], new: str) -> lis
     return changes
 
 
+def _separate_edits(
+    old: str, new: str, ranges: list[tuple[str, int, int]],
+) -> list[tuple[int, int]]:
+    """Split simultaneous replacements only at unique, unchanged separators.
+
+    When the original phrases survive, let the normal projection follow
+    them rather than treating a change in surrounding text as a fill.
+    """
+    if len(ranges) < 2 or any(kind == "point" or a == b or old[a:b] in new for kind, a, b in ranges):
+        return []
+    head = old[:ranges[0][1]]
+    tail = old[ranges[-1][2]:]
+    if not new.startswith(head) or not new.endswith(tail):
+        return []
+    start = len(head)
+    parts = []
+    for (_, _, end), (_, following, _) in pairwise(ranges):
+        gap = old[end:following]
+        if not gap.strip() or old.find(gap) != old.rfind(gap):
+            return []
+        pos = new.find(gap)
+        if pos <= start or pos != new.rfind(gap):
+            return []
+        parts.append((start, pos))
+        start = pos + len(gap)
+    stop = len(new) - len(tail)
+    return [*parts, (start, stop)] if start < stop else []
+
+
 def _paragraph_changes(
-    para: ET.Element, new: str, ids: set[str], opened: str | None = None,
-) -> tuple[list[Change], set[str], str | None]:
+    para: ET.Element, new: str, ids: set[str], opened: tuple[str, str] | None = None,
+) -> tuple[list[Change], set[str], tuple[str, str] | None]:
     # A range can start in the previous paragraph or end in the next.
     # Virtual boundaries take part in projection but never create controls.
     continued = opened is not None
     slots: list[list[tuple[ET.Element, ET.Element]]] = [[]]
     controls: list[tuple[ET.Element, ET.Element]] = []
-    bounds = [0] if continued else []
+    ranges: list[tuple[str, int, int]] = []
+    begin = 0
     size = 0
     pieces = []
     for run in para.findall(f"{_HP}run"):
@@ -122,30 +173,51 @@ def _paragraph_changes(
             if node.tag != f"{_HP}ctrl" or len(node) != 1:
                 raise refuse_range()
             field = node[0]
-            if field.tag == f"{_HP}fieldBegin" and field.get("type") == "MEMO":
+            if field.tag in (f"{_HP}bookmark", f"{_HP}footNote", f"{_HP}endNote") and not opened:
+                ranges.append(("point", size, size))
+            elif field.tag == f"{_HP}fieldBegin" and field.get("type") in _FIELDS:
                 key = field.get("id")
                 if not key or opened is not None or key in ids:
                     raise refuse_range()
-                opened = key
+                opened = key, field.attrib["type"]
+                begin = size
                 ids.add(key)
-            elif field.tag == f"{_HP}fieldEnd" and opened and field.get("beginIDRef") == opened:
+            elif field.tag == f"{_HP}fieldEnd" and opened and field.get("beginIDRef") == opened[0]:
+                ranges.append((opened[1], begin, size))
                 opened = None
             else:
                 raise refuse_range()
             controls.append((run, node))
-            bounds.append(size)
             slots.append([])
     if opened:
-        bounds.append(size)
+        ranges.append((opened[1], begin, size))
     old = "".join(pieces)
     edit = _replacement(old, new)
     positions = [0]
     notices = set()
-    for i in range(0, len(bounds), 2):
-        start, end, notice = _project(old, new, bounds[i], bounds[i + 1], edit)
+    separate = _separate_edits(old, new, ranges)
+    for index, (kind, a, b) in enumerate(ranges):
+        if kind == "point" and edit[0] < a < edit[1]:
+            raise refuse_range()  # both sides of the mark disappeared
+        if separate:
+            start, end = separate[index]
+            notice = ""
+        elif kind == "CLICK_HERE" and a == b == edit[0] == edit[1]:
+            start, end, notice = a, edit[2], ""
+        else:
+            start, end, notice = _project(old, new, a, b, edit)
+        if kind != "MEMO" and notice:
+            # Never turn surrounding text into a clickable target. A fill
+            # may intentionally clear the contents of a form field.
+            if kind == "CLICK_HERE" and notice == "memo-range-empty":
+                notice = ""
+            else:
+                raise refuse_range()
         if start < positions[-1] or end > len(new):
             raise refuse_range()
-        positions.extend((start, end))
+        positions.append(start)
+        if kind != "point":
+            positions.append(end)
         if notice:
             notices.add(notice)
     if opened:
@@ -167,39 +239,40 @@ def _paragraph_changes(
     return changes, notices, opened
 
 
-def plan_memo_edit(
+def plan_cell_edit(
     sublist: ET.Element, value: str, *, split: bool = False, shrink: bool = False,
 ) -> list[Change] | None:
-    """Only direct cell paragraphs participate. Validate before any mutation."""
-    if sublist.find(f"{_HP}p/{_HP}run/{_HP}ctrl/{_HP}fieldBegin[@type='MEMO']") is None:
-        return None
+    """Validate all paragraphs before mutating any of them."""
     paragraphs = sublist.findall(f"{_HP}p")
     values = value.split("\n") if split or len(paragraphs) > 1 else [value]
-    if len(paragraphs) != len(values):
-        raise refuse_range()
+    return _plan(paragraphs, values, shrink)
+
+
+def plan_paragraph_edit(para: ET.Element, value: str) -> list[Change] | None:
+    return _plan([para], [value], False)
+
+
+def _plan(paragraphs: list[ET.Element], values: list[str], shrink: bool) -> list[Change] | None:
+    kinds = {kind for p in paragraphs for kind in _references(p)}
+    if not kinds:
+        return None
     changes: list[Change] = []
     notices: set[str] = set()
     ids: set[str] = set()
     opened = None
-    for para, line in zip(paragraphs, values, strict=True):
-        edits, alerts, opened = _paragraph_changes(para, line, ids, opened)
-        changes.extend(edits)
-        notices.update(alerts)
-    if opened:
-        raise refuse_range()
-    if changes and shrink:
-        # Remapping every run in a byte splice would also shrink the memo body.
-        raise refuse_range()
-    _warn(notices)
-    return changes
-
-
-def plan_paragraph_edit(para: ET.Element, value: str) -> list[Change] | None:
-    if para.find(f"{_HP}run/{_HP}ctrl/{_HP}fieldBegin[@type='MEMO']") is None:
-        return None
-    changes, notices, opened = _paragraph_changes(para, value, set())
-    if opened:
-        raise refuse_range()
+    try:
+        if len(paragraphs) != len(values):
+            raise refuse_range()
+        for para, line in zip(paragraphs, values, strict=True):
+            edits, alerts, opened = _paragraph_changes(para, line, ids, opened)
+            changes.extend(edits)
+            notices.update(alerts)
+        if opened or (changes and shrink):
+            raise refuse_range()
+    except HwpxValueError as exc:
+        if kinds == {"MEMO"} and exc.code == "ref-text-range-unsupported":
+            raise refuse_range(memo=True) from exc
+        raise
     _warn(notices)
     return changes
 
@@ -212,7 +285,7 @@ def _warn(notices: set[str]) -> None:
         warnings.warn(f"{notice} {detail}", UserWarning, stacklevel=4)
 
 
-def apply_memo_edit(changes: list[Change], *, preserve_format: bool) -> None:
+def apply_changes(changes: list[Change], *, preserve_format: bool) -> None:
     for change in changes:
         node = change.node
         if change.side:
