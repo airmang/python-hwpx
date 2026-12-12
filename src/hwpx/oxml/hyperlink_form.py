@@ -19,6 +19,7 @@ survives a Hancom save but points nowhere: Hancom adds
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from copy import deepcopy
 import re
 from typing import Any
@@ -184,8 +185,60 @@ def hyperlink_field_shapes(paragraph: Any, field_char_pr_id_ref: str | int | Non
     return surrounding, str(found.get("id"))
 
 
+def bookmark_marks(paragraphs: list[Any]) -> Iterator[tuple[Any, str]]:
+    for paragraph in paragraphs:
+        for node in paragraph.iter():
+            if node.tag not in (f"{HP}bookmark", f"{HP}fieldBegin"):
+                continue
+            name = node.get("name") or ""
+            if node.tag == f"{HP}fieldBegin":
+                if node.get("type") != "BOOKMARK":
+                    continue
+                name = name.strip()
+            if name:
+                yield node, name
+
+
+def internal_links(paragraphs: list[Any]) -> Iterator[tuple[Any, str, str]]:
+    """Internal destinations encoded in the field parameters, separated by target kind."""
+    for paragraph in paragraphs:
+        for field in paragraph.iter(f"{HP}fieldBegin"):
+            if field.get("type") == "HYPERLINK":
+                url = hyperlink_target(field)
+                if url.startswith("#"):
+                    yield field, "TARGET_BOOKMARK", url[1:]
+                elif url.startswith("?#") and url[2:].isdigit():
+                    kind = field.find(f"{HP}parameters/*[@name='TargetType']")
+                    if kind is not None and kind.text == "HWPHYPERLINK_TARGET_OUTLINE":
+                        yield field, "TARGET_OUTLINE", url[1:]
+            elif field.get("type") == "CROSSREF":
+                params = {n.get("name"): n.text or "" for n in field.iterfind(f"{HP}parameters/*")}
+                path = params.get("RefPath", "")
+                kind = params.get("RefType")
+                if (kind == "TARGET_BOOKMARK" and path.startswith("?")) or (
+                    kind in ("TARGET_TABLE", "TARGET_OUTLINE") and path.startswith("?#")
+                ):
+                    yield field, kind, path[1:].removesuffix(";")
+
+
+def bookmark_links(paragraphs: list[Any]) -> Iterator[tuple[Any, str]]:
+    for field, kind, name in internal_links(paragraphs):
+        if kind == "TARGET_BOOKMARK":
+            yield field, name
+
+
 def retarget_bookmark_link(field: Any, old: str, new: str) -> None:
     """Replace just the internal destination. Keep tips, opening options and unknown parameters."""
+    if field.get("type") == "CROSSREF":
+        # Cross references store the literal name. Only hyperlinks escape punctuation.
+        prefix = "?" + old + ";"
+        for param in field.iterfind(f"{HP}parameters/*"):
+            value = param.text or ""
+            if param.get("name") == "RefPath" and value == "?" + old:
+                param.text = "?" + new
+            elif param.get("name") in ("Command", "RefPath") and value.startswith(prefix):
+                param.text = "?" + new + ";" + value[len(prefix):]
+        return
     if field.get("name") == "#" + old:
         field.set("name", "#" + new)
     for param in field.iterfind(f"{HP}parameters/*"):

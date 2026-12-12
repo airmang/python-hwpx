@@ -687,6 +687,21 @@ run, 붙어 있던 연결선은 연결을 놓음). 복사본은 개체·표·문
 메모 묶음으로 따라갑니다. 칸·머리말의 마지막 문단은 `paragraph-remove-last`, 자기 칸 안으로는
 `paragraph-move-into-itself`, 메모의 문단은 `paragraph-move-place-unsupported`로 거부합니다.
 
+문단을 하나씩 지우거나 `section.remove_paragraphs(...)`로 한 번에 지울 때 같은 규칙을 적용합니다.
+여러 문단에 걸친 누름틀의 시작을 지우면 남은 끝 표시도 지우고 글은 남깁니다. 끝만 지우거나
+여러 문단에 걸친 메모의 시작과 끝 중 하나만 지우면 `ref-text-range-unsupported`로 거부합니다.
+양쪽 문단을 함께 지우려면 한 번에 지정합니다. 그림 파일은 마지막 참조가 사라질 때 정리합니다.
+
+`move_before`·`move_after`로 여러 문단에 걸친 메모·누름틀·하이퍼링크·상호참조의 경계를 옮기거나
+그 범위 안팎으로 문단을 옮기면 같은 코드로 거부합니다. 범위 안쪽 문단끼리는 순서를 바꿀 수 있습니다.
+한 문단 안에 시작과 끝이 모두 있으면 문단과 함께 이동합니다.
+
+`Bookmark.rename`은 내부 링크와 책갈피 상호참조를 함께 바꾸고 링크의 도움말과 열기 옵션을
+유지합니다. 같은 이름이 겹치면 `ref-bookmark-name-conflict`, 연결된 필드에 새 이름을 표현할 수
+없으면 `ref-bookmark-name-unsupported`로 거부합니다. 책갈피나 표를 명시적으로 지워도
+그곳을 가리키던 링크는 남습니다. `hwpx.tools.check.check`는 목적지가 없는 책갈피·개요 링크와
+책갈피·표·개요 상호참조를 `reference-target-missing`으로 보고합니다. 수준은 `note`입니다.
+
 다른 문서의 문단을 `Paragraph.copy_to`로 복사하거나 `hwpx.tools.document_merge`의
 `append_document`·`insert_document`로 가져올 때는 원본의 스타일·문단 모양·글자 모양과
 언어별 글꼴 정의를 따라갑니다. 참조한 정의가 원본에 없거나, 여러 문단에 걸친 필드의 한쪽 끝만

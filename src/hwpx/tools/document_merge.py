@@ -59,6 +59,7 @@ from ..document import HwpxDocument
 from ..errors import HwpxTypeError, HwpxValueError
 from ..opc.package import HwpxPackageError
 from ..oxml.field_marks import field_type_id
+from ..oxml.hyperlink_form import bookmark_links, bookmark_marks, retarget_bookmark_link
 from ..opc.relationships import is_linked_file
 from ..oxml import id_references as refs
 from ..oxml._document_primitives import (
@@ -1133,40 +1134,10 @@ def _refresh_field_and_bookmark_ids(
     _move_bookmark_names(paragraphs, existing_bookmark_names)
 
 
-def _bookmarks(paragraphs: list[Any]) -> Iterator[tuple[Any, str]]:
-    for paragraph in paragraphs:
-        for node in paragraph.iter(f"{_HP}bookmark", f"{_HP}fieldBegin"):
-            name = node.get("name") or ""
-            if node.tag == f"{_HP}fieldBegin":
-                if node.get("type") != "BOOKMARK":
-                    continue
-                name = name.strip()
-            if name:
-                yield node, name
-
-
-def _bookmark_links(paragraphs: list[Any]) -> Iterator[tuple[Any, str]]:
-    from ..oxml.hyperlink_form import hyperlink_target
-
-    for paragraph in paragraphs:
-        for field in paragraph.iter(f"{_HP}fieldBegin"):
-            if field.get("type") == "HYPERLINK":
-                url = hyperlink_target(field)
-                if url.startswith("#"):
-                    yield field, url[1:]
-            elif field.get("type") == "CROSSREF":
-                params = {n.get("name"): n.text or "" for n in field.iterfind(f"{_HP}parameters/*")}
-                path = params.get("RefPath", "")
-                if params.get("RefType") == "TARGET_BOOKMARK" and path.startswith("?"):
-                    yield field, path[1:].removesuffix(";")
-
-
 def _move_bookmark_names(paragraphs: list[Any], taken: set[str]) -> None:
     """Reserve original names before assigning suffixes. Only imported links follow
     the imported marks, including forward references and marks inside tables."""
-    from ..oxml.hyperlink_form import retarget_bookmark_link
-
-    marks = list(_bookmarks(paragraphs))
+    marks = list(bookmark_marks(paragraphs))
     reserved = taken | {name for _, name in marks}
     renamed: dict[str, str] = {}
     seen: set[str] = set()
@@ -1179,14 +1150,14 @@ def _move_bookmark_names(paragraphs: list[Any], taken: set[str]) -> None:
                 renamed[name] = new
         seen.add(name)
     if renamed:
-        for field, name in _bookmark_links(paragraphs):
+        for field, name in bookmark_links(paragraphs):
             if name in renamed:
                 retarget_bookmark_link(field, name, renamed[name])
 
 
 def _existing_bookmark_names(target: HwpxDocument) -> set[str]:
     holders = [*target.sections, *target.oxml.master_pages]
-    return {name for _, name in _bookmarks([s.element for s in holders])}
+    return {name for _, name in bookmark_marks([s.element for s in holders])}
 
 
 # ================================================================================
@@ -1720,8 +1691,8 @@ def _merge_paragraphs(
     _reject_unsupported_references(source_paragraphs)
     if paragraphs is not None or source_section_index is not None:
         _check_partial_fields(source, source_paragraphs)
-        omitted = {name for _, name in _bookmark_links(source_paragraphs)} - {
-            name for _, name in _bookmarks(source_paragraphs)
+        omitted = {name for _, name in bookmark_links(source_paragraphs)} - {
+            name for _, name in bookmark_marks(source_paragraphs)
         }
         if omitted and (missing := omitted & _existing_bookmark_names(source)):
             raise _missing_reference("bookmark", min(missing))

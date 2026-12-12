@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import warnings
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
@@ -247,6 +248,53 @@ def plan_cell_edit(
     paragraphs = sublist.findall(f"{_HP}p")
     values = value.split("\n") if split or len(paragraphs) > 1 else [value]
     return _plan(paragraphs, values, shrink)
+
+
+def _spans(parent: Any) -> Iterator[tuple[int, int, str, Any]]:
+    """Paired fields crossing paragraphs of one list. Cells and notes have their own lists."""
+    if next(parent.iter(f"{_HP}fieldEnd"), None) is None:
+        return
+    opened: dict[str, tuple[int, str]] = {}
+    for index, para in enumerate(parent.iterfind(f"{_HP}p")):
+        for field in para.iterfind(f"{_HP}run/{_HP}ctrl/*"):
+            if field.tag == f"{_HP}fieldBegin" and field.get("id"):
+                opened[field.attrib["id"]] = index, field.get("type", "")
+            elif field.tag == f"{_HP}fieldEnd":
+                pair = opened.pop(field.get("beginIDRef", ""), None)
+                if pair and pair[0] != index:
+                    yield pair[0], index, pair[1], field
+
+
+def ends_to_remove(parent: Any, taken: set[int]) -> list[Any]:
+    """Plan cleanup before any paragraph disappears. A deleted form start takes its
+    end too. Never discard the memo body while part of its selection survives."""
+    spans = list(_spans(parent))
+    if not spans:
+        return []
+    selected = {i for i, p in enumerate(parent.iterfind(f"{_HP}p")) if id(p) in taken}
+    ends = []
+    for start, end, kind, mark in spans:
+        if (start in selected) == (end in selected):
+            continue
+        if end in selected or kind == "MEMO":
+            raise refuse_range()
+        ends.append(mark)
+    return ends
+
+
+def check_move(parent: Any, position: int, destination: Any, gap: int) -> None:
+    """The moved paragraph must stay on the same side of each field boundary.
+    Positions and insertion gaps are both measured before the move."""
+    for holder in (parent,) if parent is destination else (parent, destination):
+        for start, end, kind, _ in _spans(holder):
+            if kind not in {"MEMO", "CLICK_HERE", "HYPERLINK", "CROSSREF"}:
+                continue
+            if holder is parent and position in (start, end):
+                raise refuse_range()
+            inside = holder is parent and start < position < end
+            entering = holder is destination and start < gap <= end
+            if inside != entering:
+                raise refuse_range()
 
 
 def field_pairs(parent: Any, affected: list[Any]) -> dict[str, str]:

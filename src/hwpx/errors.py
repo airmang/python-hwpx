@@ -731,6 +731,8 @@ ERROR_CODES: dict[str, str] = {
     "track-selector-conflict": "수락·거절할 변경을 change 와 author 로 함께 골랐다(하나만 준다).",
     # -- 책갈피·하이퍼링크·상호 참조 ---------------------------------------
     "ref-text-range-unsupported": "변경할 글에서 책갈피나 필드의 대상을 안전하게 정할 수 없다.",
+    "ref-bookmark-name-conflict": "이름이 겹쳐 링크가 가리키는 책갈피를 구분할 수 없다.",
+    "ref-bookmark-name-unsupported": "연결된 하이퍼링크나 상호참조에 새 책갈피 이름을 기록할 수 없다.",
     "ref-bookmark-name-empty": "책갈피 이름이 비어 있다.",
     "ref-link-target-empty": "하이퍼링크 대상이 비어 있다.",
     "ref-link-end-missing": "하이퍼링크의 끝이 그 문단에 없어 글을 고칠 수 없다.",
