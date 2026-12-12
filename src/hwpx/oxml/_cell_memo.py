@@ -69,12 +69,42 @@ def _project(old: str, new: str, a: int, b: int, edit: tuple[int, int, int]) -> 
     return start, end, "memo-range-replaced" if left < a or right > b else ""
 
 
-def _paragraph_changes(para: ET.Element, new: str) -> tuple[list[Change], set[str]]:
+def _styled_changes(nodes: list[tuple[ET.Element, ET.Element]], new: str) -> list[Change]:
+    """Keep unchanged text with its run. Replaced characters inherit the
+    corresponding old style, surplus characters the last replaced style."""
+    parts = [_text_element_content(node) for _, node in nodes]
+    old = "".join(parts)
+    if old == new:
+        return []
+    left, right, stop = _replacement(old, new)
+    old_end = new_start = 0
+    changes = []
+    for i, ((run, node), part) in enumerate(zip(nodes, parts, strict=True)):
+        old_end += len(part)
+        if i == len(parts) - 1:
+            new_end = len(new)
+        elif old_end <= left:
+            new_end = old_end
+        elif old_end >= right:
+            new_end = old_end + stop - right
+        else:
+            new_end = min(old_end, stop)
+        value = new[new_start:new_end]
+        if value != part:
+            changes.append(Change(run, node, value))
+        new_start = new_end
+    return changes
+
+
+def _paragraph_changes(
+    para: ET.Element, new: str, ids: set[str], opened: str | None = None,
+) -> tuple[list[Change], set[str], str | None]:
+    # A range can start in the previous paragraph or end in the next.
+    # Virtual boundaries take part in projection but never create controls.
+    continued = opened is not None
     slots: list[list[tuple[ET.Element, ET.Element]]] = [[]]
     controls: list[tuple[ET.Element, ET.Element]] = []
-    bounds = []
-    opened = None
-    ids: set[str] = set()
+    bounds = [0] if continued else []
     size = 0
     pieces = []
     for run in para.findall(f"{_HP}run"):
@@ -105,8 +135,8 @@ def _paragraph_changes(para: ET.Element, new: str) -> tuple[list[Change], set[st
             controls.append((run, node))
             bounds.append(size)
             slots.append([])
-    if opened or not controls:
-        raise refuse_range()
+    if opened:
+        bounds.append(size)
     old = "".join(pieces)
     edit = _replacement(old, new)
     positions = [0]
@@ -118,18 +148,23 @@ def _paragraph_changes(para: ET.Element, new: str) -> tuple[list[Change], set[st
         positions.extend((start, end))
         if notice:
             notices.add(notice)
+    if opened:
+        positions.pop()
+    if continued:
+        positions.pop(1)
     positions.append(len(new))
     changes = []
     for i, nodes in enumerate(slots):
         value = new[positions[i]:positions[i + 1]]
         if not nodes and value:
+            if not controls:
+                raise refuse_range()
             run, ctrl = controls[i - 1] if i else controls[0]
             changes.append(Change(run, ctrl, value, 1 if i else -1))
         # Preserve runs and inline marks byte-for-byte in unchanged slots.
-        if nodes and "".join(_text_element_content(n) for _, n in nodes) != value:
-            for j, (run, node) in enumerate(nodes):
-                changes.append(Change(run, node, value if not j else ""))
-    return changes, notices
+        if nodes:
+            changes.extend(_styled_changes(nodes, value))
+    return changes, notices, opened
 
 
 def plan_memo_edit(
@@ -139,9 +174,19 @@ def plan_memo_edit(
     if sublist.find(f"{_HP}p/{_HP}run/{_HP}ctrl/{_HP}fieldBegin[@type='MEMO']") is None:
         return None
     paragraphs = sublist.findall(f"{_HP}p")
-    if len(paragraphs) != 1 or (split and "\n" in value):
+    values = value.split("\n") if split or len(paragraphs) > 1 else [value]
+    if len(paragraphs) != len(values):
         raise refuse_range()
-    changes, notices = _paragraph_changes(paragraphs[0], value)
+    changes: list[Change] = []
+    notices: set[str] = set()
+    ids: set[str] = set()
+    opened = None
+    for para, line in zip(paragraphs, values, strict=True):
+        edits, alerts, opened = _paragraph_changes(para, line, ids, opened)
+        changes.extend(edits)
+        notices.update(alerts)
+    if opened:
+        raise refuse_range()
     if changes and shrink:
         # Remapping every run in a byte splice would also shrink the memo body.
         raise refuse_range()
@@ -152,7 +197,9 @@ def plan_memo_edit(
 def plan_paragraph_edit(para: ET.Element, value: str) -> list[Change] | None:
     if para.find(f"{_HP}run/{_HP}ctrl/{_HP}fieldBegin[@type='MEMO']") is None:
         return None
-    changes, notices = _paragraph_changes(para, value)
+    changes, notices, opened = _paragraph_changes(para, value, set())
+    if opened:
+        raise refuse_range()
     _warn(notices)
     return changes
 

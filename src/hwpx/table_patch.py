@@ -273,7 +273,10 @@ def _memo_cell_edits(
     changes = plan_memo_edit(sublist, text, shrink=fit)
     if changes is None:
         return None
-    original = "".join(_text_element_content(t) for t in sublist.findall(f"{_HP}p/{_HP}run/{_HP}t"))
+    original = "\n".join(
+        "".join(_text_element_content(t) for t in para.findall(f"{_HP}run/{_HP}t"))
+        for para in sublist.findall(f"{_HP}p")
+    )
     if not changes:
         return [], original
     # ET and the byte scanner both enumerate elements in start-tag order,

@@ -521,3 +521,79 @@ def test_external_memo_replace_or_copy(path, route):
     with HwpxDocument.open(output) as reopened:
         assert reopened.tables[0].cell(0, 0).text == _direct_text(old)
         assert reopened.tables[int(route == "table")].cell(int(route == "row"), 0).text == _direct_text(old)
+
+
+def _write_cell(source, value, route):
+    if route == "bytes":
+        result = fill_cells(source, [{"table_index": 0, "row": 0, "col": 0, "text": value}])
+        assert result.ok and result.applied[0].original_text == _direct_text(
+            ET.fromstring(read_archive_members(source)[SECTION]).find(TABLE).find("./{*}tr/{*}tc")
+        )
+        return result.data
+    with HwpxDocument.open(source) as doc:
+        doc.tables[0].cell(0, 0).set_text(value, split_paragraphs=route == "split")
+        return doc.to_bytes()
+
+
+@pytest.mark.parametrize("route", ["cell", "split", "bytes"])
+def test_multiple_paragraphs_with_separate_memos_and_styled_selection(route):
+    with HwpxDocument.open(MEMO_FILES[0]) as doc:
+        cell = doc.tables[0].cell(0, 0)
+        cell.add_paragraph("중간 문단")
+        last = cell.add_paragraph("과학")
+        last.add_run("Ⅱ", bold=True)
+        doc.notes.add_memo("둘째 설명", paragraph=last, section=0)
+        data = doc.to_bytes()
+        ids = list(_selections(cell.element))
+        styles = [r.get("charPrIDRef") for r in last.element.findall("./{*}run") if r.find("./{*}t") is not None]
+        assert len(set(styles)) == 2
+        value = cell.text.replace("화학Ⅱ", "생명과학Ⅰ").replace("중간", "수정한").replace("\n과학Ⅱ", "\n물리학Ⅱ")
+    output = _write_cell(data, value, route)
+    with HwpxDocument.open(output) as doc:
+        cell = doc.tables[0].cell(0, 0)
+        assert cell.text == value and len(cell.paragraphs) == 3
+        assert _selections(cell.element) == {ids[0]: ((0, 18), (0, 23)), ids[1]: ((2, 0), (2, 4))}
+        runs = cell.paragraphs[-1].element.findall("./{*}run")
+        assert [(r.get("charPrIDRef"), r.findtext("./{*}t")) for r in runs if r.find("./{*}t") is not None] == [
+            (styles[0], "물리학"), (styles[1], "Ⅱ")
+        ]
+
+
+def test_refusing_a_later_memo_preserves_earlier_text_and_caches():
+    with HwpxDocument.open(MEMO_FILES[0]) as doc:
+        cell = doc.tables[0].cell(0, 0)
+        last = cell.add_paragraph("앞 둘째 뒤")
+        doc.notes.add_memo("메모", paragraph=last, match="둘째", section=0)
+        original = doc.to_bytes()
+        held = ET.tostring(cell.element)
+        for value in ("새 제목\n둘째 혹은 둘째", "한 문단으로 통합"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", UserWarning)
+                with pytest.raises(HwpxValueError, match="memo"):
+                    cell.text = value
+            assert held == ET.tostring(cell.element)
+            result = fill_cells(original, [{"table_index": 0, "row": 0, "col": 0, "text": value}])
+            assert result.skipped and result.data == original
+
+
+@pytest.mark.parametrize("route", ["cell", "bytes"])
+def test_one_memo_spans_two_paragraphs_without_collecting_their_unselected_text(route):
+    with HwpxDocument.new() as doc:
+        cell = doc.add_table(1, 1).cell(0, 0)
+        cell.text = "앞 시작"
+        p = cell.paragraphs[0]
+        doc.notes.add_memo("범위 메모", paragraph=p, match="시작")
+        end_run = p.element.find("./{*}run")
+        end = end_run.findall("./{*}ctrl")[-1]
+        end_run.remove(end)
+        second = cell.add_paragraph("끝")
+        second.element.find("./{*}run").append(end)
+        second.add_run(" 뒤")
+        data = doc.to_bytes()
+        [key] = _selections(cell.element)
+    output = _write_cell(data, "새 앞 시작\n끝 뒤 수정", route)
+    with HwpxDocument.open(output) as doc:
+        cell = doc.tables[0].cell(0, 0)
+        assert cell.text == "새 앞 시작\n끝 뒤 수정"
+        assert _selections(cell.element) == {key: ((0, 4), (1, 1))}
+        assert [m.text for m in doc.notes.memos] == ["범위 메모"]
