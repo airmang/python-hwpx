@@ -164,6 +164,8 @@
 
 ### 문서
 
+- `docs/stable-api.md`에 「7.x 버전 정책」을 적었다: 7.x는 더하기만 하고(이름 삭제·동작 변경은 8.0), minor는 묶어서 내며,
+  확신이 없는 기능은 `hwpx.experimental`에 먼저 둔다.
 - `docs/api_reference.md`를 공개 표면 락(`tests/data/public_surface.json`)에서 생성한다
   (`scripts/generate_api_reference.py`). 손으로 쓰던 참조는 7.0에서 지운 이름(`get_table_map`, `add_line`,
   `remove_paragraph` 등)과 밑줄 이름을 싣고 있었고, 락에 있는 모델 멤버 여럿이 빠져 있었다. 이제 락에 있는 이름만, 빠짐없이
