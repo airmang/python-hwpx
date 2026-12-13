@@ -31,7 +31,7 @@
    "oxml/caret.py:94"
   ],
   "document-clock-invalid": [
-   "document.py:294"
+   "document.py:305"
   ],
   "document-copy-count-too-large": [
    "oxml/table_sizes.py:197"
@@ -40,8 +40,11 @@
    "_document/layout.py:385",
    "_document/layout.py:608",
    "_document/ns/styles.py:1241",
-   "oxml/document_parts.py:1018",
-   "oxml/document_parts.py:889",
+   "oxml/document_parts.py:1027",
+   "oxml/document_parts.py:1046",
+   "oxml/document_parts.py:1171",
+   "oxml/document_parts.py:755",
+   "oxml/document_parts.py:898",
    "oxml/formatting.py:1112",
    "oxml/formatting.py:1271",
    "oxml/formatting.py:175",
@@ -56,32 +59,32 @@
    "oxml/master_page.py:84"
   ],
   "document-merge-index-out-of-range": [
-   "tools/document_merge.py:2051"
+   "tools/document_merge.py:2164"
   ],
   "document-merge-index-type": [
-   "tools/document_merge.py:2044"
+   "tools/document_merge.py:2157"
   ],
   "document-merge-unsupported-policy-axis": [
-   "tools/document_merge.py:167"
+   "tools/document_merge.py:169"
   ],
   "document-merge-unsupported-reference": [
-   "tools/document_merge.py:194",
-   "tools/document_merge.py:206",
-   "tools/document_merge.py:224",
-   "tools/document_merge.py:727",
-   "tools/document_merge.py:761",
-   "tools/document_merge.py:770",
-   "tools/document_merge.py:779",
-   "tools/document_merge.py:822"
+   "tools/document_merge.py:196",
+   "tools/document_merge.py:208",
+   "tools/document_merge.py:226",
+   "tools/document_merge.py:799",
+   "tools/document_merge.py:833",
+   "tools/document_merge.py:842",
+   "tools/document_merge.py:851",
+   "tools/document_merge.py:894"
   ],
   "document-seed-invalid": [
-   "document.py:287"
+   "document.py:298"
   ],
   "document-settings-root-invalid": [
    "oxml/settings.py:135"
   ],
   "document-validation-failed": [
-   "_document/persistence.py:331"
+   "_document/persistence.py:351"
   ],
   "document-version-root-invalid": [
    "oxml/version_part.py:52"
@@ -181,7 +184,7 @@
    "_document/ns/parts.py:505"
   ],
   "header-definition-ids-not-places": [
-   "oxml/definition_order.py:70"
+   "oxml/definition_order.py:73"
   ],
   "header-definition-missing": [
    "_xml_text.py:389",
@@ -220,25 +223,25 @@
    "_document/ns/text.py:97",
    "_document/persistence.py:72",
    "_document/shapes.py:539",
-   "_document/shapes.py:715",
+   "_document/shapes.py:716",
    "_document/text_blocks.py:339",
    "_document/tracked.py:51",
    "errors.py:217",
    "oxml/_document_primitives.py:176",
-   "oxml/_paragraph_text_edit.py:568",
-   "oxml/_paragraph_text_edit.py:581",
-   "oxml/document_parts.py:1332",
+   "oxml/_paragraph_text_edit.py:573",
+   "oxml/_paragraph_text_edit.py:586",
+   "oxml/document_parts.py:1353",
    "oxml/formatting.py:1064",
    "oxml/memo.py:75",
    "oxml/memo.py:85",
    "oxml/objects.py:1565",
-   "oxml/paragraph.py:1452",
-   "oxml/paragraph.py:1541",
+   "oxml/paragraph.py:1431",
+   "oxml/paragraph.py:1520",
    "oxml/section_format.py:389",
    "oxml/section_format.py:652",
    "oxml/section_format.py:684",
    "oxml/section_format.py:802",
-   "oxml/table.py:1048",
+   "oxml/table.py:1064",
    "oxml/table.py:308",
    "oxml/table.py:331"
   ],
@@ -262,7 +265,7 @@
    "oxml/master_page_authoring.py:172"
   ],
   "master-page-unlinked": [
-   "_document/persistence.py:211"
+   "_document/persistence.py:231"
   ],
   "media-image-invalid": [
    "_document/media.py:132",
@@ -312,7 +315,7 @@
    "oxml/section_format.py:689"
   ],
   "note-memo-unanchored": [
-   "_document/persistence.py:245"
+   "_document/persistence.py:265"
   ],
   "note-move-into-itself": [
    "oxml/text_ranges.py:1450"
@@ -320,18 +323,27 @@
   "note-other-document-unsupported": [
    "oxml/text_ranges.py:1378"
   ],
+  "open-crypto-missing": [
+   "opc/_decrypt.py:218"
+  ],
   "open-invalid-type": [
-   "opc/package.py:1089"
+   "opc/package.py:1128"
+  ],
+  "open-password-invalid": [
+   "opc/package.py:1310"
+  ],
+  "open-password-wrong": [
+   "opc/_decrypt.py:300"
   ],
   "open-safety-failed": [
-   "_document/persistence.py:359",
-   "opc/package.py:2443"
+   "_document/persistence.py:379",
+   "opc/package.py:2535"
   ],
   "package-archive-duplicates-invalid": [
-   "opc/security.py:309"
+   "opc/security.py:403"
   ],
   "package-archive-member-missing": [
-   "opc/security.py:372"
+   "opc/security.py:466"
   ],
   "package-output-is-input": [
    "tools/archive_cli.py:578"
@@ -410,10 +422,10 @@
    "oxml/formatting.py:966"
   ],
   "paragraph-index-mark-empty-key": [
-   "oxml/paragraph.py:1351"
+   "oxml/paragraph.py:1330"
   ],
   "paragraph-index-mark-no-text-run": [
-   "oxml/paragraph.py:1343"
+   "oxml/paragraph.py:1322"
   ],
   "paragraph-indexes-empty": [
    "_document/layout.py:220"
@@ -421,15 +433,21 @@
   "paragraph-invalid-type": [
    "_document/_resolve.py:259",
    "_document/layout.py:251",
-   "oxml/_paragraph_text_edit.py:773",
+   "oxml/_paragraph_text_edit.py:778",
    "oxml/text_ranges.py:1364",
    "oxml/text_ranges.py:856",
-   "tools/document_merge.py:1939",
-   "tools/document_merge.py:1945"
+   "tools/document_merge.py:2052",
+   "tools/document_merge.py:2058"
   ],
   "paragraph-line-spacing-invalid": [
    "oxml/formatting.py:907",
    "oxml/formatting.py:913"
+  ],
+  "paragraph-merge-break": [
+   "oxml/_paragraph_breaks.py:24"
+  ],
+  "paragraph-merge-last": [
+   "oxml/_paragraph_breaks.py:124"
   ],
   "paragraph-missing": [
    "_document/_resolve.py:240",
@@ -440,11 +458,11 @@
    "oxml/text_ranges.py:1078"
   ],
   "paragraph-move-into-itself": [
-   "oxml/_paragraph_text_edit.py:799"
+   "oxml/_paragraph_text_edit.py:804"
   ],
   "paragraph-move-place-unsupported": [
-   "oxml/_paragraph_text_edit.py:814",
-   "oxml/_paragraph_text_edit.py:923",
+   "oxml/_paragraph_text_edit.py:819",
+   "oxml/_paragraph_text_edit.py:933",
    "oxml/note_authoring.py:164",
    "oxml/text_ranges.py:1387",
    "oxml/text_ranges.py:890",
@@ -454,21 +472,21 @@
    "_document/_resolve.py:252",
    "_document/headings.py:231",
    "_document/layout.py:268",
-   "oxml/_paragraph_text_edit.py:765"
+   "oxml/_paragraph_text_edit.py:770"
   ],
   "paragraph-not-in-document": [
    "_document/_resolve.py:223",
    "_document/layout.py:240",
    "_document/text_blocks.py:698",
-   "oxml/_paragraph_text_edit.py:413",
-   "oxml/_paragraph_text_edit.py:736",
-   "oxml/_paragraph_text_edit.py:781",
-   "oxml/_paragraph_text_edit.py:807",
-   "oxml/_paragraph_text_edit.py:917",
+   "oxml/_paragraph_text_edit.py:435",
+   "oxml/_paragraph_text_edit.py:741",
+   "oxml/_paragraph_text_edit.py:786",
+   "oxml/_paragraph_text_edit.py:812",
+   "oxml/_paragraph_text_edit.py:927",
    "oxml/table_format.py:1087",
    "oxml/text_ranges.py:1371",
    "oxml/text_ranges.py:954",
-   "tools/document_merge.py:1975"
+   "tools/document_merge.py:2088"
   ],
   "paragraph-outline-level-out-of-range": [
    "_document/layout.py:417",
@@ -496,7 +514,7 @@
    "oxml/text_ranges.py:581"
   ],
   "paragraph-remove-section-settings": [
-   "oxml/_paragraph_text_edit.py:839"
+   "oxml/_paragraph_text_edit.py:844"
   ],
   "paragraph-run-section-settings": [
    "oxml/run.py:1299"
@@ -510,29 +528,29 @@
    "oxml/formatting.py:1348"
   ],
   "paragraph-tab-leader-invalid": [
-   "oxml/_document_primitives.py:1757",
+   "oxml/_document_primitives.py:1759",
    "tools/toc_author.py:528"
   ],
   "paragraph-tab-pos-invalid": [
    "_document/layout.py:477",
-   "oxml/_document_primitives.py:1723",
-   "oxml/_document_primitives.py:1732",
-   "oxml/_document_primitives.py:1738"
+   "oxml/_document_primitives.py:1725",
+   "oxml/_document_primitives.py:1734",
+   "oxml/_document_primitives.py:1740"
   ],
   "paragraph-tab-target-required": [
    "oxml/text_ranges.py:1086"
   ],
   "paragraph-tab-type-invalid": [
-   "oxml/_document_primitives.py:1745"
+   "oxml/_document_primitives.py:1747"
   ],
   "paragraph-tab-widths": [
-   "oxml/_paragraph_text_edit.py:50"
+   "oxml/_paragraph_text_edit.py:72"
   ],
   "paragraph-text-invalid-type": [
-   "document.py:664",
+   "document.py:675",
    "oxml/_document_primitives.py:267",
    "oxml/formatting.py:683",
-   "oxml/paragraph.py:540"
+   "oxml/paragraph.py:519"
   ],
   "paragraph-text-missing": [
    "oxml/text_ranges.py:1092"
@@ -541,7 +559,7 @@
    "oxml/text_ranges.py:1104"
   ],
   "paragraph-title-mark-no-text-run": [
-   "oxml/paragraph.py:1299"
+   "oxml/paragraph.py:1278"
   ],
   "parts-auto-spacing-unknown-para-pr": [
    "_document/ns/parts.py:586"
@@ -565,8 +583,14 @@
   "parts-no-header-part": [
    "_document/ns/parts.py:358"
   ],
+  "ref-bookmark-name-conflict": [
+   "objects/form_field.py:569"
+  ],
   "ref-bookmark-name-empty": [
-   "objects/form_field.py:545"
+   "objects/form_field.py:548"
+  ],
+  "ref-bookmark-name-unsupported": [
+   "objects/form_field.py:577"
   ],
   "ref-cross-reference-content-value": [
    "_document/fields.py:1091"
@@ -575,36 +599,39 @@
    "_document/fields.py:1099"
   ],
   "ref-link-end-missing": [
-   "objects/form_field.py:748"
+   "objects/form_field.py:766"
   ],
   "ref-link-target-empty": [
-   "objects/form_field.py:734"
+   "objects/form_field.py:752"
   ],
   "save-archive-content-mismatch": [
-   "opc/package.py:2424"
+   "opc/package.py:2516"
   ],
   "save-duplicate-entry-names": [
-   "opc/package.py:371"
+   "opc/package.py:373"
   ],
   "save-format-unsupported": [
-   "_document/persistence.py:829"
+   "_document/persistence.py:865"
   ],
   "save-mode-invalid": [
    "_document/persistence.py:90",
    "_document/persistence.py:97"
   ],
+  "save-over-password-source": [
+   "opc/package.py:442"
+  ],
   "save-package-contract-violated": [
-   "_document/persistence.py:481",
-   "_document/persistence.py:923"
+   "_document/persistence.py:501",
+   "_document/persistence.py:959"
   ],
   "save-pipeline-invalid-type": [
-   "_document/persistence.py:660"
+   "_document/persistence.py:688"
   ],
   "save-quality-invalid-type": [
-   "_document/persistence.py:668"
+   "_document/persistence.py:696"
   ],
   "save-target-invalid-type": [
-   "_document/persistence.py:596"
+   "_document/persistence.py:624"
   ],
   "section-clear-control-content": [
    "oxml/section.py:1049",
@@ -631,15 +658,15 @@
   "section-not-found": [
    "_document/_resolve.py:143",
    "_document/_resolve.py:157",
-   "oxml/document_parts.py:1202",
-   "oxml/document_parts.py:1338",
-   "oxml/document_parts.py:1431",
-   "oxml/document_parts.py:1438",
+   "oxml/document_parts.py:1223",
+   "oxml/document_parts.py:1359",
+   "oxml/document_parts.py:1452",
+   "oxml/document_parts.py:1459",
    "oxml/memo.py:432",
    "oxml/memo.py:448"
   ],
   "section-remove-last": [
-   "oxml/document_parts.py:1444"
+   "oxml/document_parts.py:1465"
   ],
   "shape-arc-corner-invalid": [
    "oxml/objects.py:698"
@@ -654,25 +681,25 @@
    "oxml/shape_position.py:171"
   ],
   "shape-chart-anchor-detached": [
-   "_document/shapes.py:778"
+   "_document/shapes.py:779"
   ],
   "shape-chart-axes-missing": [
-   "_document/shapes.py:648"
+   "_document/shapes.py:649"
   ],
   "shape-chart-not-created": [
-   "_document/shapes.py:784"
+   "_document/shapes.py:785"
   ],
   "shape-chart-reference-empty": [
-   "oxml/paragraph.py:1455"
+   "oxml/paragraph.py:1434"
   ],
   "shape-chart-root-invalid": [
-   "_document/shapes.py:743"
+   "_document/shapes.py:744"
   ],
   "shape-chart-xml-empty": [
-   "_document/shapes.py:727"
+   "_document/shapes.py:728"
   ],
   "shape-chart-xml-malformed": [
-   "_document/shapes.py:737"
+   "_document/shapes.py:738"
   ],
   "shape-connector-frame": [
    "oxml/curves.py:147",
@@ -698,8 +725,8 @@
    "oxml/container.py:224"
   ],
   "shape-copy-document-unsupported": [
-   "oxml/shape_position.py:3031",
-   "oxml/shape_position.py:3039",
+   "oxml/shape_position.py:3032",
+   "oxml/shape_position.py:3040",
    "oxml/text_ranges.py:945"
   ],
   "shape-curve-too-few-points": [
@@ -709,48 +736,48 @@
    "oxml/shape_position.py:759"
   ],
   "shape-drop-cap-anchor-detached": [
-   "_document/shapes.py:864"
+   "_document/shapes.py:865"
   ],
   "shape-drop-cap-character-empty": [
    "oxml/drop_cap.py:125"
   ],
   "shape-drop-cap-not-created": [
-   "_document/shapes.py:870"
+   "_document/shapes.py:871"
   ],
   "shape-drop-cap-style-unsupported": [
    "oxml/drop_cap.py:112"
   ],
   "shape-equation-base-unit-value": [
-   "equation/measure.py:732",
+   "equation/measure.py:2002",
    "oxml/shape_position.py:2114",
-   "oxml/shape_position.py:2246"
+   "oxml/shape_position.py:2247"
   ],
   "shape-equation-font-empty": [
-   "oxml/shape_position.py:2298"
+   "oxml/shape_position.py:2299"
   ],
   "shape-equation-not-created": [
-   "_document/shapes.py:590"
+   "_document/shapes.py:591"
   ],
   "shape-equation-not-verbatim": [
-   "_document/shapes.py:584"
+   "_document/shapes.py:585"
   ],
   "shape-equation-resize-unsupported": [
    "oxml/shape_position.py:1708"
   ],
   "shape-equation-script-empty": [
    "_document/shapes.py:542",
-   "oxml/paragraph.py:1544",
+   "oxml/paragraph.py:1523",
    "oxml/shape_position.py:2084"
   ],
   "shape-equation-script-latex": [
-   "oxml/shape_position.py:2270"
+   "oxml/shape_position.py:2271"
   ],
   "shape-equation-script-too-large": [
    "_document/shapes.py:548",
    "oxml/shape_position.py:2090"
   ],
   "shape-equation-script-unbalanced": [
-   "oxml/shape_position.py:2284"
+   "oxml/shape_position.py:2285"
   ],
   "shape-flip-unsupported": [
    "oxml/shape_position.py:1465"
@@ -759,13 +786,13 @@
    "oxml/shape_position.py:1219"
   ],
   "shape-move-into-itself": [
-   "oxml/shape_position.py:3113"
+   "oxml/shape_position.py:3114"
   ],
   "shape-not-in-document": [
-   "oxml/shape_position.py:3098"
+   "oxml/shape_position.py:3099"
   ],
   "shape-original-size-invalid": [
-   "oxml/shape_position.py:2320"
+   "oxml/shape_position.py:2321"
   ],
   "shape-out-margin-value": [
    "oxml/shape_position.py:553"
@@ -796,10 +823,10 @@
    "oxml/shape_position.py:275"
   ],
   "shape-raw-tag-empty": [
-   "oxml/paragraph.py:894"
+   "oxml/paragraph.py:873"
   ],
   "shape-rect-ratio-value": [
-   "oxml/shape_position.py:2232"
+   "oxml/shape_position.py:2233"
   ],
   "shape-rotation-value": [
    "oxml/shape_position.py:647"
@@ -807,9 +834,9 @@
   "shape-size-value": [
    "oxml/shape_position.py:1674",
    "oxml/shape_position.py:1685",
-   "oxml/shape_position.py:2195",
-   "oxml/shape_position.py:2210",
-   "oxml/shape_position.py:2218"
+   "oxml/shape_position.py:2196",
+   "oxml/shape_position.py:2211",
+   "oxml/shape_position.py:2219"
   ],
   "shape-z-order-value": [
    "oxml/shape_position.py:485"
@@ -852,7 +879,7 @@
    "oxml/header_fonts.py:186"
   ],
   "style-border-side-invalid": [
-   "oxml/_document_primitives.py:1061"
+   "oxml/_document_primitives.py:1063"
   ],
   "style-bullet-char-invalid": [
    "oxml/numbering_kinds.py:468"
@@ -878,7 +905,7 @@
    "oxml/formatting.py:1478",
    "oxml/formatting.py:181",
    "oxml/formatting.py:429",
-   "oxml/hyperlink_form.py:178",
+   "oxml/hyperlink_form.py:179",
    "oxml/numbering_kinds.py:482"
   ],
   "style-font-container-create-failed": [
@@ -896,18 +923,18 @@
    "oxml/_document_primitives.py:297"
   ],
   "style-font-lang-invalid": [
-   "oxml/_document_primitives.py:1538",
-   "oxml/_document_primitives.py:1547"
+   "oxml/_document_primitives.py:1540",
+   "oxml/_document_primitives.py:1549"
   ],
   "style-font-replace-same-face": [
    "oxml/header_fonts.py:283"
   ],
   "style-font-substitute-incomplete": [
-   "oxml/_document_primitives.py:1622",
-   "oxml/_document_primitives.py:1631"
+   "oxml/_document_primitives.py:1624",
+   "oxml/_document_primitives.py:1633"
   ],
   "style-font-type-invalid": [
-   "oxml/_document_primitives.py:1560"
+   "oxml/_document_primitives.py:1562"
   ],
   "style-format-empty": [
    "_document/ns/styles.py:1091"
@@ -975,7 +1002,7 @@
    "oxml/formatting.py:320"
   ],
   "style-run-outline-type-invalid": [
-   "oxml/document_parts.py:778"
+   "oxml/document_parts.py:787"
   ],
   "style-run-size-value": [
    "oxml/header_fonts.py:489"
@@ -983,11 +1010,14 @@
   "style-tab-container-create-failed": [
    "oxml/header_part.py:857"
   ],
+  "table-cell-name-conflict": [
+   "oxml/table_merge.py:40"
+  ],
   "table-cell-no-sublist": [
    "oxml/table_format.py:240"
   ],
   "table-cell-not-found": [
-   "oxml/table.py:1065",
+   "oxml/table.py:1081",
    "oxml/table_sizes.py:1020"
   ],
   "table-cell-zone-grid-mismatch": [
@@ -999,6 +1029,9 @@
   "table-columns-differ": [
    "oxml/table_rows.py:254"
   ],
+  "table-fix-page-overflow-scope": [
+   "_document/ns/tables.py:162"
+  ],
   "table-height-value": [
    "oxml/table_sizes.py:290"
   ],
@@ -1008,8 +1041,10 @@
    "oxml/table_sizes.py:912"
   ],
   "table-merge-range-invalid": [
-   "oxml/table_merge.py:44",
-   "oxml/table_merge.py:51"
+   "oxml/table.py:1624",
+   "oxml/table.py:1671",
+   "oxml/table_merge.py:70",
+   "oxml/table_merge.py:77"
   ],
   "table-not-found": [
    "_document/ns/tables.py:113"
@@ -1037,8 +1072,8 @@
    "oxml/table_rows.py:174"
   ],
   "table-size-invalid": [
-   "document.py:870",
-   "document.py:877",
+   "document.py:883",
+   "document.py:890",
    "oxml/table_sizes.py:213",
    "oxml/table_sizes.py:220"
   ],
@@ -1090,7 +1125,7 @@
    "tools/exporter.py:812"
   ],
   "toc-refresh-value": [
-   "objects/form_field.py:1074"
+   "objects/form_field.py:1092"
   ],
   "track-change-not-found": [
    "_document/tracked.py:539"
@@ -1127,9 +1162,9 @@
  },
  "malformedCodes": [],
  "observed": {
-  "other": 602,
-  "typed": 603,
-  "untyped": 157,
+  "other": 693,
+  "typed": 619,
+  "untyped": 152,
   "untypedByFile": {
    "body_patch.py": 19,
    "form_fit/policy.py": 3,
@@ -1137,7 +1172,7 @@
    "opc/zip_records.py": 1,
    "oxml/_document_primitives.py": 2,
    "oxml/body.py": 5,
-   "oxml/document_parts.py": 19,
+   "oxml/document_parts.py": 16,
    "oxml/header.py": 6,
    "oxml/header_part.py": 14,
    "oxml/memo.py": 1,
@@ -1146,7 +1181,7 @@
    "oxml/run.py": 2,
    "oxml/section.py": 1,
    "oxml/section_story.py": 17,
-   "oxml/table.py": 15,
+   "oxml/table.py": 13,
    "oxml/utils.py": 3,
    "patch.py": 5,
    "table_patch.py": 9,
@@ -1160,8 +1195,8 @@
   }
  },
  "public": {
-  "total": 200,
-  "typed": 200,
+  "total": 201,
+  "typed": 201,
   "typedRatio": 1.0,
   "untyped": 0,
   "untypedSites": []
