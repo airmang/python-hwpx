@@ -6,6 +6,10 @@
 
 ### 더함
 
+- 개요 문단이 없어도 `doc.refs.add_table_of_contents(lists=("tables",))`로 표 차례를 만들 수 있다.
+  그림만 모으려면 `("pictures",)`, 둘 다 모으려면 `("tables", "pictures")`를 쓴다. 새 차례에는 항목을
+  비워 두고 한/글에 갱신을 요청한다. 이 세 경우에 `toc.rebuild()`는 기존 항목과 쪽 번호를 보존하고
+  갱신만 요청한다. 문서를 열 때 자동으로 채워지는지 확인되지 않았다(#961).
 - `Paragraph.split_at(offset)`으로 문단을 나누고 `Paragraph.merge_with_next()`로 다음 문단과 합친다.
   메모와 책갈피의 표시 순서를 보존하고, 표시의 짝이 깨지는 경계에서는 편집 전에 멈춘다.
 - `doc.tables.fix_page_overflow(scope="edited")`: 문서를 읽은 뒤의 편집으로 쪽을 넘게 된 표만 흐르게 고친다
