@@ -40,11 +40,6 @@
    "_document/layout.py:385",
    "_document/layout.py:608",
    "_document/ns/styles.py:1241",
-   "oxml/document_parts.py:1027",
-   "oxml/document_parts.py:1046",
-   "oxml/document_parts.py:1171",
-   "oxml/document_parts.py:755",
-   "oxml/document_parts.py:898",
    "oxml/formatting.py:1112",
    "oxml/formatting.py:1271",
    "oxml/formatting.py:175",
@@ -230,7 +225,7 @@
    "oxml/_document_primitives.py:176",
    "oxml/_paragraph_text_edit.py:573",
    "oxml/_paragraph_text_edit.py:586",
-   "oxml/document_parts.py:1353",
+   "oxml/document_parts.py:1323",
    "oxml/formatting.py:1064",
    "oxml/memo.py:75",
    "oxml/memo.py:85",
@@ -658,15 +653,15 @@
   "section-not-found": [
    "_document/_resolve.py:143",
    "_document/_resolve.py:157",
-   "oxml/document_parts.py:1223",
-   "oxml/document_parts.py:1359",
-   "oxml/document_parts.py:1452",
-   "oxml/document_parts.py:1459",
+   "oxml/document_parts.py:1193",
+   "oxml/document_parts.py:1329",
+   "oxml/document_parts.py:1422",
+   "oxml/document_parts.py:1429",
    "oxml/memo.py:432",
    "oxml/memo.py:448"
   ],
   "section-remove-last": [
-   "oxml/document_parts.py:1465"
+   "oxml/document_parts.py:1435"
   ],
   "shape-arc-corner-invalid": [
    "oxml/objects.py:698"
@@ -1002,7 +997,7 @@
    "oxml/formatting.py:320"
   ],
   "style-run-outline-type-invalid": [
-   "oxml/document_parts.py:787"
+   "oxml/document_parts.py:779"
   ],
   "style-run-size-value": [
    "oxml/header_fonts.py:489"
@@ -1162,8 +1157,8 @@
  },
  "malformedCodes": [],
  "observed": {
-  "other": 693,
-  "typed": 619,
+  "other": 698,
+  "typed": 614,
   "untyped": 152,
   "untypedByFile": {
    "body_patch.py": 19,
