@@ -945,6 +945,7 @@ class HwpxDocument(metaclass=_DocumentType):
         height: int | None = None,
         width_mm: float | None = None,
         height_mm: float | None = None,
+        keep_aspect: bool = False,
         alignment: Alignment | str | None = None,
         brightness: int = 0,
         contrast: int = 0,
@@ -962,6 +963,11 @@ class HwpxDocument(metaclass=_DocumentType):
         char_pr_id_ref: str | int | None = None,
     ) -> Picture:
         """Embed image data and place a picture object in a new paragraph.
+
+        With ``keep_aspect=True``, give a width or a height (HWPUNIT or mm) to scale a PNG, JPEG, GIF,
+        BMP or TIFF by its pixel ratio. With neither, the width is 14400 HWPUNIT. Giving both or using
+        an unreadable size raises ``HwpxValueError`` (``media-picture-aspect``). By default an omitted
+        height follows the PNG dimensions or falls back to the width with a ``UserWarning``.
 
         *alignment* (``LEFT``, ``CENTER`` or ``RIGHT``) places the picture in its line. *brightness* and
         *contrast* (-100 to 100), *effect* (``REAL_PIC``, ``GRAY_SCALE`` or ``BLACK_WHITE``) and *alpha*
@@ -985,6 +991,7 @@ class HwpxDocument(metaclass=_DocumentType):
             height=height,
             width_mm=width_mm,
             height_mm=height_mm,
+            keep_aspect=keep_aspect,
             alignment=None if alignment is None else str(alignment),
             brightness=brightness,
             contrast=contrast,

@@ -700,6 +700,7 @@ ERROR_CODES: dict[str, str] = {
     "shape-raw-tag-empty": "탈출구 add_shape/add_raw 에 줄 태그 이름이 비어 있다.",
     "shape-out-margin-value": "개체 바깥 여백(out_margins)이 0 이상 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부).",
     # -- 미디어 ----------------------------------------------------------
+    "media-picture-aspect": "add_picture에 keep_aspect=True로 너비와 높이를 모두 주었거나, 그림의 원본 픽셀 크기를 읽을 수 없다.",
     "media-picture-not-found": "picture_index 번째 그림이 없다(binaryItemIDRef 로 고른 경우 그 안에서).",
     "media-image-invalid": "그림 형식 이름을 모르거나, 데이터의 첫 바이트가 그 형식의 그림이 아니다(context.detected).",
     "media-item-id-taken": "그 이진 항목 id 가 이미 쓰이고 있다.",

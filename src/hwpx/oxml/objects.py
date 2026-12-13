@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence, cast
+import warnings
 import xml.etree.ElementTree as ET
+from typing import TYPE_CHECKING, Sequence, cast
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
@@ -961,12 +962,20 @@ def _paragraph_insert_shape_element(
     return HwpxOxmlShape(element, self)
 
 
+class _DefaultPictureSize(int):
+    """Distinguish omission from an explicit 14400 while keeping the 7.x int defaults."""
+
+
+_DEFAULT_PICTURE_SIZE = _DefaultPictureSize(14400)
+
+
 def _paragraph_add_picture(
     self: "HwpxOxmlParagraph",
     item_id: "str | BinaryItem",
     *,
-    width: int = 14400,
-    height: int = 14400,
+    width: int = _DEFAULT_PICTURE_SIZE,
+    height: int = _DEFAULT_PICTURE_SIZE,
+    keep_aspect: bool = False,
     alignment: "Alignment | str | None" = None,
     treat_as_char: bool = True,
     pos_overrides: dict[str, str | int] | None = None,
@@ -987,6 +996,11 @@ def _paragraph_add_picture(
 ) -> HwpxOxmlPicture:
     """Insert a corpus-shaped ``<hp:pic>`` showing the embedded image *item_id* (the
     :class:`~hwpx.objects.BinaryItem` ``doc.media.add_image`` returns, or its id).
+
+    With ``keep_aspect=True``, give a width or a height to scale the embedded PNG, JPEG, GIF, BMP or TIFF
+    by its pixel ratio (default width 14400). Giving both or using an unreadable size raises
+    ``HwpxValueError`` (``media-picture-aspect``). Otherwise an omitted height stays 14400, with a
+    ``UserWarning`` if that changes the image's known aspect ratio.
 
     *alignment* (``LEFT``, ``CENTER``, ``RIGHT``, ``INSIDE``, ``OUTSIDE``, any case) is the picture's
     ``hp:pos/@horzAlign``. With ``treat_as_char=False`` and ``pos_overrides`` the picture is placed as a
@@ -1023,6 +1037,24 @@ def _paragraph_add_picture(
             context={"pos_overrides": sorted(pos_overrides)},
             suggestion="Pass treat_as_char=False with pos_overrides, or drop pos_overrides.",
         )
+
+    if keep_aspect or height is _DEFAULT_PICTURE_SIZE:
+        from .._document.media import _aspect_size, _embedded_image_dimensions
+
+        validate_shape_size(width, height)
+        dimensions = _embedded_image_dimensions(self.section.document, str(item_id))
+        if keep_aspect:
+            width, height = _aspect_size(
+                dimensions,
+                None if width is _DEFAULT_PICTURE_SIZE else width,
+                None if height is _DEFAULT_PICTURE_SIZE else height,
+            )
+        elif dimensions is not None and width * dimensions[1] != height * dimensions[0]:
+            warnings.warn(
+                "add_picture: default height 14400 changes the image's aspect ratio. "
+                "Pass keep_aspect=True or set height explicitly.",
+                UserWarning, stacklevel=4,
+            )
 
     element = _create_picture_element(  # checked before its run is added
         str(item_id),

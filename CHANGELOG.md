@@ -6,6 +6,11 @@
 
 ### 더함
 
+- `doc.add_picture`와 `Paragraph.add_picture`에 `keep_aspect=True`를 주면 PNG·JPEG·GIF·BMP·TIFF 그림의 원본 비율을
+  지킨다(#989). 너비나 높이 중 하나를 주면 나머지를 계산하고, 둘 다 생략하면 너비 14400을 쓴다. 둘 다 주거나 원본 크기를
+  읽을 수 없으면 `HwpxValueError`(`media-picture-aspect`)로 거부한다.
+  이 옵션을 생략하면 그림 크기는 전과 같다. 높이를 생략해 문서에서 너비를 높이로 쓰거나 문단에서 기본 높이 14400으로
+  원본 비율이 달라지면 `UserWarning`을 낸다.
 - `Paragraph.split_at(offset)`으로 문단을 나누고 `Paragraph.merge_with_next()`로 다음 문단과 합친다.
   메모와 책갈피의 표시 순서를 보존하고, 표시의 짝이 깨지는 경계에서는 편집 전에 멈춘다.
 - `doc.tables.fix_page_overflow(scope="edited")`: 문서를 읽은 뒤의 편집으로 쪽을 넘게 된 표만 흐르게 고친다
