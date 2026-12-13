@@ -426,8 +426,10 @@ def __getattr__(name: str) -> object:
 
 
 def __dir__() -> list[str]:
+    # the names this file imports for its own use are attributes still, but not the package's to list
+    own_imports = {"Literal", "TYPE_CHECKING", "annotations", "dataclass", "importlib", "warnings"}
     return sorted(
-        set(globals())
+        (set(globals()) - own_imports)
         | set(__all__)
         | {"tools"}
         | set(_DEPRECATED_EXPORTS)

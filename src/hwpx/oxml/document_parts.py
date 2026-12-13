@@ -458,6 +458,9 @@ class HwpxOxmlDocument:
             self._version.attach_document(self)
         if self._settings is not None:
             self._settings.attach_document(self)
+            from .caret import remember_caret_as_read
+
+            remember_caret_as_read(self)
 
     @staticmethod
     def _load_optional_simple_part(
@@ -747,7 +750,13 @@ class HwpxOxmlDocument:
         """
 
         if not self._headers:
-            raise ValueError("document does not contain any headers")
+            from ..errors import HwpxValueError
+
+            raise HwpxValueError(
+                "document does not contain any headers",
+                code="document-header-missing",
+                suggestion="Check that this is an intact HWPX package.",
+            )
 
         normalized_underline_shape = _validated_line_shape(
             underline_shape, self._UNDERLINE_SHAPES, "underline_shape"
@@ -1032,7 +1041,13 @@ class HwpxOxmlDocument:
         levels: Sequence[dict[str, str]] | None = None,
     ) -> list[str]:
         if not self._headers:
-            raise ValueError("document does not contain any headers")
+            from ..errors import HwpxValueError
+
+            raise HwpxValueError(
+                "document does not contain any headers",
+                code="document-header-missing",
+                suggestion="Check that this is an intact HWPX package.",
+            )
         return self._headers[0].ensure_numbering(kind=kind, levels=levels)
 
     @property
@@ -1151,7 +1166,13 @@ class HwpxOxmlDocument:
         show: bool = True,
     ) -> int:
         if not self._headers:
-            raise ValueError("document does not contain any headers")
+            from ..errors import HwpxValueError
+
+            raise HwpxValueError(
+                "document does not contain any headers",
+                code="document-header-missing",
+                suggestion="Check that this is an intact HWPX package.",
+            )
         # A change's id is not given again while the document is open (_document/tracked.py says why).
         floor = getattr(self, "_track_change_id_floor", 0)
         change_id = self._headers[0].add_track_change(
@@ -1636,8 +1657,9 @@ class HwpxOxmlDocument:
         return updates
 
     def _serialize_simple_parts(self, updates: dict[str, bytes]) -> None:
-        """``version.xml`` and ``settings.xml`` when changed; a caret pointing at a body paragraph that is
-        gone first goes to the body's start, as Hangul opens it (:mod:`hwpx.oxml.caret`)."""
+        """``version.xml`` and ``settings.xml`` when changed; a caret an edit left pointing at a body
+        paragraph that is gone first goes to the body's start, as Hangul opens it; one that pointed at nothing
+        when the document was read stays as written (:mod:`hwpx.oxml.caret`)."""
 
         if self._settings is not None:
             from .caret import fix_caret_before_saving

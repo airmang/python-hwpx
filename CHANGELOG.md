@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [7.3.2] - 2026-12-15
+
+### 고침
+
+- 편집 없이 저장해도 `settings.xml`이 바뀌던 경우를 고쳤다. 다른 프로그램이 만든 파일은 캐럿(`ha:CaretPosition`)이 없는 본문
+  문단을 가리키기도 하는데, 저장할 때마다 이를 본문 처음으로 고쳐 써서 "바꾸지 않고 저장하면 같은 파일"이라는 약속이 깨졌다.
+  이제 읽을 때 이미 그랬던 캐럿은 적힌 대로 둔다(한/글은 어차피 본문 처음에서 연다). 읽은 뒤 `set_caret`으로 둔 캐럿이 문단
+  삭제로 갈 곳을 잃은 경우는 전처럼 본문 처음으로 되돌린다.
+- 코드 없이 `ValueError`만 나던 공개 경로에 오류 코드를 붙였다(여전히 `ValueError`이기도 하다). 병합 칸의 일부에서 시작하거나
+  병합 칸에 걸치는 `table.merge_cells(...)`는 `table-merge-range-invalid`(걸린 병합 칸의 자리를 `context`에 싣는다),
+  `header.xml`이 없는 문서에서 글자 모양·번호·변경 추적을 만들 때는 `document-header-missing`.
+- `dir(hwpx)`가 `Literal`, `dataclass`, `TYPE_CHECKING`, `importlib`, `warnings`처럼 패키지가 내부에서 쓰려고 들여온 이름을
+  보여 주지 않는다. 속성 자체는 그대로다.
+
 ## [7.3.1] - 2026-12-09
 
 ### 고침
