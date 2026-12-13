@@ -49,6 +49,7 @@ from __future__ import annotations
 import re
 import copy as _copy
 import itertools
+import hashlib
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -58,6 +59,7 @@ from ..document import HwpxDocument
 from ..errors import HwpxTypeError, HwpxValueError
 from ..opc.package import HwpxPackageError
 from ..oxml.field_marks import field_type_id
+from ..oxml.hyperlink_form import bookmark_links, bookmark_marks, retarget_bookmark_link
 from ..opc.relationships import is_linked_file
 from ..oxml import id_references as refs
 from ..oxml._document_primitives import (
@@ -326,6 +328,32 @@ def _extra_ids_from_style_bases(
     return extra_char, extra_para
 
 
+def _missing_reference(kind: str, key: str) -> HwpxValueError:
+    return HwpxValueError(
+        f"The source has no matching {kind} for {key!r} in the content being copied.",
+        code="document-merge-unsupported-reference",
+        context={"attribute": kind, "value": key},
+        suggestion="Copy the whole referenced content, or repair the missing definition in the source.",
+    )
+
+
+def _check_partial_fields(source: HwpxDocument, paragraphs: list[Any]) -> None:
+    """Do not join half of an imported field to another document's field.
+    Some Hancom fields genuinely have no end. Check the original before refusing one.
+    """
+    begins = {n.get("id") for p in paragraphs for n in p.iter(f"{_HP}fieldBegin") if n.get("id")}
+    ends = {n.get("beginIDRef") for p in paragraphs for n in p.iter(f"{_HP}fieldEnd") if n.get("beginIDRef")}
+    if ends - begins:
+        raise _missing_reference("beginIDRef", min(ends - begins))
+    missing = begins - ends
+    if missing:
+        for section in source.sections:
+            for end in section.element.iter(f"{_HP}fieldEnd"):
+                key = end.get("beginIDRef")
+                if key is not None and key in missing:
+                    raise _missing_reference("fieldEnd", key)
+
+
 def _remap_char_properties(
     source_header: Any, target_header: Any, paragraphs: list[Any], *, extra_ids: set[str] | None = None
 ) -> tuple[dict[str, str], list[Any]]:
@@ -345,7 +373,7 @@ def _remap_char_properties(
     source_container = source_header._char_properties_element()
     target_container = target_header._char_properties_element(create=True)
     if source_container is None:
-        return {}, []
+        raise _missing_reference("charPr", min(used))
     remap: dict[str, str] = {}
     clones: list[Any] = []
     for old_id in sorted(used):
@@ -353,7 +381,7 @@ def _remap_char_properties(
             (c for c in source_container.findall(f"{_HH}charPr") if c.get("id") == old_id), None
         )
         if item is None:
-            continue
+            raise _missing_reference("charPr", old_id)
         new_id = target_header._allocate_char_property_id(target_container)
         clone = _deep_copy_element(item)
         clone.set("id", new_id)
@@ -386,7 +414,7 @@ def _remap_para_properties(
     source_container = source_header._para_properties_element()
     target_container = target_header._para_properties_element(create=True)
     if source_container is None:
-        return {}, []
+        raise _missing_reference("paraPr", min(used))
     remap: dict[str, str] = {}
     clones: list[Any] = []
     for old_id in sorted(used):
@@ -394,7 +422,7 @@ def _remap_para_properties(
             (c for c in source_container.findall(f"{_HH}paraPr") if c.get("id") == old_id), None
         )
         if item is None:
-            continue
+            raise _missing_reference("paraPr", old_id)
         new_id = target_header._allocate_ref_id(target_container, f"{_HH}paraPr")
         clone = _deep_copy_element(item)
         clone.set("id", new_id)
@@ -601,7 +629,7 @@ def _remap_fonts(
 
     source_fontfaces = source_header._fontfaces_element()
     if source_fontfaces is None:
-        return result, clones
+        raise _missing_reference("fontfaces", "fontRef")
     target_fontfaces = target_header._fontfaces_element(create=True)
 
     for lang, used in by_lang.items():
@@ -610,14 +638,14 @@ def _remap_fonts(
         face_lang = _FONT_REF_TO_FACE_LANG[lang]
         source_fontface = source_header._fontface_element(source_fontfaces, face_lang, create=False)
         if source_fontface is None:
-            continue
+            raise _missing_reference(f"font:{face_lang}", min(used))
         target_fontface = target_header._fontface_element(target_fontfaces, face_lang, create=True)
         for old_id in sorted(used):
             item = next(
                 (c for c in source_fontface.findall(f"{_HH}font") if c.get("id") == old_id), None
             )
             if item is None:
-                continue
+                raise _missing_reference(f"font:{face_lang}", old_id)
             new_id = _allocate_font_id(target_fontface)
             clone = _deep_copy_element(item)
             clone.set("id", new_id)
@@ -647,39 +675,83 @@ def _apply_font_remap(char_pr_clones: list[Any], fonts: dict[str, dict[str, str]
                 font_ref.set(lang, remap[value])
 
 
+def _resource_key(item: Any, fmt: str) -> tuple[Any, ...]:
+    """Package semantics besides the id and storage location. add_image writes
+    image/jpeg for the image/jpg found in some Hancom manifests."""
+    attributes = dict(item.attrib) if item is not None else {}
+    for key in ("id", "href"):
+        attributes.pop(key, None)
+    media = attributes.pop("media-type", "") or HwpxDocument._FORMAT_TO_MEDIA_TYPE.get(fmt, f"image/{fmt}")
+    if media == "image/jpg":
+        media = "image/jpeg"
+    if media.startswith("image/"):
+        attributes.setdefault("isEmbeded", "1")
+    return fmt, media, tuple(sorted(attributes.items()))
+
+
+def _stored_resources(target: HwpxDocument, formats: set[str]) -> dict[tuple[Any, ...], str]:
+    """Index only relevant, readable package items. A linked file is never opened."""
+    # An unused item may have been registered independently for a later
+    # attachment. Do not turn it into a live reference as a side effect.
+    active = refs.names([s.element for s in target.sections], "binaryItem")
+    index: dict[tuple[Any, ...], str] = {}
+    for item in target._package._manifest_items():
+        path = item.get("href") or ""
+        key = item.get("id")
+        if key is None or key not in active or not path.startswith("BinData/") or is_linked_file(path, item.get("isEmbeded")):
+            continue
+        fmt = Path(path).suffix.lstrip(".").lower()
+        if fmt not in formats:
+            continue
+        try:
+            raw = target.package.read(path)
+        except (KeyError, HwpxPackageError):
+            continue
+        index.setdefault((_resource_key(item, fmt), hashlib.sha256(raw).digest()), key)
+    return index
+
+
 def _remap_binary_items(
     source_doc: HwpxDocument, target_doc: HwpxDocument, source_header: Any, target_header: Any,
     paragraphs: list[Any],
 ) -> dict[str, str]:
-    """``binaryItemIDRef`` does NOT reference ``hh:binItem/@id`` (a plain
-    numeric allocator id, "0"/"1"/...) -- it references the *stem* of the
-    item's own ``BinData`` filename attribute (``"BIN0001.png"`` ->
-    ``"BIN0001"``), confirmed against this codebase's own read-side lookup
-    (``_document/media.py``'s ``_existing_image_item_ids``, which builds its
-    id set from exactly this stem). Every other reference space in this
-    module keys off ``@id`` -- this one is the deliberate exception, caught
-    by testing an actual picture-carrying merge, not assumed.
-    """
-
+    """Map each referenced source item to a compatible package item in the receiver."""
     used = refs.names(paragraphs, "binaryItem")
+    if not used:
+        return {}
+    listed_by_id = {item.get("id"): item for item in source_doc._package._manifest_items()}
+    formats = {Path(item.get("href") or "").suffix.lstrip(".").lower()
+               for key, item in listed_by_id.items() if key in used}
+    existing = _stored_resources(target_doc, formats)
+    links = {tuple(sorted((k, v) for k, v in item.attrib.items() if k != "id")): str(item.get("id"))
+             for item in target_doc._package._manifest_items()
+             if item.get("id") and is_linked_file(item.get("href") or "", item.get("isEmbeded"))}
     remap: dict[str, str] = {}
     for old_id in sorted(used):
         linked = _linked_item(source_doc, old_id)
         if linked is not None:
-            # A file outside the package (a linked video): the copy links the same file under a fresh id.
+            # Keep the original path, type and link flags without reading the external file.
+            link = tuple(sorted((k, v) for k, v in linked.attrib.items() if k != "id"))
+            if link in links:
+                remap[old_id] = links[link]
+                continue
             taken = {item.get("id") for item in target_doc._package._manifest_items()}
             new_id = next(name for name in (f"link{number}" for number in itertools.count(1)) if name not in taken)
             target_doc._package.add_manifest_item(
                 new_id, str(linked.get("href")), str(linked.get("media-type") or ""),
                 extra_attrs={name: value for name, value in linked.attrib.items() if name not in ("id", "href", "media-type")},
             )
-            remap[old_id] = new_id
+            remap[old_id] = links[link] = new_id
             continue
         raw, fmt = _binary_item_data(source_doc, old_id)
-        listed = next((item for item in source_doc._package._manifest_items() if item.get("id") == old_id), None)
+        listed = listed_by_id.get(old_id)
+        signature = (_resource_key(listed, fmt), hashlib.sha256(raw).digest())
+        if signature in existing:
+            remap[old_id] = existing[signature]
+            continue
         media_type = (listed.get("media-type") or "") if listed is not None else ""
         if not media_type or media_type.startswith("image/"):
-            remap[old_id] = str(add_image(target_doc, raw, fmt))
+            remap[old_id] = existing[signature] = str(add_image(target_doc, raw, fmt))
             continue
         # Not a picture (an OLE object, as a chart keeps one): written as the source lists it -- its
         # media type and ``isEmbeded`` -- not as an embedded image.
@@ -697,7 +769,7 @@ def _remap_binary_items(
             new_id, path, media_type,
             extra_attrs={name: value for name, value in listed.attrib.items() if name not in ("id", "href", "media-type")},
         )
-        remap[old_id] = new_id
+        remap[old_id] = existing[signature] = new_id
     return remap
 
 
@@ -897,6 +969,7 @@ def _follow_clones(copies: list[Any], clones: list[Any]) -> None:
 
     renewed: dict[str, str] = {}
     paragraph_ids: list[tuple[Any, Any]] = []
+    table_ids: list[tuple[Any, Any]] = []
     for copy, clone in zip(copies, clones):
         paragraph_ids.append((clone, copy.get("id")))
         copy_kids = _comparable_children(copy)
@@ -918,8 +991,10 @@ def _follow_clones(copies: list[Any], clones: list[Any]) -> None:
                     renewed[str(old)] = str(new_inst)
                 if after.tag == f"{_HP}p":
                     paragraph_ids.append((after, before.get("id")))
+                elif after.tag == f"{_HP}tbl":
+                    table_ids.append((after, before.get("id")))
     _reattach_connectors(clones, renewed)
-    _follow_paragraph_links(clones, paragraph_ids)  # the section's copies took fresh paragraph ids again
+    _follow_paragraph_links(clones, paragraph_ids, table_ids)
 
 
 def _reattach_connectors(paragraphs: list[Any], renewed: dict[str, str]) -> None:
@@ -1056,33 +1131,33 @@ def _refresh_field_and_bookmark_ids(
     for node in early_ends:  # an end in front of its begin: the begin is known now
         _pair_field_end(node, begin_map, begin_fieldid_map)
 
-    for paragraph in paragraphs:
-        # hp:bookmark name -- not an id, a user-chosen string. Target
-        # collision is avoided with a numeric suffix (v1 policy -- the
-        # contract doc's own choice, simple over clever).
-        for node in paragraph.iter():
-            if _local_name(node.tag) == "bookmark":
-                name = node.get("name")
-                if not name:
-                    continue
-                candidate = name
-                suffix = 1
-                while candidate in existing_bookmark_names:
-                    candidate = f"{name}_{suffix}"
-                    suffix += 1
-                node.set("name", candidate)
-                existing_bookmark_names.add(candidate)
+    _move_bookmark_names(paragraphs, existing_bookmark_names)
+
+
+def _move_bookmark_names(paragraphs: list[Any], taken: set[str]) -> None:
+    """Reserve original names before assigning suffixes. Only imported links follow
+    the imported marks, including forward references and marks inside tables."""
+    marks = list(bookmark_marks(paragraphs))
+    reserved = taken | {name for _, name in marks}
+    renamed: dict[str, str] = {}
+    seen: set[str] = set()
+    for node, name in marks:
+        if name in seen or name in taken:
+            new = next(f"{name}_{n}" for n in itertools.count(1) if f"{name}_{n}" not in reserved)
+            node.set("name", new)
+            reserved.add(new)
+            if name not in seen:
+                renamed[name] = new
+        seen.add(name)
+    if renamed:
+        for field, name in bookmark_links(paragraphs):
+            if name in renamed:
+                retarget_bookmark_link(field, name, renamed[name])
 
 
 def _existing_bookmark_names(target: HwpxDocument) -> set[str]:
-    names: set[str] = set()
-    for section in target.sections:
-        for node in section.element.iter():
-            if _local_name(node.tag) == "bookmark":
-                name = node.get("name")
-                if name:
-                    names.add(name)
-    return names
+    holders = [*target.sections, *target.oxml.master_pages]
+    return {name for _, name in bookmark_marks([s.element for s in holders])}
 
 
 # ================================================================================
@@ -1316,7 +1391,7 @@ def _copy_referenced_memos(
 
 
 def _apply_memo_field_param_remaps(
-    paragraphs: list[Any], *, memo_id: dict[str, str], memo_shape: dict[str, str]
+    paragraphs: list[Any], *, memo_id: dict[str, str], memo_shape: dict[str, str], target: HwpxDocument
 ) -> None:
     """Update fieldBegin type=MEMO's own hp:parameters/hp:stringParam text
     values ("ID" cross-references the memogroup entry; "MemoShapeIDRef"
@@ -1333,19 +1408,37 @@ def _apply_memo_field_param_remaps(
     memoShapeIDRef attribute on some hh:memoPr item in the first place.
     """
 
+    from ..oxml.memo import _memo_order, _number_memo_field, memo_fields_in
+
+    if not memo_id and not any(memo_fields_in(p) for p in paragraphs):
+        return
+    number = max((_memo_order(f) for s in target.sections for f in memo_fields_in(s.element)), default=0)
+    used = _find_memo_field_ids([s.element for s in target.sections])
     for paragraph in paragraphs:
-        for node in paragraph.iter():
-            if _local_name(node.tag) != "fieldBegin" or node.get("type") != "MEMO":
-                continue
+        for node in memo_fields_in(paragraph):
+            number += 1
+            _number_memo_field(node, number)
             params = node.find(f"{_HP}parameters")
             if params is None:
                 continue
-            for string_param in params.findall(f"{_HP}stringParam"):
-                name = string_param.get("name")
-                if name == "ID" and string_param.text in memo_id:
-                    string_param.text = memo_id[string_param.text]
-                elif name == "MemoShapeIDRef" and string_param.text in memo_shape:
-                    string_param.text = memo_shape[string_param.text]
+            for param in params.findall(f"{_HP}stringParam"):
+                name = param.get("name")
+                if name == "ID" and param.text in memo_id:
+                    key = memo_id[param.text]
+                    # Some files repeat an ID on independent inline memos. Each
+                    # inline body needs its own identity, as well as its own number.
+                    if node.find(f"{_HP}subList") is not None:
+                        while key in used:
+                            key = _memo_id(target._root._id_source)
+                    param.text = key
+                    used.add(key)
+                elif name == "MemoShapeIDRef" and param.text in memo_shape:
+                    param.text = memo_shape[param.text]
+                elif name == "Command" and param.text is not None and param.text.startswith("MEMO/"):
+                    parts = param.text.split("/")
+                    if len(parts) > 2 and parts[1] in memo_shape:
+                        parts[1] = memo_shape[parts[1]]
+                        param.text = "/".join(parts)
 
 
 def _insert_memos_into_target_section(target_section: Any, memo_clones: list[Any]) -> None:
@@ -1527,15 +1620,8 @@ def _reuse_equal_definitions(header: Any, before: dict[str, set[str]], scope: li
 _PARAGRAPH_LINK = re.compile(r"\?#(\d+)")
 
 
-def _follow_paragraph_links(copies: list[Any], old_ids: list[tuple[Any, Any]]) -> None:
-    """Point the links of the copies at the paragraphs they name, after those took new ids.
-
-    A cross reference (``Command``/``RefPath`` ``?#<paragraph id>;``) and a table of contents entry (its
-    hyperlink ``?#<paragraph id>;``) name a paragraph by id; the copies' paragraphs were given fresh ids,
-    so a link to one of them would name a paragraph the document no longer has. A link to a paragraph
-    that was not copied, or an id two copied paragraphs shared, is left as it is.
-    """
-
+def _changed_ids(old_ids: list[tuple[Any, Any]]) -> dict[str, str]:
+    """Only a unique old id identifies a destination."""
     renamed: dict[str, str] = {}
     shared: set[str] = set()
     for node, old in old_ids:
@@ -1549,16 +1635,35 @@ def _follow_paragraph_links(copies: list[Any], old_ids: list[tuple[Any, Any]]) -
         renamed[old] = str(new_id)
     for old in shared:
         renamed.pop(old, None)
-    if not renamed:
-        return
+    return renamed
 
-    def follow(found: "re.Match[str]") -> str:
-        return "?#" + renamed.get(found.group(1), found.group(1))
 
+def _follow_paragraph_links(
+    copies: list[Any], paragraph_ids: list[tuple[Any, Any]], table_ids: list[tuple[Any, Any]] | None = None,
+) -> None:
+    """An outline and a table can share a number. Follow the field's type
+    through both the import and the section's second assignment of ids."""
+    paragraphs, tables = _changed_ids(paragraph_ids), _changed_ids(table_ids or [])
     for copy in copies:
-        for node in copy.iter(f"{_HP}stringParam"):
-            if node.text and "?#" in node.text:
-                node.text = _PARAGRAPH_LINK.sub(follow, node.text)
+        for field in copy.iter(f"{_HP}fieldBegin"):
+            if field.get("type") not in ("CROSSREF", "HYPERLINK"):
+                continue
+            params = field.find(f"{_HP}parameters")
+            if params is None:
+                continue
+            kind = next((p.text for p in params if p.get("name") == "RefType"), None)
+            if kind == "TARGET_TABLE":
+                mapping = tables
+            elif kind in (None, "TARGET_OUTLINE"):
+                mapping = paragraphs
+            else:
+                continue
+            for param in params:
+                if param.get("name") not in ("Command", "RefPath", "Path"):
+                    continue
+                match = _PARAGRAPH_LINK.match(param.text or "")
+                if match and match[1] in mapping:
+                    param.text = "?#" + mapping[match[1]] + param.text[match.end():]
 
 
 def _merge_paragraphs(
@@ -1584,6 +1689,13 @@ def _merge_paragraphs(
         return [], [], {"paragraphsInserted": 0}
 
     _reject_unsupported_references(source_paragraphs)
+    if paragraphs is not None or source_section_index is not None:
+        _check_partial_fields(source, source_paragraphs)
+        omitted = {name for _, name in bookmark_links(source_paragraphs)} - {
+            name for _, name in bookmark_marks(source_paragraphs)
+        }
+        if omitted and (missing := omitted & _existing_bookmark_names(source)):
+            raise _missing_reference("bookmark", min(missing))
 
     # Found (via _find_memo_field_ids) and cloned from the ORIGINAL,
     # uncopied paragraphs -- fieldBegin's own "ID" stringParam values are
@@ -1749,10 +1861,11 @@ def _merge_paragraphs(
         if owning_document is not None:
             owning_document.invalidate_char_property_cache()
 
+    old_table_ids = [(node, node.get("id")) for copy in copies for node in copy.iter(f"{_HP}tbl")]
     old_paragraph_ids = [(node, node.get("id")) for copy in copies for node in copy.iter(f"{_HP}p")]
     for copy in copies:
         _refresh_copied_paragraph_subtree_ids(copy, ids=ids)
-    _follow_paragraph_links(copies, old_paragraph_ids)
+    _follow_paragraph_links(copies, old_paragraph_ids, old_table_ids)
     _reattach_connectors(copies, {old: str(node.get("instid")) for node, old in instance_ids})
     # memo_clones already had _refresh_copied_paragraph_subtree_ids applied
     # to each individually inside _copy_referenced_memos (needed there, to
@@ -1764,13 +1877,13 @@ def _merge_paragraphs(
     # not attributes, so _apply_remaps never touches them -- get their own
     # pass, using the id map _copy_referenced_memos already built plus the
     # memoShapeIDRef remap dict computed above.
-    _apply_memo_field_param_remaps(copies, memo_id=memo_id_map, memo_shape=memo_shape)
+    _apply_memo_field_param_remaps(copies, memo_id=memo_id_map, memo_shape=memo_shape, target=target)
 
     report = {
         "paragraphsInserted": len(copies),
         "sectionPropertiesStripped": stripped_section_properties,
         # every memo the copied paragraphs anchor: in a memo group (6.x documents) or in its field
-        "memosCopied": len(memo_id_map),
+        "memosCopied": len(_find_memo_field_ids(copies)) if memo_id_map else 0,
         "remapped": {
             "charPr": len(char_pr),
             "paraPr": len(para_pr),
@@ -1806,7 +1919,7 @@ def _remap_styles(
     source_container = source_header._styles_element()
     target_container = target_header._styles_element(create=True)
     if source_container is None:
-        return {}, []
+        raise _missing_reference("style", min(used))
     remap: dict[str, str] = {}
     clones: list[Any] = []
     for old_id in sorted(used):
@@ -1814,7 +1927,7 @@ def _remap_styles(
             (c for c in source_container.findall(f"{_HH}style") if c.get("id") == old_id), None
         )
         if item is None:
-            continue
+            raise _missing_reference("style", old_id)
         new_id = target_header._allocate_style_id(target_container)
         clone = _deep_copy_element(item)
         clone.set("id", new_id)

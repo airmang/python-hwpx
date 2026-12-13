@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import html
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -246,6 +247,81 @@ def _all_paragraph_spans(cell: bytes) -> list[tuple[int, int]]:
 
 
 _P_OPEN_TAG_RE = re.compile(rb"<(?P<prefix>(?:[A-Za-z_][\w.-]*:)?)p\b[^>]*>")
+
+
+def _reference_cell_edits(
+    cell: bytes, text: str, scope: Mapping[str, str], *, fit_runs: list[tuple[int, int]] | None,
+) -> tuple[list[tuple[int, int, bytes]], str] | None:
+    """Share the range plan with TableCell, but splice the original bytes.
+
+    Only direct text and the edited paragraph's cache can change. In
+    particular, never reserialize a memo body or shrink text inside it.
+    """
+    from .opc.security import parse_xml_stdlib
+    from .oxml._reference_text import plan_cell_edit, refuse_range
+    from .oxml._document_primitives import _HP, _text_element_content
+
+    declarations = "".join(
+        f' xmlns{":" + key if key else ""}="{html.escape(uri, quote=True)}"' for key, uri in scope.items()
+    )
+    try:
+        root = parse_xml_stdlib(f"<root{declarations}>".encode() + cell + b"</root>")[0]
+    except ValueError as exc:
+        raise refuse_range() from exc
+    sublist = root.find(f"{_HP}subList")
+    if sublist is None:
+        raise refuse_range()
+    changes = plan_cell_edit(sublist, text, shrink=fit_runs is not None)
+    if changes is None:
+        return None
+    original = "\n".join(
+        "".join(_text_element_content(t) for t in para.findall(f"{_HP}run/{_HP}t"))
+        for para in sublist.findall(f"{_HP}p")
+    )
+    if not changes:
+        return [], original
+    # ET and the byte scanner both enumerate elements in start-tag order,
+    # including nested content. Latin-1 keeps string and byte offsets equal.
+    xml = cell.decode("latin-1")
+    spans: dict[ET.Element, tuple[int, int]] = {}
+    names = {mark.tag.rpartition("}")[2] for change in changes for _, mark in change.marks}
+    names.update(change.node.tag.rpartition("}")[2] for change in changes if change.side)
+    if fit_runs is not None:
+        names.add("run")
+    for name in sorted(names | {"t", "ctrl", "linesegarray"}):
+        nodes = [n for n in root.iter() if n.tag.rpartition("}")[2] == name]
+        offsets = xt.element_spans(xml, name)
+        if len(nodes) != len(offsets):
+            raise refuse_range()
+        spans.update(zip(nodes, offsets))
+    if fit_runs is not None:
+        for run in {change.run for change in changes if change.value}:
+            start, end = spans[run]
+            fit_runs.append((start, next(xt.iter_tags(xml, start, end)).end))
+    edits = []
+    for change in changes:
+        start, end = spans[change.node]
+        tag = next(xt.iter_tags(xml, start, end))
+        prefix = (tag.prefix + ":" if tag.prefix else "").encode("latin-1")
+        chunks = []
+        prev = 0
+        for offset, mark in change.marks:
+            chunks.append(_escaped_text(change.value[prev:offset], prefix))
+            chunks.append(cell[slice(*spans[mark])])
+            prev = offset
+        chunks.append(_escaped_text(change.value[prev:], prefix))
+        content = b"".join(chunks)
+        closing = b"</" + prefix + b"t>"
+        if change.side:
+            pos = start if change.side < 0 else end
+            edits.append((pos, pos, b"<" + prefix + b"t>" + content + closing))
+        elif tag.empty:
+            edits.append((tag.end - 2, tag.end, b">" + content + closing))
+        else:
+            edits.append((tag.end, cell.rindex(b"</", tag.end, end), content))
+    for cache in sublist.findall(f"{_HP}p/{_HP}linesegarray"):
+        edits.append((*spans[cache], b""))
+    return edits, original
 
 
 def _cell_text_edits(
@@ -884,16 +960,34 @@ def fill_cells(
             # wrap past it gets its run pointed at a smaller (materialised) charPr.
             shrink: tuple[str, str] | None = None
             target = mx or fit_max_lines
-            if target and header_xml is not None and text.strip():
+            reference_edits = None
+            fit_runs: list[tuple[int, int]] = []
+            if any(key in cell_bytes for key in (
+                b"fieldBegin", b"bookmark", b"markpen", b"insertBegin", b"insertEnd", b"deleteBegin", b"deleteEnd",
+            )):
+                try:
+                    reference_edits = _reference_cell_edits(
+                        cell_bytes, text, section_scope, fit_runs=fit_runs if target else None,
+                    )
+                except HwpxValueError as exc:
+                    skipped.append(CellSkipped(section_path, ti, row, col, exc.code))
+                    continue
+            if (reference_edits is None or fit_runs) and target and header_xml is not None and text.strip():
                 res = _shrunk_font_id(header_xml, table, cell_bytes, text, target, min_font_pt, charpr_cache)
                 if res is not None:
                     header_xml, base_id, new_id = res
                     header_changed = True
                     shrink = (base_id, new_id)
+                    if reference_edits is not None:
+                        for start, end in fit_runs:
+                            opening = cell_bytes[start:end].decode("latin-1")
+                            if xt.attributes(opening).get("charPrIDRef") == base_id:
+                                changed = xt.set_attribute(opening, "charPrIDRef", new_id)
+                                reference_edits[0].append((start, end, changed.encode("latin-1")))
             # Replace the WHOLE cell's own visible text with `text` (stale multi-line
             # template content — e.g. stacked 성취기준 codes — does not survive);
             # a nested table in the cell keeps its bytes (_cell_text_edits).
-            edits, first_orig = _cell_text_edits(cell_bytes, text, shrink, section_scope)
+            edits, first_orig = reference_edits or _cell_text_edits(cell_bytes, text, shrink, section_scope)
             if not edits:
                 continue
             span = (ts + cell.start, ts + cell.end)
@@ -1457,7 +1551,7 @@ def _split_cell_vertical(table: str, row: int, col: int, sizes: Sequence[int], *
             raise TableStructureError("split_cell_vertical: boundary beyond table rows")
         new_tc = _ss(target, "cellSpan", "rowSpan", sizes[i])
         new_tc = _ss(new_tc, "cellAddr", "rowAddr", boundary)
-        new_tc = _PARA_ID_RE.sub(fresh_id, _empty_cell_like(new_tc))
+        new_tc = _PARA_ID_RE.sub(fresh_id, _empty_split_part(new_tc))
         rows[boundary] = _insert_tc_in_order(rows[boundary], new_tc, col)
     out = _rebuild(prefix, rows, suffix)
     _validate_or_raise(out)
@@ -1525,7 +1619,7 @@ def _split_cell_columns(table: str, row: int, col: int, parts: int, fresh_id: Ca
             return _ss(tc, "cellSpan", "colSpan", index[lines[start + span]] - index[lines[start]])
         pieces = []
         for part in range(parts):
-            piece = _drop_line_caches(tc) if part == 0 else _PARA_ID_RE.sub(fresh_id, _empty_cell_like(tc))
+            piece = _drop_line_caches(tc) if part == 0 else _PARA_ID_RE.sub(fresh_id, _empty_split_part(tc))
             piece = _ss(piece, "cellAddr", "colAddr", index[cuts[part]])
             piece = _ss(piece, "cellSpan", "colSpan", index[cuts[part + 1]] - index[cuts[part]])
             pieces.append(_ss(piece, "cellSz", "width", sizes[part]))
@@ -1572,7 +1666,7 @@ def _split_cell_rows(table: str, row: int, col: int, parts: int, fresh_id: Calla
     opening = re.match(r"<hp:tr\b[^>]*>", rows[last])
     new_rows[last + 1:last + 1] = [(opening.group(0) if opening else "<hp:tr>") + "</hp:tr>"] * added
     for part in range(1, parts):
-        piece = _PARA_ID_RE.sub(fresh_id, _empty_cell_like(target))
+        piece = _PARA_ID_RE.sub(fresh_id, _empty_split_part(target))
         piece = _ss(piece, "cellAddr", "rowAddr", row + part * each)
         piece = _ss(_ss(piece, "cellSpan", "rowSpan", each), "cellSz", "height", sizes[part])
         new_rows[row + part * each] = _insert_tc_in_order(new_rows[row + part * each], piece, col)
@@ -1607,6 +1701,15 @@ def _split_cell(
         for part in [start for start in starts if start >= col][:cols]:
             table = _split_cell_rows(table, row, part, rows, fresh_id)
     return table
+
+
+def _empty_split_part(tc: str) -> str:
+    """Only the original part remains addressable through the cell field name."""
+    part = _empty_cell_like(tc)
+    opening = part[:next(xt.iter_tags(part)).end]
+    if not xt.attributes(opening).get("name"):
+        return part
+    return xt.set_attribute(opening, "name", "") + part[len(opening):]
 
 
 def _empty_cell_like(tc: str) -> str:

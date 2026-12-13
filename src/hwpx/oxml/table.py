@@ -444,7 +444,23 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         sanitized_value = sanitize_keeping_tabs(value)
         if sanitized_value == previous_text and preserve_format:
             return  # the same text changes nothing: paragraphs, runs and line caches stay
+        from ._paragraph_breaks import change_cell_breaks
+        from ._reference_text import apply_changes, plan_cell_edit
+
+        if split_paragraphs and preserve_format and change_cell_breaks(self, sanitized_value):
+            self._wrap_new_content(sanitized_value, previous_text)
+            self.element.set("dirty", "1")
+            self.table.mark_dirty()
+            return
+        reference_edit = plan_cell_edit(self._ensure_sublist(), sanitized_value, split=split_paragraphs)
         self._wrap_new_content(sanitized_value, previous_text)
+        if reference_edit is not None:
+            apply_changes(reference_edit, preserve_format=preserve_format)
+            for paragraph in self.paragraphs:
+                _clear_paragraph_layout_cache(paragraph.element)
+            self.element.set("dirty", "1")
+            self.table.mark_dirty()
+            return
         if split_paragraphs:
             self._set_split_paragraph_text(sanitized_value)
             self._clear_own_layout_caches()
@@ -1545,6 +1561,8 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         height_segments = self._split_cell_size_segments(cell.height, span_row)
 
         template_attrs = {key: value for key, value in cell.element.attrib.items()}
+        if "name" in template_attrs:
+            template_attrs["name"] = ""
         preserved_children = [
             deepcopy(child)
             for child in cell.element
@@ -1717,6 +1735,11 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         if not removal_elements and target.span == (new_row_span, new_col_span):
             return target
 
+        from .table_merge import merged_field_name
+
+        name = merged_field_name(region)
+        if name:
+            target.element.set("name", name)
         self._move_covered_contents(target, region)
         self._remove_merged_cell_elements(removal_elements, element_to_row)
 

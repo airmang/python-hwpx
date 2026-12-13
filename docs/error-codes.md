@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 411 | 11 |
+| 개수 | 418 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -298,6 +298,8 @@ except HwpxError as exc:
 | `paragraph-indexes-empty` | paragraph_indexes 또는 paragraphs 가 비어 있다. |
 | `paragraph-invalid-type` | paragraph 인자가 정수도 문단 객체도 아니다. |
 | `paragraph-line-spacing-invalid` | 줄 간격은 양수여야 한다. |
+| `paragraph-merge-break` | 다음 문단이 새 쪽이나 새 단에서 시작해 문단을 합칠 수 없다. |
+| `paragraph-merge-last` | 같은 문단 목록에 이어서 합칠 다음 문단이 없다. |
 | `paragraph-missing` | 문서(또는 지정 범위)에 문단이 하나도 없다. |
 | `paragraph-mixed-text-unsupported` | hp:t 안에 인라인 마크업이 섞여 있어 안전하게 고칠 수 없다. |
 | `paragraph-move-into-itself` | 문단을 자기 안(그 문단의 표 칸·글상자·각주)으로 옮기려 했다. |
@@ -366,12 +368,15 @@ except HwpxError as exc:
 
 | 코드 | 뜻 |
 |---|---|
+| `ref-bookmark-name-conflict` | 이름이 겹쳐 링크가 가리키는 책갈피를 구분할 수 없다. |
 | `ref-bookmark-name-empty` | 책갈피 이름이 비어 있다. |
+| `ref-bookmark-name-unsupported` | 연결된 하이퍼링크나 상호참조에 새 책갈피 이름을 기록할 수 없다. |
 | `ref-cross-reference-content-value` | 상호 참조에 보일 것(content_type)이 OBJECT_TYPE_PAGE·NUMBER·CONTENTS·UPDOWNPOS 밖이다. |
 | `ref-cross-reference-hyperlink-value` | 상호 참조 hyperlink 가 True·False 가 아니다. |
 | `ref-cross-reference-target-unsupported` | 상호 참조 대상이 이 문서의 개요 문단·책갈피·표가 아니다(한/글 파일에서 본 대상만 쓴다). |
 | `ref-link-end-missing` | 하이퍼링크의 끝이 그 문단에 없어 글을 고칠 수 없다. |
 | `ref-link-target-empty` | 하이퍼링크 대상이 비어 있다. |
+| `ref-text-range-unsupported` | 변경할 글에서 책갈피나 필드의 대상을 안전하게 정할 수 없다. |
 
 ### `save-*`
 
@@ -546,6 +551,8 @@ except HwpxError as exc:
 | `table-border-value` | 칸 테두리의 면·선 종류·굵기·색 지정이 잘못됐거나 문서 머리 정보가 없다. |
 | `table-cell-address-invalid` | 읽은 표 칸의 주소(hp:cellAddr 의 rowAddr·colAddr)가 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다. |
 | `table-cell-flag-value` | 칸 보호(protected)·편집 가능(editable) 값이 bool 이 아니다. |
+| `table-cell-memo-range-unsupported` | 셀 글을 바꿀 때 메모 선택 범위를 안전하게 대응시킬 수 없다. |
+| `table-cell-name-conflict` | 합치려는 셀의 필드 이름이 서로 달라 한 칸에 모두 유지할 수 없다. |
 | `table-cell-no-sublist` | hp:subList 없이 문단을 바로 품은 칸(한/글이 쓰지도 열지도 않는 꼴)에 쓰려 해서 거부했다(읽기만 한다). |
 | `table-cell-not-found` | 칸 좌표가 표 밖이거나 병합에 덮여 가리킬 칸이 없다. |
 | `table-cell-remove-unsupported` | 표 칸 하나만 지우면 격자에 구멍이 나서 거부했다(행·열 삭제나 병합을 쓴다). |

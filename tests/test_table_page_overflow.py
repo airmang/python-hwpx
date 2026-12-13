@@ -407,3 +407,45 @@ def test_a_copied_table_this_session_made_too_tall_is_fixed() -> None:
         assert twin.element.get("id") != original.element.get("id")
         [fixed] = doc.tables.fix_page_overflow(scope="edited")
         assert fixed.element is twin.element
+
+
+def test_changed_xml_reverted_edit_and_warning_promoted_to_error(tmp_path: Path) -> None:
+    source = tmp_path / "form.hwpx"
+    with HwpxDocument.new() as doc:
+        doc.add_table(1, 1, treat_as_char=True).cell(0, 0).text = "short"
+        doc.save(source)
+    with HwpxDocument.open(source) as doc:
+        table = doc.tables[0]
+        cell = table.cell(0, 0)
+        cell.text = _LINES
+        doc.to_bytes()
+        cell.text = "short"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            doc.save(io.BytesIO())
+        cell.element.find("./{*}cellSz").set("height", "140000")
+        output = tmp_path / "output.hwpx"
+        output.write_bytes(b"untouched")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            with pytest.raises(UserWarning, match="table-taller-than-page"):
+                doc.save(output)
+        assert output.read_bytes() == b"untouched" and table.treat_as_char
+        with pytest.warns(UserWarning, match="table-taller-than-page"):
+            receipt = doc.save(output)
+        assert any("table-taller-than-page" in item for item in receipt.notices)
+        assert table.treat_as_char
+        assert [t.element for t in doc.tables.fix_page_overflow(scope="edited")] == [table.element]
+
+
+def test_ambiguous_table_sharing_an_old_cut_id_is_preserved() -> None:
+    with HwpxDocument.new() as doc:
+        old = doc.add_table(1, 1, treat_as_char=True)
+        old.cell(0, 0).text = _LINES
+        new = doc.add_table(1, 1, treat_as_char=True)
+        new.element.set("id", old.element.get("id"))
+        source = doc.to_bytes()
+    with HwpxDocument.open(source) as doc:
+        doc.tables[1].cell(0, 0).text = _LINES
+        assert doc.tables.fix_page_overflow(scope="edited") == ()
+        assert all(table.treat_as_char for table in doc.tables.all)

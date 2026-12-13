@@ -221,6 +221,36 @@ def _reference_findings(document: Any) -> list[CheckFinding]:
                      where={"item": item.item_id})
         for item in report.orphan_bin_data
     )
+    findings.extend(_missing_targets(document))
+    return findings
+
+
+def _missing_targets(document: Any) -> list[CheckFinding]:
+    """An explicit removal can leave a link for the author to repair. Do not
+    infer a rendering failure, or follow an external URL to check it."""
+    from ..oxml.hyperlink_form import bookmark_marks, internal_links
+    from ..oxml.namespaces import HP
+
+    holders = [*document.sections, *document.oxml.master_pages]
+    links = [(holder.part_name, field, kind, target) for holder in holders
+             for field, kind, target in internal_links([holder.element])]
+    if not links:
+        return []
+    roots = [holder.element for holder in holders]
+    targets = {"TARGET_BOOKMARK": {name for _, name in bookmark_marks(roots)}}
+    for kind, tag in (("TARGET_TABLE", "tbl"), ("TARGET_OUTLINE", "p")):
+        if any(link[2] == kind for link in links):
+            targets[kind] = {"#" + key for root in roots for node in root.iter(HP + tag)
+                             if (key := node.get("id"))}
+    findings = []
+    for part, node, kind, target in links:
+        if target not in targets[kind]:
+            field_type, key = node.get("type"), node.get("id")
+            findings.append(CheckFinding(
+                code="reference-target-missing", level="note", part=part,
+                message=f"{field_type} field {key} names a missing {kind} destination {target!r}",
+                where={"fieldType": field_type, "fieldId": key, "targetType": kind, "target": target},
+            ))
     return findings
 
 

@@ -433,29 +433,9 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         _require_text(value)  # before the old text goes
         if value == self.text:
             return
-        runs = self._run_elements()
+        from ._paragraph_text_edit import replace_paragraph_text
 
-        # Identify first run — its charPrIDRef will be kept.
-        first_run = self._ensure_run()
-
-        # Remove existing text/tab nodes from all runs.
-        for run in runs:
-            for child in list(run):
-                if tag_local_name(child.tag) in {"t", "tab"} or _is_tab_control_element(child):
-                    run.remove(child)
-
-        # Remove non-first runs that are now empty (only had text).
-        # Runs with non-text children (tables, shapes, controls) are kept.
-        for run in runs:
-            if run is first_run:
-                continue
-            if len(list(run)) == 0:
-                self.element.remove(run)
-
-        # Write the new text into the first run, preserving tabs as <hp:tab/>.
-        _append_text_with_tabs(first_run, value)
-        _clear_paragraph_layout_cache(self.element)
-        self.section.mark_dirty()
+        replace_paragraph_text(self, value)
 
     def set_text_preserving_runs(self, value: str) -> None:
         """Replace one unambiguous text span without changing run boundaries.

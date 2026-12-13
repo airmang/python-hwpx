@@ -533,12 +533,15 @@ class Bookmark:
     def rename(self, name: str) -> "Bookmark":
         """Give the bookmark the name *name* and return it so named.
 
-        The document's hyperlinks to the bookmark (``#old``) are pointed at the new
-        name, so they keep reaching it.
+        Hyperlinks and cross references follow the new name, keeping their other options.
         """
 
         from ..errors import HwpxValueError
-        from ..oxml.hyperlink_form import hyperlink_target, set_hyperlink_target
+        from ..oxml.hyperlink_form import (
+            bookmark_links,
+            bookmark_marks,
+            retarget_bookmark_link,
+        )
 
         new_name = str(name).strip()
         if not new_name:
@@ -553,20 +556,35 @@ class Bookmark:
         old_name = self.element.get("name") or self.name
         if self.kind == "field":
             old_name = old_name.strip()  # as a field bookmark's name is read; a point's is read as written
-        self.element.set("name", new_name)
         if held is None or not _in_document(self.element, held):
-            # Removed from the document: the name is its own, and no hyperlink of the document points
-            # at a bookmark that is not there (re-pointing them changed a document the bookmark left).
+            self.element.set("name", new_name)  # Detached handles never retarget live links.
             return Bookmark(new_name, self.kind, self.text, self.location, self.element, held)
-        held.mark_dirty()  # a section, or the master page holding the bookmark
-        for holder in _document_holders(held):
-            changed = False
-            for begin in holder.element.iter(self.element.tag.rsplit("}", 1)[0] + "}fieldBegin"):
-                if begin.get("type") == "HYPERLINK" and hyperlink_target(begin) == f"#{old_name}":
-                    set_hyperlink_target(begin, f"#{new_name}")
-                    changed = True
-            if changed:
-                holder.mark_dirty()
+
+        holders = _document_holders(held)
+        links = [(holder, link) for holder in holders
+                 for link, target in bookmark_links([holder.element]) if target == old_name]
+        if new_name != old_name:
+            for node, target in bookmark_marks([holder.element for holder in holders]):
+                if node is not self.element and (target == new_name or (links and target == old_name)):
+                    raise HwpxValueError(
+                        "The bookmark name would make the destination ambiguous.",
+                        code="ref-bookmark-name-conflict", context={"name": target},
+                        suggestion="Choose a unique bookmark name.",
+                    )
+        for _, link in links:
+            cross = link.get("type") == "CROSSREF"
+            if new_name.startswith("#") or (";" in new_name if cross else "|" in new_name):
+                raise HwpxValueError(
+                    "The bookmark name cannot be represented in a link to it.",
+                    code="ref-bookmark-name-unsupported",
+                    suggestion="Choose a name without a leading #, semicolon or vertical bar.",
+                )
+
+        self.element.set("name", new_name)
+        held.mark_dirty()
+        for holder, link in links:
+            retarget_bookmark_link(link, old_name, new_name)
+            holder.mark_dirty()
         return Bookmark(new_name, self.kind, self.text, self.location, self.element, held)
 
     def remove(self) -> None:

@@ -165,8 +165,24 @@ def test_a_field_bookmark_whose_start_moved_away_from_its_end_is_removed_whole()
     document.add_section()
     document = HwpxDocument.open(document.to_bytes())
     mark = document.refs.bookmarks[0]
-    document.sections[0].paragraphs[-2].move_after(document.sections[1].paragraphs[0])
-    document.to_bytes()
+    from hwpx.errors import HwpxValueError
+
+    first, second = document.sections
+    start = first.paragraphs[-2]
+    before = document.to_bytes()
+    with pytest.raises(HwpxValueError) as error:
+        start.move_after(second.paragraphs[0])
+    assert error.value.code == "ref-text-range-unsupported"
+    assert document.to_bytes() == before
+
+    # Recreate the legacy split pair directly. The public move now prevents
+    # this state, but a handle taken before such a move must still clean it up.
+    second.element.append(start.element)
+    first.mark_dirty()
+    second.mark_dirty()
+    legacy = _saved(document)
+    assert [len(list(s.element.iter(HP + "fieldBegin"))) for s in legacy.sections] == [0, 1]
+    assert [len(list(s.element.iter(HP + "fieldEnd"))) for s in legacy.sections] == [1, 0]
 
     mark.remove()
 

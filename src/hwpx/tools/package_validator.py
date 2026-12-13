@@ -66,9 +66,13 @@ ACCEPTED_HANCOM_TARGETS = frozenset({"HWP2018", "HWP201X", "MS_WORD"})
 # 1.5 (our Skeleton.hwpx is 1.5). 1.1 and 1.2 are what Hancom 2014 to 2022 wrote
 # (version.xml appVersion 9.6, 10.0, 11.0): 100 of 3,595 public documents agencies
 # posted in 2025-2026, all of which Hancom 2024 opens. Counted over 11,470 documents Hancom
-# wrote: 1.0 (2), 1.1 (80), 1.2 (20), 1.31 (39), 1.4 (1,577), 1.5 (9,752); there is no "1.3".
+# wrote: 1.0 (2), 1.1 (80), 1.2 (20), 1.31 (39), 1.4 (1,577), 1.5 (9,752).
+# A separate public HWPX from korea.kr (newsId=156790977, fileId=198597126)
+# has 1.3 in both hh:head and version.xml (Hangul 10.0.0.10846, Windows).
+# Like 1.2 it lacks hwpunitchar. Mac Hangul 12.30 exported both the original
+# and a two-cell edit to four-page PDFs.
 # Up to 1.2 the roots carry no ``hwpunitchar`` declaration, from 1.31 on they all do.
-ACCEPTED_HEAD_VERSIONS = frozenset({"1.0", "1.1", "1.2", "1.31", "1.4", "1.5"})
+ACCEPTED_HEAD_VERSIONS = frozenset({"1.0", "1.1", "1.2", "1.3", "1.31", "1.4", "1.5"})
 
 _XML_DECLARATION_RE = re.compile(rb"^<\?xml\s+([^?]*?)\?>", re.IGNORECASE)
 _STANDALONE_YES_RE = re.compile(rb"\bstandalone\s*=\s*(['\"])yes\1", re.IGNORECASE)

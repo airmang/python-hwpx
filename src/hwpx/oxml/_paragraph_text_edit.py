@@ -38,6 +38,28 @@ def sanitize_keeping_tabs(value: str) -> str:
     return "\t".join(_sanitize_text(part) for part in value.split("\t"))
 
 
+def replace_paragraph_text(paragraph: "HwpxOxmlParagraph", value: str) -> None:
+    """Replace direct text, retaining any reference's controls in their runs."""
+    from ._reference_text import apply_changes, plan_paragraph_edit
+    from ._document_primitives import _append_text_with_tabs, _clear_paragraph_layout_cache
+
+    changes = plan_paragraph_edit(paragraph.element, value)
+    if changes is not None:
+        apply_changes(changes, preserve_format=True)
+    else:
+        runs = paragraph._run_elements()
+        first_run = paragraph._ensure_run()
+        for run in runs:
+            for child in list(run):
+                if tag_local_name(child.tag) in {"t", "tab"} or _is_tab_control_element(child):
+                    run.remove(child)
+            if run is not first_run and not len(run):
+                paragraph.element.remove(run)
+        _append_text_with_tabs(first_run, value)
+    _clear_paragraph_layout_cache(paragraph.element)
+    paragraph.section.mark_dirty()
+
+
 def checked_tab_widths(text: str, tab_widths: "Sequence[int] | None") -> "tuple[int, ...]":
     """*tab_widths* checked against the tabs of *text* (``add_run(tab_widths=)``)."""
 
@@ -494,46 +516,39 @@ def _last_paragraph_left(parent: ET.Element, section_element: ET.Element) -> Hwp
 
 
 def remove_paragraph(paragraph: Any) -> None:
-    """``paragraph.remove()``: take the paragraph out (:func:`remove_paragraph_element`), mark its section
-    and number the notes again whose count it changed -- the notes after the ones it held, or after a
-    restart (``hp:newNum``) it held, kept the numbers they were saved with.
+    """Use the same preflight and cleanup for one paragraph and for a batch."""
+    section = paragraph.section
+    if paragraph_container(paragraph.element, section.element) is not None:
+        _remove_checked(section, [(section, paragraph.element)])
 
-    What it held does not outlive it, as ``table.remove()`` and ``obj.remove()`` leave nothing behind: the
-    images its pictures showed leave the package when nothing else in the document points at them, and a
-    field it began loses its end (``hp:fieldEnd``) in a paragraph after it, as a range deleted over a
-    field's start takes the field (:func:`drop_unpaired_field_ends`)."""
 
+def _remove_checked(section: Any, taken: list[tuple[Any, ET.Element]]) -> None:
+    from ._document_primitives import _clear_paragraph_layout_cache
+    from ._reference_text import ends_to_remove
+    from .hyperlink_form import remove_mark
     from .note_authoring import note_kinds_in_document, renumber_note_kinds
     from .shape_position import binary_references, remove_orphaned_images
 
-    section = paragraph.section
-    element = paragraph.element
-    note_kinds = note_kinds_in_document(section, element)
-    images = binary_references(element)
-    if remove_paragraph_element(element, section.element):
-        drop_unpaired_field_ends(element, section.element)
-        section.mark_dirty()
-        renumber_note_kinds(section, note_kinds)
-        remove_orphaned_images(section, images)
+    ends = []
+    for parent, (holder, elements) in _by_list(taken).items():
+        if len(taken) > 1:  # The single removal checks this itself before changing the tree.
+            _check_list_keeps_one(parent, holder.element, elements)
+        ends.extend(ends_to_remove(parent, elements))
 
-
-def drop_unpaired_field_ends(removed: Any, section_element: Any) -> None:
-    """Take out the field ends (``hp:fieldEnd``) left in *section_element* whose field began in *removed*, a
-    paragraph just taken out, with the control and run each leaves empty; the text that was in the field
-    stays. An end whose begin id is still in the section (ids written twice) stays."""
-
-    from ._document_primitives import _clear_paragraph_layout_cache
-    from .hyperlink_form import remove_mark
-
-    begin_tag, end_tag = f"{{{_HP_NS}}}fieldBegin", f"{{{_HP_NS}}}fieldEnd"
-    gone = {value for node in removed.iter(begin_tag) if (value := node.get("id"))}
-    if not gone:
-        return
-    gone -= {node.get("id") for node in section_element.iter(begin_tag)}
-    for end in [node for node in section_element.iter(end_tag) if node.get("beginIDRef") in gone]:
-        holder = remove_mark(end)
-        if holder is not None:
-            _clear_paragraph_layout_cache(holder)  # the control's room went from its line
+    note_kinds: set[str] = set()
+    images: set[str] = set()
+    for holder, element in taken:
+        note_kinds |= note_kinds_in_document(holder, element)
+        images |= binary_references(element)
+    for holder, element in taken:
+        if remove_paragraph_element(element, holder.element):
+            holder.mark_dirty()
+    for end in ends:
+        paragraph = remove_mark(end)
+        if paragraph is not None:
+            _clear_paragraph_layout_cache(paragraph)
+    renumber_note_kinds(section, note_kinds)
+    remove_orphaned_images(section, images)
 
 
 def remove_paragraphs(section: Any, paragraphs: Iterable[Any]) -> int:
@@ -543,18 +558,8 @@ def remove_paragraphs(section: Any, paragraphs: Iterable[Any]) -> int:
     would be left with none after them, refuses the whole call as :func:`remove_paragraph_element` refuses
     it. Returns how many went (a paragraph already taken out, or given twice, counts once or not at all)."""
 
-    from .note_authoring import note_kinds_in_document, renumber_note_kinds
-
     taken = _paragraphs_to_take(section, paragraphs)
-    for parent, (holder, elements) in _by_list(taken).items():
-        _check_list_keeps_one(parent, holder.element, elements)
-    note_kinds: set[str] = set()
-    for holder, element in taken:
-        note_kinds |= note_kinds_in_document(holder, element)
-    for holder, element in taken:
-        if remove_paragraph_element(element, holder.element):
-            holder.mark_dirty()
-    renumber_note_kinds(section, note_kinds)
+    _remove_checked(section, taken)
     return len(taken)
 
 
@@ -874,6 +879,11 @@ def move_paragraph_beside(paragraph: Any, anchor: Any, *, after: bool) -> Any:
             return source_section  # already there
     elif len(siblings) <= 1:
         raise _last_paragraph_refused(parent, source_section.element)
+    from ._reference_text import check_move
+
+    if parent is not destination:
+        anchor_position = next(i for i, p in enumerate(destination.iterfind(f"{{{_HP_NS}}}p")) if p is target)
+    check_move(parent, position, destination, anchor_position + int(after))
     following = None
     if parent is source_section.element and section_setting_runs(element):
         following = _settings_taker(siblings, position)
@@ -1305,6 +1315,25 @@ class ParagraphFormats:
 
         apply_paragraph_style(self, value)
 
+    def split_at(self, offset: int) -> HwpxOxmlParagraph:
+        """Start a new paragraph at a character offset and return the right paragraph.
+
+        The original keeps its id and page settings. Memo selections may span the
+        break. A split inside another field or an unsupported object is refused.
+        """
+        from ._paragraph_breaks import split_at
+
+        return split_at(cast("HwpxOxmlParagraph", self), offset)
+
+    def merge_with_next(self) -> HwpxOxmlParagraph:
+        """Append the next sibling's runs without a separator and return this paragraph.
+
+        This paragraph keeps its formatting. The removed paragraph is no longer live.
+        """
+        from ._paragraph_breaks import merge_with_next
+
+        return merge_with_next(cast("HwpxOxmlParagraph", self))
+
     def split_run(self, offset: int) -> "HwpxOxmlRun":
         """Make character *offset* (``0 < offset < len(paragraph.text)``) a run boundary
         and return the run that starts there.
@@ -1565,7 +1594,7 @@ def install_detached_guard() -> None:
         HwpxOxmlParagraph, *paragraph,
         methods=(
             # a paragraph beside it
-            "insert_before", "insert_after",
+            "insert_before", "insert_after", "split_at", "merge_with_next",
             # marks and objects the document counts (ids, z-order, doc.text.highlights ...)
             "add_highlight", "add_table", "add_rectangle", "add_ellipse", "add_line", "add_equation", "add_arc",
             "add_polygon", "add_curve", "add_container", "add_date_field",  # add_shape, add_control: in them

@@ -169,6 +169,8 @@ CALLS: dict[str, "_Call | tuple[_Call, _Call]"] = {
     "paragraph.page_break_before": lambda h: setattr(h["paragraph"], "page_break_before", True),
     "paragraph.spacing_after_pt": lambda h: setattr(h["paragraph"], "spacing_after_pt", 6),
     "paragraph.remove": lambda h: h["paragraph"].remove(),
+    "paragraph.split_at": lambda h: h["paragraph"].split_at(2),
+    "paragraph.merge_with_next": lambda h: h["paragraph"].merge_with_next(),
     "paragraph.insert_after": lambda h: h["paragraph"].insert_after("뒤 문단"),
     "paragraph.move_before": lambda h: h["paragraph2"].move_before(h["doc"].paragraphs[0]),
     "paragraph.copy_to": lambda h: h["paragraph2"].copy_to(h["doc"].paragraphs[0], before=True),
