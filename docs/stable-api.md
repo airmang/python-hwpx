@@ -135,7 +135,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 427 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
 | `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 219 · enum 값 10 | 664 |
-| 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 72 |
+| 모듈 수준 stable 이름(40개 모듈) | 서명(클래스는 멤버까지) | 164 |
 <!-- public-surface-lock:end -->
 
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
@@ -363,6 +363,19 @@ XML 요소를 받는 함수(`text_element_content`, `paragraph_heading`, `hyperl
 | 이름 | 모듈 | 하는 일 |
 |---|---|---|
 | `input_file_problem(path, *, tool, accepts_hwp=False) -> str \| None` | `hwpx.tools.archive_cli` | 명령줄 도구가 그 경로를 읽을 수 없는 까닭 한 줄(없는 파일, 폴더, HWP 3, HWP 5를 HWPX만 읽는 도구에) |
+
+### 응용 계층이 모듈 경로로 쓰는 이름
+
+`python-hwpx-automation` 은 최상위 `hwpx` 에 없는 이름도 모듈 경로로 가져다 쓴다(`hwpx.table_patch.fill_cells`,
+`hwpx.tools.template_analyzer.analyze_template`, `hwpx.form_fit.measure.measure` 등). 그 이름들이 core 의 minor 에서
+바뀌면 automation 이 깨지므로, **실제로 쓰이는 이름 92개**를 공개 표면 잠금의 `module` 층에 올렸다. 서명(클래스는
+멤버까지)은 7.x 동안 바뀌지 않는다.
+
+- 잠긴 것은 이름이지 모듈이 아니다. 같은 모듈의 다른 이름(예: `hwpx.table_patch` 의 나머지)은 계약이 아니다.
+- 목록은 `scripts/public_surface_lock.py` 의 `MODULE_NAMES` 와 [API 참조](api_reference.md)의 「하위 모듈」에 있다.
+- `hwpx.experimental` 의 이름과 위 표의 experimental 이름(`input_file_problem`)은 올리지 않았다. minor 에서 바뀔 수 있다.
+- 최상위 이름이나 `hwpx.model`·`hwpx.objects` 의 이름을 구현 모듈 경로로 가져오는 것
+  (`from hwpx.oxml.paragraph import HwpxOxmlParagraph`)은 약속이 아니다. 공개 경로(`hwpx.model.Paragraph`)를 쓴다.
 
 ## 5.0에서 제거된 deprecated 표면 (4)
 

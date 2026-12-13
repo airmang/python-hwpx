@@ -1336,6 +1336,10 @@
 
 상수 (`str`).
 
+#### `hwpx.oxml.namespaces.OPF_NS`
+
+상수 (`str`).
+
 #### `hwpx.oxml.namespaces.qn`
 
 ```{eval-rst}
@@ -1518,6 +1522,10 @@
 
 ### 모듈 `hwpx.equation`
 
+#### `hwpx.equation.EQEDIT_MATHML_OPERATOR_COMMANDS`
+
+상수 (`frozenset`).
+
 #### `hwpx.equation.EquationConversionError`
 
 ```{eval-rst}
@@ -1681,4 +1689,630 @@
    :members: default_code, to_dict
    :special-members: __init__
    :undoc-members:
+```
+
+### 모듈 `hwpx.body_patch`
+
+#### `hwpx.body_patch.apply_body_ops`
+
+```{eval-rst}
+.. autofunction:: hwpx.body_patch.apply_body_ops
+```
+
+#### `hwpx.body_patch.direct_paragraph_spans`
+
+```{eval-rst}
+.. autofunction:: hwpx.body_patch.direct_paragraph_spans
+```
+
+#### `hwpx.body_patch.recolor_runs_by_color`
+
+```{eval-rst}
+.. autofunction:: hwpx.body_patch.recolor_runs_by_color
+```
+
+#### `hwpx.body_patch.strip_runs_by_color`
+
+```{eval-rst}
+.. autofunction:: hwpx.body_patch.strip_runs_by_color
+```
+
+### 모듈 `hwpx.capabilities`
+
+#### `hwpx.capabilities.contract_document`
+
+```{eval-rst}
+.. autofunction:: hwpx.capabilities.contract_document
+```
+
+#### `hwpx.capabilities.contract_json_schema`
+
+```{eval-rst}
+.. autofunction:: hwpx.capabilities.contract_json_schema
+```
+
+### 모듈 `hwpx.form_fit.apply`
+
+#### `hwpx.form_fit.apply.fit_cell_text`
+
+```{eval-rst}
+.. autofunction:: hwpx.form_fit.apply.fit_cell_text
+```
+
+### 모듈 `hwpx.form_fit.measure`
+
+#### `hwpx.form_fit.measure.Confidence`
+
+```{eval-rst}
+.. autofunction:: typing.Literal
+```
+
+#### `hwpx.form_fit.measure.DEFAULT_LINE_SPACING_RATIO`
+
+상수 (`float`).
+
+#### `hwpx.form_fit.measure.DEFAULT_SAFETY`
+
+상수 (`float`).
+
+#### `hwpx.form_fit.measure.GROSS_ROW_GROWTH_FACTOR`
+
+상수 (`float`).
+
+#### `hwpx.form_fit.measure.MIN_LINE_SPACING_RATIO`
+
+상수 (`float`).
+
+#### `hwpx.form_fit.measure.MIN_ROW_GROWTH_LINES`
+
+상수 (`int`).
+
+#### `hwpx.form_fit.measure.Measurement`
+
+```{eval-rst}
+.. autoclass:: hwpx.form_fit.measure.Measurement
+   :members: width, lines, fits, confidence, ratio, band, notes, overflow, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.form_fit.measure.classify_char`
+
+```{eval-rst}
+.. autofunction:: hwpx.form_fit.measure.classify_char
+```
+
+#### `hwpx.form_fit.measure.estimate_lines`
+
+```{eval-rst}
+.. autofunction:: hwpx.form_fit.measure.estimate_lines
+```
+
+#### `hwpx.form_fit.measure.glyph_advance_em`
+
+```{eval-rst}
+.. autofunction:: hwpx.form_fit.measure.glyph_advance_em
+```
+
+#### `hwpx.form_fit.measure.measure`
+
+```{eval-rst}
+.. autofunction:: hwpx.form_fit.measure.measure
+```
+
+### 모듈 `hwpx.form_fit.policy`
+
+#### `hwpx.form_fit.policy.FitMode`
+
+```{eval-rst}
+.. autofunction:: typing.Literal
+```
+
+#### `hwpx.form_fit.policy.OverflowAction`
+
+```{eval-rst}
+.. autofunction:: typing.Literal
+```
+
+### 모듈 `hwpx.form_fit.report`
+
+#### `hwpx.form_fit.report.FIELD_OVERFLOW`
+
+상수 (`str`).
+
+#### `hwpx.form_fit.report.to_form_report`
+
+```{eval-rst}
+.. autofunction:: hwpx.form_fit.report.to_form_report
+```
+
+### 모듈 `hwpx.layout`
+
+#### `hwpx.layout.lint_layout`
+
+```{eval-rst}
+.. autofunction:: hwpx.layout.lint.lint_layout
+```
+
+### 모듈 `hwpx.mutation_report`
+
+#### `hwpx.mutation_report.ChangedPart`
+
+```{eval-rst}
+.. autoclass:: hwpx.mutation_report.ChangedPart
+   :members: path, reason, ranges, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.mutation_report.PreservationCounts`
+
+```{eval-rst}
+.. autoclass:: hwpx.mutation_report.PreservationCounts
+   :members: verified, changed, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.mutation_report.PreservationSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.mutation_report.PreservationSummary
+   :members: untouched_part_payloads, untouched_local_zip_records, whole_package_identical, zip_records_rewritten, output_read_back, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.mutation_report.member_diff_bytes`
+
+```{eval-rst}
+.. autofunction:: hwpx.mutation_report.member_diff_bytes
+```
+
+#### `hwpx.mutation_report.verification_from_open_safety`
+
+```{eval-rst}
+.. autofunction:: hwpx.mutation_report.verification_from_open_safety
+```
+
+#### `hwpx.mutation_report.visual_value_from_status`
+
+```{eval-rst}
+.. autofunction:: hwpx.mutation_report.visual_value_from_status
+```
+
+### 모듈 `hwpx.oxml.objects`
+
+#### `hwpx.oxml.objects.wrap_object`
+
+```{eval-rst}
+.. autofunction:: hwpx.oxml.objects.wrap_object
+```
+
+### 모듈 `hwpx.patch`
+
+#### `hwpx.patch.paragraph_chunks`
+
+```{eval-rst}
+.. autofunction:: hwpx.patch.paragraph_chunks
+```
+
+#### `hwpx.patch.rewrite_package_parts`
+
+```{eval-rst}
+.. autofunction:: hwpx.patch.rewrite_package_parts
+```
+
+### 모듈 `hwpx.plan`
+
+#### `hwpx.plan.PlanValidationError`
+
+```{eval-rst}
+.. autoclass:: hwpx.plan._model.PlanValidationError
+   :members: default_code, to_dict
+   :special-members: __init__
+   :undoc-members:
+```
+
+#### `hwpx.plan.apply_edit_plan`
+
+```{eval-rst}
+.. autofunction:: hwpx.plan._execute.apply_edit_plan
+```
+
+### 모듈 `hwpx.quality.rendering`
+
+#### `hwpx.quality.rendering.EditMask`
+
+```{eval-rst}
+.. autoclass:: hwpx.quality.rendering.EditMask
+   :members: regions, is_empty, rects_for, single
+   :undoc-members:
+```
+
+#### `hwpx.quality.rendering.RenderBackend`
+
+```{eval-rst}
+.. autoclass:: hwpx.quality.rendering.RenderBackend
+   :members: available, check
+   :special-members: __init__
+   :undoc-members:
+```
+
+#### `hwpx.quality.rendering.VisualReport`
+
+```{eval-rst}
+.. autoclass:: hwpx.quality.rendering.VisualReport
+   :members: ok, render_checked, original_render, output_render, diff_image, unexpected_diff_outside_mask, overlap_detected, overflow_detected, table_break_detected, page_count_changed, warnings, errors, max_diff_ratio, before_page_count, after_page_count, to_dict
+   :undoc-members:
+```
+
+### 모듈 `hwpx.table_patch`
+
+#### `hwpx.table_patch.ResolvedCellTarget`
+
+```{eval-rst}
+.. autoclass:: hwpx.table_patch.ResolvedCellTarget
+   :members: section_path, table_index, logical_row, logical_col, row, col, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.table_patch.apply_table_ops`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.apply_table_ops
+```
+
+#### `hwpx.table_patch.build_grid`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.build_grid
+```
+
+#### `hwpx.table_patch.cell_paragraph_spans`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.cell_paragraph_spans
+```
+
+#### `hwpx.table_patch.direct_table_cells`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.direct_table_cells
+```
+
+#### `hwpx.table_patch.fill_cells`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.fill_cells
+```
+
+#### `hwpx.table_patch.iter_table_spans`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.iter_table_spans
+```
+
+#### `hwpx.table_patch.read_source_bytes`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.read_source_bytes
+```
+
+#### `hwpx.table_patch.resolve_cell_target`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.resolve_cell_target
+```
+
+#### `hwpx.table_patch.section_parts`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.section_parts
+```
+
+#### `hwpx.table_patch.strip_trailing_table_captions`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.strip_trailing_table_captions
+```
+
+#### `hwpx.table_patch.table_summary`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.table_summary
+```
+
+#### `hwpx.table_patch.table_text`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.table_text
+```
+
+#### `hwpx.table_patch.verify_fill`
+
+```{eval-rst}
+.. autofunction:: hwpx.table_patch.verify_fill
+```
+
+### 모듈 `hwpx.templates`
+
+#### `hwpx.templates.blank_document_bytes`
+
+```{eval-rst}
+.. autofunction:: hwpx.templates.blank_document_bytes
+```
+
+### 모듈 `hwpx.tools.id_integrity`
+
+#### `hwpx.tools.id_integrity.IdIntegrityReport`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.id_integrity.IdIntegrityReport
+   :members: dangling, ignored, orphan_bin_data, ok
+   :undoc-members:
+```
+
+#### `hwpx.tools.id_integrity.check_id_integrity`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.id_integrity.check_id_integrity
+```
+
+### 모듈 `hwpx.tools.idempotence`
+
+#### `hwpx.tools.idempotence.IdempotenceReport`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.idempotence.IdempotenceReport
+   :members: ok, changed_parts, added_parts, removed_parts, summary, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.tools.idempotence.check_idempotent_pair`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.idempotence.check_idempotent_pair
+```
+
+### 모듈 `hwpx.tools.package_reconcile`
+
+#### `hwpx.tools.package_reconcile.PackageReconcileReport`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.package_reconcile.PackageReconcileReport
+   :members: ok, expected_sections, produced_sections, problems, summary, to_dict
+   :undoc-members:
+```
+
+#### `hwpx.tools.package_reconcile.reconcile_package_with_document`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.package_reconcile.reconcile_package_with_document
+```
+
+### 모듈 `hwpx.tools.package_validator`
+
+#### `hwpx.tools.package_validator.is_editor_open_blocking_issue`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.package_validator.is_editor_open_blocking_issue
+```
+
+### 모듈 `hwpx.tools.page_guard`
+
+#### `hwpx.tools.page_guard.DocumentMetrics`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.page_guard.DocumentMetrics
+   :members: section_count, paragraph_count, page_break_count, column_break_count, table_count, shape_count, control_count, table_shapes, shape_types, control_types, text_char_total, text_char_total_nospace, paragraph_text_lengths
+   :undoc-members:
+```
+
+#### `hwpx.tools.page_guard.collect_metrics`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.page_guard.collect_metrics
+```
+
+#### `hwpx.tools.page_guard.compare_metrics`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.page_guard.compare_metrics
+```
+
+#### `hwpx.tools.page_guard.main`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.page_guard.main
+```
+
+### 모듈 `hwpx.tools.read_fidelity`
+
+#### `hwpx.tools.read_fidelity.collect_notes`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.read_fidelity.collect_notes
+```
+
+#### `hwpx.tools.read_fidelity.fontface_maps`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.read_fidelity.fontface_maps
+```
+
+#### `hwpx.tools.read_fidelity.run_span`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.read_fidelity.run_span
+```
+
+### 모듈 `hwpx.tools.redline`
+
+#### `hwpx.tools.redline.REDLINE_VERIFY_REPORT_VERSION`
+
+상수 (`str`).
+
+#### `hwpx.tools.redline.verify_redline`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.redline.verify_redline
+```
+
+### 모듈 `hwpx.tools.repair`
+
+#### `hwpx.tools.repair.repair_from_recovered`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.repair.repair_from_recovered
+```
+
+#### `hwpx.tools.repair.repair_repack`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.repair.repair_repack
+```
+
+### 모듈 `hwpx.tools.template_analyzer`
+
+#### `hwpx.tools.template_analyzer.CellSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.CellSummary
+   :members: row, col, row_span, col_span, width, height, margin, vert_align, char_pr_id_refs, runs, text
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.CharPropertySummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.CharPropertySummary
+   :members: id, attributes, flags, font_ref, human_readable
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.ColumnWidthSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.ColumnWidthSummary
+   :members: widths, complete, source_cell_count, skipped_colspan_cell_count
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.FontFaceSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.FontFaceSummary
+   :members: lang, fonts
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.HeaderSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.HeaderSummary
+   :members: font_count, char_pr_count, para_pr_count, border_fill_count
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.RunStyleReference`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.RunStyleReference
+   :members: section_path, run_index, char_pr_id_ref, text, style
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.SectionLayoutSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.SectionLayoutSummary
+   :members: section_path, page_width, page_height, margins, computed_body_width
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.TEMPLATE_ANALYSIS_SCHEMA_VERSION`
+
+상수 (`str`).
+
+#### `hwpx.tools.template_analyzer.TableSummary`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.TableSummary
+   :members: section_path, table_index, row_count, column_count, column_widths, cells
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.TemplateAnalysis`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.template_analyzer.TemplateAnalysis
+   :members: schema_version, source_name, part_names, rootfiles, manifest_path, manifest_item_paths, header_paths, section_paths, master_page_paths, history_paths, bin_data_paths, version_path, header_summary, font_faces, char_properties, section_layouts, table_summaries, run_style_references, proxy_metrics
+   :undoc-members:
+```
+
+#### `hwpx.tools.template_analyzer.analyze_template`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.template_analyzer.analyze_template
+```
+
+#### `hwpx.tools.template_analyzer.extract_template_parts`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.template_analyzer.extract_template_parts
+```
+
+#### `hwpx.tools.template_analyzer.main`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.template_analyzer.main
+```
+
+### 모듈 `hwpx.tools.text_extractor`
+
+#### `hwpx.tools.text_extractor.AnnotationOptions`
+
+```{eval-rst}
+.. autoclass:: hwpx.tools.text_extractor.AnnotationOptions
+   :members: highlight, highlight_start, highlight_end, highlight_summary, footnote, endnote, note_inline_format, note_placeholder, note_summary, note_joiner, hyperlink, hyperlink_target_format, hyperlink_placeholder, hyperlink_summary, control, control_placeholder, control_summary, control_joiner
+   :undoc-members:
+```
+
+### 모듈 `hwpx.tools.toc_author`
+
+#### `hwpx.tools.toc_author.add_native_toc`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.toc_author.add_native_toc
+```
+
+#### `hwpx.tools.toc_author.add_page_crossref`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.toc_author.add_page_crossref
+```
+
+#### `hwpx.tools.toc_author.ensure_body_styles_not_collected`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.toc_author.ensure_body_styles_not_collected
+```
+
+### 모듈 `hwpx.tools.toc_fidelity`
+
+#### `hwpx.tools.toc_fidelity.structural_report`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.toc_fidelity.structural_report
+```
+
+#### `hwpx.tools.toc_fidelity.toc_verify`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.toc_fidelity.toc_verify
+```
+
+### 모듈 `hwpx.tools.validator`
+
+#### `hwpx.tools.validator.validate_document`
+
+```{eval-rst}
+.. autofunction:: hwpx.tools.validator.validate_document
 ```

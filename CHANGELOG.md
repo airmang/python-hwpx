@@ -38,6 +38,10 @@
 
 ### 바뀜
 
+- `python-hwpx-automation`이 모듈 경로로 가져다 쓰는 core 이름 92개(29개 모듈: `hwpx.table_patch`,
+  `hwpx.tools.template_analyzer`, `hwpx.form_fit.measure`, `hwpx.mutation_report`, `hwpx.body_patch` 등)를 공개 표면
+  잠금의 `module` 층에 올렸다. 동작은 그대로이고, 이 이름들의 서명이 7.x 동안 바뀌지 않는다는 약속이 생겼다. 모듈 전체가
+  아니라 실제 쓰이는 이름만이다(`docs/stable-api.md` 「응용 계층이 모듈 경로로 쓰는 이름」).
 - 수식 상자 너비(`measure_equation`, `estimate_equation_size`, `add_equation`)가 한/글 2024가 스스로 저장하는 너비와 같다
   (#957, #952, #953). 글자 크기 10·11·12pt, 글꼴 `HancomEQN`·`HYhwpEQ`에서 글자·그리스 문자·연산자·함수 이름·괄호·
   `LEFT`…`RIGHT`·분수·제곱근·첨자(두 단계)·극한·합·적분·글자 장식으로 된 수식이 대상이고, 한/글 2024가 저장한 수식 1,805개를
