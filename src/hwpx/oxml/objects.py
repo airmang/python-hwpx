@@ -973,8 +973,8 @@ def _paragraph_add_picture(
     self: "HwpxOxmlParagraph",
     item_id: "str | BinaryItem",
     *,
-    width: int = _DEFAULT_PICTURE_SIZE,
-    height: int = _DEFAULT_PICTURE_SIZE,
+    width: int | None = _DEFAULT_PICTURE_SIZE,
+    height: int | None = _DEFAULT_PICTURE_SIZE,
     keep_aspect: bool = False,
     alignment: "Alignment | str | None" = None,
     treat_as_char: bool = True,
@@ -1000,7 +1000,8 @@ def _paragraph_add_picture(
     With ``keep_aspect=True``, give a width or a height to scale the embedded PNG, JPEG, GIF, BMP or TIFF
     by its pixel ratio (default width 14400). Giving both or using an unreadable size raises
     ``HwpxValueError`` (``media-picture-aspect``). Otherwise an omitted height stays 14400, with a
-    ``UserWarning`` if that changes the image's known aspect ratio.
+    ``UserWarning`` if that changes the image's known aspect ratio. Passing ``None`` for either
+    dimension is the same as omitting it.
 
     *alignment* (``LEFT``, ``CENTER``, ``RIGHT``, ``INSIDE``, ``OUTSIDE``, any case) is the picture's
     ``hp:pos/@horzAlign``. With ``treat_as_char=False`` and ``pos_overrides`` the picture is placed as a
@@ -1024,6 +1025,7 @@ def _paragraph_add_picture(
     is added.
     """
 
+    from .._document.media import _aspect_size, _embedded_image_dimensions
     from ._paragraph_text_edit import require_in_document
 
     require_in_document(self, caller="add_picture")  # before the image goes into the package
@@ -1038,26 +1040,21 @@ def _paragraph_add_picture(
             suggestion="Pass treat_as_char=False with pos_overrides, or drop pos_overrides.",
         )
 
-    if keep_aspect or height is _DEFAULT_PICTURE_SIZE:
-        from .._document.media import _aspect_size, _embedded_image_dimensions
-
-        validate_shape_size(width, height)
-        dimensions = _embedded_image_dimensions(self.section.document, str(item_id))
-        if keep_aspect:
-            width, height = _aspect_size(
-                dimensions,
-                None if width is _DEFAULT_PICTURE_SIZE else width,
-                None if height is _DEFAULT_PICTURE_SIZE else height,
-            )
-        elif dimensions is not None and width * dimensions[1] != height * dimensions[0]:
-            warnings.warn(
-                "add_picture: default height 14400 changes the image's aspect ratio. "
-                "Pass keep_aspect=True or set height explicitly.",
-                UserWarning, stacklevel=4,
-            )
+    image_id = str(item_id)
+    if width is _DEFAULT_PICTURE_SIZE:
+        width = None
+    if height is _DEFAULT_PICTURE_SIZE:
+        height = None
+    use_default_height = not keep_aspect and height is None
+    if keep_aspect:
+        dimensions = _embedded_image_dimensions(self.section.document, image_id)
+        width, height = _aspect_size(dimensions, width, height)
+    else:
+        width = 14400 if width is None else width
+        height = 14400 if height is None else height
 
     element = _create_picture_element(  # checked before its run is added
-        str(item_id),
+        image_id,
         width,
         height,
         ids=self.section._ids,
@@ -1077,12 +1074,21 @@ def _paragraph_add_picture(
         soft_edge=soft_edge,
         reflection=reflection,
     )
-    run = self._create_run_for_object(
-        run_attributes,
-        char_pr_id_ref=char_pr_id_ref,
-    )
+    run = self._make_run_for_object(run_attributes, char_pr_id_ref=char_pr_id_ref)
     if type(element) is not type(run):
         element = LET.fromstring(ET.tostring(element, encoding="utf-8"))
+    if use_default_height:
+        dimensions = _embedded_image_dimensions(self.section.document, image_id)
+        # Either side may have been rounded to the nearest HWPUNIT by keep_aspect.
+        if (dimensions is not None
+                and keep_ratio(dimensions, width, None)[1] != height
+                and keep_ratio(dimensions, None, height)[0] != width):
+            warnings.warn(
+                "add_picture: default height 14400 changes the image's aspect ratio. "
+                "Pass keep_aspect=True or set height explicitly.",
+                UserWarning, stacklevel=4,
+            )
+    self._attach_object_run(run)
     run.append(element)
     stack_new_object(element, self.section)
     if not pos_overrides:  # placed by its caller otherwise

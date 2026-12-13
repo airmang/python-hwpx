@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import warnings
-from binascii import crc32
 from pathlib import PurePosixPath
 from struct import unpack_from
 from typing import TYPE_CHECKING, Any, Iterator, NamedTuple, cast
@@ -178,7 +177,8 @@ def _image_dimensions(data: bytes) -> tuple[int, int] | None:
 
     fmt = _sniff_image(data)
     if fmt == "png" and len(data) >= 33:
-        if data[8:16] != b"\x00\x00\x00\rIHDR" or crc32(data[12:29]) != int.from_bytes(data[29:33], "big"):
+        # Hancom keeps the IHDR dimensions even with a bad CRC (flip_picture_both_ways.hwpx).
+        if data[8:16] != b"\x00\x00\x00\rIHDR":
             return None
         width, height = unpack_from(">II", data, 16)
         if max(width, height) >= 2**31:
@@ -230,12 +230,14 @@ def _aspect_size(
         raise HwpxValueError(
             "keep_aspect=True cannot take both width and height",
             code="media-picture-aspect",
+            context={"reason": "both-sizes"},
             suggestion="Give only one dimension, or omit keep_aspect to set both.",
         )
     if dimensions is None:
         raise HwpxValueError(
             "keep_aspect=True needs readable image dimensions",
             code="media-picture-aspect",
+            context={"reason": "unreadable"},
             suggestion="Use a PNG, JPEG, GIF, BMP or TIFF image, or give both dimensions without keep_aspect.",
         )
     if width is None and height is None:
@@ -342,6 +344,7 @@ def add_picture(
     if height is None and height_mm is not None:
         height = _mm_to_hwp_units(height_mm)
 
+    square_fallback = False
     if keep_aspect:
         resolved_width, resolved_height = _aspect_size(_image_dimensions(bytes(image_data)), width, height)
     else:
@@ -355,11 +358,7 @@ def add_picture(
                 resolved_height = round(resolved_width * source_height / source_width)
             else:
                 resolved_height = resolved_width
-                warnings.warn(
-                    "add_picture: height omitted, using the width as height. "
-                    "Pass keep_aspect=True for a readable raster image or set height explicitly.",
-                    UserWarning, stacklevel=5,
-                )
+                square_fallback = True
     validate_shape_size(resolved_width, resolved_height)  # before anything is stored too
     validate_picture_crop(crop, resolved_width, resolved_height)
     validate_picture_effects(shadow, glow, soft_edge, reflection)
@@ -378,6 +377,15 @@ def add_picture(
     )
     stored: BinaryItem | None = None
     try:
+        if square_fallback:
+            # include_run=False left any caller-supplied run attributes unchecked.
+            if run_attributes or char_pr_id_ref is not None:
+                paragraph._make_run_for_object(run_attributes, char_pr_id_ref=char_pr_id_ref)
+            warnings.warn(
+                "add_picture: height omitted, using the width as height. "
+                "Pass keep_aspect=True for a readable raster image or set height explicitly.",
+                UserWarning, stacklevel=5,
+            )
         # Call the local primitive directly rather than `doc.add_image` — that
         # facade name moved in 6.0 (design table row 33), and going through it
         # would fire a DeprecationWarning on every `add_picture` call even though

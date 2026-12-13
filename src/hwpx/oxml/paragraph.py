@@ -591,6 +591,17 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         *,
         char_pr_id_ref: str | int | None = None,
     ) -> ET.Element:
+        run = self._make_run_for_object(run_attributes, char_pr_id_ref=char_pr_id_ref)
+        self._attach_object_run(run)
+        return run
+
+    def _make_run_for_object(
+        self,
+        run_attributes: dict[str, str] | None = None,
+        *,
+        char_pr_id_ref: str | int | None = None,
+    ) -> ET.Element:
+        """Build a detached run so invalid XML attributes fail before an insertion warning."""
         attrs = dict(run_attributes or {})
         if char_pr_id_ref is not None:
             attrs.setdefault("charPrIDRef", str(char_pr_id_ref))
@@ -598,11 +609,12 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
             default_char = self.char_pr_id_ref or "0"
             if default_char is not None:
                 attrs["charPrIDRef"] = str(default_char)
-        run = self.element.makeelement(f"{_HP}run", attrs)
+        return self.element.makeelement(f"{_HP}run", attrs)
+
+    def _attach_object_run(self, run: ET.Element) -> None:
         self.element.append(run)
         note_made_run(self, run)
         _clear_paragraph_layout_cache(self.element)  # its lines change: Hancom lays the paragraph out again
-        return run
 
     def add_run(
         self,

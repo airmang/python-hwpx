@@ -6,6 +6,7 @@ from __future__ import annotations
 import struct
 import warnings
 from datetime import datetime, timezone
+from inspect import signature
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -16,16 +17,16 @@ from PIL import Image
 
 from hwpx import HwpxDocument
 from hwpx._document.media import _image_dimensions
-from hwpx.errors import HwpxValueError
+from hwpx.errors import HwpxError, HwpxValueError
 from hwpx.oxml.namespaces import HP
 
 _NOW = datetime(2026, 12, 13, tzinfo=timezone.utc)
 _FORMATS = ("png", "jpg", "gif", "bmp", "tiff")
 
 
-def _image(fmt: str) -> bytes:
+def _image(fmt: str, size: tuple[int, int] = (400, 100)) -> bytes:
     buf = BytesIO()
-    Image.new("RGB", (400, 100)).save(buf, format="JPEG" if fmt == "jpg" else fmt.upper())
+    Image.new("RGB", size).save(buf, format="JPEG" if fmt == "jpg" else fmt.upper())
     return buf.getvalue()
 
 
@@ -80,6 +81,106 @@ def test_picture_keeps_aspect_of_image_from_hancom_manifest():
         assert (original.width, original.height) == (20000, 10000)
         copy = original.paragraph.add_picture(original.item_id, height=10000, keep_aspect=True)
         assert (copy.width, copy.height) == (original.width, original.height)
+
+
+def test_picture_hancom_png_with_bad_ihdr_crc_keeps_its_ratio():
+    source = Path(__file__).parent / "fixtures" / "hancom_saved" / "flip_picture_both_ways.hwpx"
+    with ZipFile(source) as package:
+        assert _image_dimensions(package.read("BinData/image1.PNG")) == (2, 1)
+    with HwpxDocument.open(source) as doc:
+        original = doc.media.pictures[0]
+        assert (original.item_id, original.width, original.height) == ("image1", 12000, 6000)
+        copy = original.paragraph.add_picture(original.item_id, width=12000, keep_aspect=True)
+        assert (copy.width, copy.height) == (12000, 6000)
+        with pytest.warns(UserWarning, match="14400"):
+            original.paragraph.add_picture(original.item_id, width=12000)
+
+
+@pytest.mark.parametrize("arguments,code", [
+    ({"width": -5, "brightness": 500}, "shape-picture-image-value"),
+    ({"width": -5, "line_width_mm": -1}, "shape-picture-border-value"),
+    ({"width": "x", "effect": "BOGUS"}, "shape-picture-image-value"),
+    ({"width": 8000, "brightness": 500}, "shape-picture-image-value"),
+])
+def test_picture_in_cell_preserves_validation_order_without_warnings(arguments, code):
+    with HwpxDocument.new(seed=989, now=_NOW) as doc, warnings.catch_warnings(record=True) as notices:
+        para = doc.add_table(1, 1).cell(0, 0).paragraphs[0]
+        item = doc.media.add_image(_image("png"), "png")
+        before = doc.to_bytes()
+        warnings.simplefilter("always")
+        with pytest.raises(HwpxValueError) as caught:
+            para.add_picture(item, **arguments)
+        assert caught.value.code == code
+        assert not notices
+        assert doc.to_bytes() == before
+
+
+@pytest.mark.parametrize("arguments,code", [
+    ({"crop": (8000, 0, 0, 0)}, "shape-picture-crop-value"),
+    ({"soft_edge": -1}, "shape-picture-effect-value"),
+    ({"style": "no such style"}, "style-not-found"),
+])
+def test_picture_document_refusal_does_not_warn_about_square_fallback(arguments, code):
+    with HwpxDocument.new(seed=989, now=_NOW) as doc, warnings.catch_warnings(record=True) as notices:
+        before = doc.to_bytes()
+        warnings.simplefilter("always")
+        with pytest.raises(HwpxError) as caught:
+            doc.add_picture(_image("jpg"), "jpg", width=8000, **arguments)
+        assert caught.value.code == code
+        assert not notices
+        assert doc.to_bytes() == before
+
+
+@pytest.mark.parametrize("cell", [False, True])
+def test_picture_invalid_run_attributes_fail_before_warning(cell):
+    with HwpxDocument.new(seed=989, now=_NOW) as doc, warnings.catch_warnings(record=True) as notices:
+        data = _image("jpg")
+        item = doc.media.add_image(data, "jpg")
+        before = doc.to_bytes()
+        warnings.simplefilter("always")
+        with pytest.raises(ValueError):
+            if cell:
+                doc.paragraphs[0].add_picture(item, width=8000, run_attributes={"bad attr": "1"})
+            else:
+                doc.add_picture(data, "jpg", width=8000, char_pr_id_ref="\x00")
+        assert not notices
+        assert doc.to_bytes() == before
+
+
+@pytest.mark.parametrize("size,given,width", [
+    ((300, 700), {"height": 14400}, 6171),
+    ((700, 300), {"width": 33601}, 33601),
+])
+def test_picture_default_height_accepts_rounding_in_either_direction(size, given, width):
+    with HwpxDocument.new() as doc, warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        para = doc.paragraphs[0]
+        item = doc.media.add_image(_image("png", size), "png")
+        picture = para.add_picture(item, **given, keep_aspect=True)
+        assert (picture.width, picture.height) == (width, 14400)
+        assert para.add_picture(item, width=picture.width).height == 14400
+        with pytest.warns(UserWarning, match="14400"):
+            para.add_picture(item, width=width + 1)
+
+
+@pytest.mark.parametrize("width,height,keep_aspect,expected,warns", [
+    (None, 2000, True, (8000, 2000), False),
+    (8000, None, True, (8000, 2000), False),
+    (None, None, True, (14400, 3600), False),
+    (None, 2000, False, (14400, 2000), False),
+    (8000, None, False, (8000, 14400), True),
+    (None, None, False, (14400, 14400), True),
+])
+def test_picture_paragraph_none_means_omitted(width, height, keep_aspect, expected, warns):
+    with HwpxDocument.new() as doc, warnings.catch_warnings(record=True) as notices:
+        para = doc.add_table(1, 1).cell(0, 0).paragraphs[0]
+        params = signature(para.add_picture).parameters
+        assert params["width"].default == params["height"].default == 14400
+        item = doc.media.add_image(_image("png"), "png")
+        warnings.simplefilter("always")
+        picture = para.add_picture(item, width=width, height=height, keep_aspect=keep_aspect)
+        assert (picture.width, picture.height) == expected
+        assert len(notices) == int(warns)
 
 
 def test_picture_in_paragraph_reads_image_buffer_before_save():
@@ -147,6 +248,7 @@ def test_picture_aspect_refusal_leaves_document_unchanged(cell, data, fmt, size)
             else:
                 doc.add_picture(data, fmt, keep_aspect=True, **size)
         assert caught.value.code == "media-picture-aspect"
+        assert caught.value.context == {"reason": "both-sizes" if len(size) == 2 else "unreadable"}
         assert doc.to_bytes() == before
 
 
@@ -186,6 +288,9 @@ def test_image_dimensions_top_down_bmp_and_big_endian_tiff():
 @pytest.mark.parametrize("data", [
     b"", b"<svg/>", b"\x01\x00\x09\x00" + bytes(40), b"\x01" + bytes(39) + b" EMF",
     _image("png")[:24], _image("png")[:16] + bytes(4) + _image("png")[20:],
+    _image("png")[:8] + struct.pack(">I", 12) + _image("png")[12:],
+    _image("png")[:12] + b"IDAT" + _image("png")[16:],
+    _image("png")[:20] + struct.pack(">I", 2**31) + _image("png")[24:],
     b"\xff\xd8\xff\xe0\x00\x00", b"\xff\xd8\xff\xc2\x00\x0b\x08\x00\x01",
     b"GIF89a" + bytes(7), _image("gif")[:9], _image("bmp")[:25], b"BM" + bytes(60),
     b"II*\x00\xff\xff\xff\xff", _image("tiff")[:22],
