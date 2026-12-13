@@ -259,6 +259,13 @@ def _decrypt_part(
     return plain if hmac.compare_digest(digest, declaration.checksum) else None
 
 
+def _unreadable_part(part: str) -> HwpxEncryptionError:
+    return _unsupported(
+        f"암호는 맞지만 파트를 풀지 못했습니다('{part}'): 파일이 손상됐을 수 있습니다.",
+        part=part, damaged=True,
+    )
+
+
 def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]:
     """*files* with every part the ODF manifest declares encrypted replaced by its plain bytes.
 
@@ -297,6 +304,13 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
             opened = (start_key, plain)
             break
     if opened is None:
+        # The first ciphertext itself may be damaged. Check at most one
+        # other part, so a wrong password never requires a full document scan.
+        if len(declarations) > 1:
+            other = declarations[1]
+            for start_key in start_keys:
+                if _decrypt_part(other, files[other.part], start_key, limits.max_member_bytes) is not None:
+                    raise _unreadable_part(first.part)
         raise HwpxEncryptionError(
             "암호가 맞지 않아 문서를 열 수 없습니다.",
             code="open-password-wrong",
@@ -309,10 +323,7 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
             declaration, files[declaration.part], start_key, limits.max_member_bytes
         )
         if plain is None:
-            raise _unsupported(
-                f"암호는 맞지만 파트를 풀지 못했습니다('{declaration.part}'): 파일이 손상됐을 수 있습니다.",
-                part=declaration.part, damaged=True,
-            )
+            raise _unreadable_part(declaration.part)
         result[declaration.part] = plain
     result[_ODF_MANIFEST_PATH] = PLAIN_ODF_MANIFEST
     return result
