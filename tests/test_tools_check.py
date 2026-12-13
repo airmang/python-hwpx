@@ -404,13 +404,14 @@ def test_what_is_wrong_inside_a_decrypted_document_is_graded_not_called_a_passwo
     assert not without.complete
 
 
-def test_a_part_that_cannot_be_read_is_reported_with_or_without_the_password() -> None:
-    # version.xml is not encrypted; one byte of its stored data is changed so its CRC no longer fits
+@pytest.mark.parametrize("part", ["version.xml", SECTION])
+def test_a_part_that_cannot_be_read_is_reported_with_or_without_the_password(part: str) -> None:
+    # Flip a stored byte in both a plain part and a protected one, leaving the CRC intact.
     source = (ENCRYPTED / "pw-ascii.hwpx").read_bytes()
     with zipfile.ZipFile(io.BytesIO(source)) as archive:
-        info = archive.getinfo("version.xml")
+        info = archive.getinfo(part)
         assert info.compress_type == zipfile.ZIP_STORED
-        content = archive.read("version.xml")
+        content = archive.read(part)
     at = source.index(content, info.header_offset)
     damaged = source[:at] + bytes([source[at] ^ 0x01]) + source[at + 1:]
 
