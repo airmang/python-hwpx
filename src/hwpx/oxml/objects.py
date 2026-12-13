@@ -998,8 +998,9 @@ def _paragraph_add_picture(
     :class:`~hwpx.objects.BinaryItem` ``doc.media.add_image`` returns, or its id).
 
     With ``keep_aspect=True``, give a width or a height to scale the embedded PNG, JPEG, GIF, BMP or TIFF
-    by its pixel ratio (default width 14400). Giving both or using an unreadable size raises
-    ``HwpxValueError`` (``media-picture-aspect``). Otherwise an omitted height stays 14400, with a
+    by its pixel ratio (default width 14400). Passing both dimensions, specifying a zero size or using
+    an image with unreadable dimensions raises ``HwpxValueError`` (``media-picture-aspect``).
+    Otherwise an omitted height stays 14400, with a
     ``UserWarning`` if that changes the image's known aspect ratio. Passing ``None`` for either
     dimension is the same as omitting it.
 
@@ -1025,7 +1026,7 @@ def _paragraph_add_picture(
     is added.
     """
 
-    from .._document.media import _aspect_size, _embedded_image_dimensions
+    from .._document.media import _aspect_size, _embedded_image_dimensions, _validate_picture_style
     from ._paragraph_text_edit import require_in_document
 
     require_in_document(self, caller="add_picture")  # before the image goes into the package
@@ -1047,11 +1048,16 @@ def _paragraph_add_picture(
         height = None
     use_default_height = not keep_aspect and height is None
     if keep_aspect:
+        line_width = _validate_picture_style(
+            alignment, brightness, contrast, effect, alpha, line_width_mm, line_color,
+        )
+        validate_shape_size(width if width is not None else 0, height if height is not None else 0)
         dimensions = _embedded_image_dimensions(self.section.document, image_id)
         width, height = _aspect_size(dimensions, width, height)
     else:
         width = 14400 if width is None else width
         height = 14400 if height is None else height
+        line_width = line_width_units(line_width_mm)
 
     element = _create_picture_element(  # checked before its run is added
         image_id,
@@ -1067,7 +1073,7 @@ def _paragraph_add_picture(
         effect=effect,
         alpha=alpha,
         line_color=line_color,
-        line_width=line_width_units(line_width_mm),
+        line_width=line_width,
         crop=crop,
         shadow=shadow,
         glow=glow,

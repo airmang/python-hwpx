@@ -965,9 +965,10 @@ class HwpxDocument(metaclass=_DocumentType):
         """Embed image data and place a picture object in a new paragraph.
 
         With ``keep_aspect=True``, give a width or a height (HWPUNIT or mm) to scale a PNG, JPEG, GIF,
-        BMP or TIFF by its pixel ratio. With neither, the width is 14400 HWPUNIT. Giving both or using
-        an unreadable size raises ``HwpxValueError`` (``media-picture-aspect``). By default an omitted
-        height follows the PNG dimensions or falls back to the width with a ``UserWarning``.
+        BMP or TIFF by its pixel ratio. With neither, the width is 14400 HWPUNIT. Passing both dimensions,
+        specifying a zero size or using an image with unreadable dimensions raises ``HwpxValueError``
+        (``media-picture-aspect``). By default an omitted height follows the PNG dimensions or falls back
+        to the width with a ``UserWarning``.
 
         *alignment* (``LEFT``, ``CENTER`` or ``RIGHT``) places the picture in its line. *brightness* and
         *contrast* (-100 to 100), *effect* (``REAL_PIC``, ``GRAY_SCALE`` or ``BLACK_WHITE``) and *alpha*

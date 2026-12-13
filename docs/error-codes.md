@@ -206,7 +206,7 @@ except HwpxError as exc:
 | `media-item-id-taken` | 그 이진 항목 id 가 이미 쓰이고 있다. |
 | `media-item-in-use` | 지우려는 이진 항목을 문서가 아직 가리킨다(그림·채우기·동영상·OLE 등). force=True 로만 지운다. |
 | `media-owner-paragraph-missing` | 교체한 그림 요소가 소속 문단을 찾지 못했다(방어적 분기). |
-| `media-picture-aspect` | add_picture에 keep_aspect=True로 너비와 높이를 모두 주었거나, 그림의 원본 픽셀 크기를 읽을 수 없다. |
+| `media-picture-aspect` | add_picture에 keep_aspect=True로 준 너비나 높이가 0이거나(mm 환산 포함, zero-size), 두 치수를 모두 주었거나(both-sizes), 원본 픽셀 크기를 읽을 수 없다(unreadable). |
 | `media-picture-not-found` | picture_index 번째 그림이 없다(binaryItemIDRef 로 고른 경우 그 안에서). |
 
 ### `note-*`

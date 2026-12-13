@@ -230,6 +230,56 @@ def test_picture_default_and_explicit_14400_are_distinct():
             doc.add_picture(data, "jpg", width=8000, height_mm=25.4, keep_aspect=True)
 
 
+@pytest.mark.parametrize("arguments,code", [
+    ({"width": -5, "brightness": 500}, "shape-picture-image-value"),
+    ({"width": -5, "contrast": 500, "line_width_mm": -1}, "shape-picture-image-value"),
+    ({"width": "x", "effect": "BOGUS"}, "shape-picture-image-value"),
+    ({"height": 0, "alpha": 256}, "shape-picture-image-value"),
+    ({"width": -5, "line_width_mm": -1}, "shape-picture-border-value"),
+    ({"width": -5, "line_color": "red"}, "style-color-invalid"),
+    ({"width": -5, "height": 5}, "shape-size-value"),
+    ({"width": 5, "height": -5}, "shape-size-value"),
+    ({"width": "x"}, "shape-size-value"),
+    ({"width": True}, "shape-size-value"),
+    ({"height": False}, "shape-size-value"),
+    ({"width": 0}, "media-picture-aspect"),
+    ({"height": 0}, "media-picture-aspect"),
+    ({"width": 0, "height": 5}, "media-picture-aspect"),
+])
+def test_picture_aspect_validation_order_matches_in_document_and_paragraph(arguments, code):
+    with HwpxDocument.new(seed=989, now=_NOW) as doc, warnings.catch_warnings():
+        data = _image("png")
+        item = doc.media.add_image(data, "png")
+        para = doc.paragraphs[0]
+        before = doc.to_bytes()
+        warnings.simplefilter("error", UserWarning)
+        with pytest.raises(HwpxValueError) as document_error:
+            doc.add_picture(data, "png", keep_aspect=True, **arguments)
+        with pytest.raises(HwpxValueError) as paragraph_error:
+            para.add_picture(item, keep_aspect=True, **arguments)
+        assert document_error.value.code == paragraph_error.value.code == code
+        if code == "media-picture-aspect":
+            assert document_error.value.context == paragraph_error.value.context == {"reason": "zero-size"}
+        assert doc.to_bytes() == before
+
+
+@pytest.mark.parametrize("dimension", ["width_mm", "height_mm"])
+def test_picture_aspect_rejects_mm_rounded_to_zero(dimension):
+    with HwpxDocument.new() as doc:
+        with pytest.raises(HwpxValueError) as caught:
+            doc.add_picture(_image("png"), "png", keep_aspect=True, **{dimension: 0.001})
+        assert caught.value.code == "media-picture-aspect"
+        assert caught.value.context == {"reason": "zero-size"}
+
+
+@pytest.mark.parametrize("cell", [False, True])
+@pytest.mark.parametrize("width,height", [(0, 2000), (8000, 0)])
+def test_picture_zero_size_still_allowed_by_default(cell, width, height):
+    with HwpxDocument.new() as doc:
+        picture = _insert(doc, cell, _image("png"), "png", width=width, height=height)
+        assert (picture.width, picture.height) == (width, height)
+
+
 @pytest.mark.parametrize("cell", [False, True])
 @pytest.mark.parametrize("data,fmt,size", [
     (_image("png"), "png", {"width": 14400, "height": 14400}),

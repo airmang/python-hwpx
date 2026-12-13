@@ -226,6 +226,13 @@ def _embedded_image_dimensions(root: Any, item_id: str) -> tuple[int, int] | Non
 def _aspect_size(
     dimensions: tuple[int, int] | None, width: int | None, height: int | None,
 ) -> tuple[int, int]:
+    if width == 0 or height == 0:
+        raise HwpxValueError(
+            "keep_aspect=True needs a positive width or height",
+            code="media-picture-aspect",
+            context={"reason": "zero-size"},
+            suggestion="Give a dimension of at least 1 HWPUNIT, or omit both dimensions.",
+        )
     if width is not None and height is not None:
         raise HwpxValueError(
             "keep_aspect=True cannot take both width and height",
@@ -299,6 +306,19 @@ def _bin_data_stem(value: Any) -> str | None:
 _INLINE_PICTURE_ALIGNMENT = {"LEFT": "LEFT", "CENTER": "CENTER", "RIGHT": "RIGHT"}
 
 
+def _validate_picture_style(
+    alignment: object, brightness: int, contrast: int, effect: str, alpha: int,
+    line_width_mm: float, line_color: str | None,
+) -> int:
+    """Check picture options before resolving size and return the border width in HWPUNIT."""
+    validate_picture_align(alignment)
+    validate_picture_image(brightness, contrast, effect, alpha)
+    line_width = line_width_units(line_width_mm)
+    if line_color is not None:
+        normalize_color(line_color)
+    return line_width
+
+
 def add_picture(
     doc: "HwpxDocument",
     image_data: bytes,
@@ -332,11 +352,7 @@ def add_picture(
 
     align = alignment
     check_image(image_data, image_format)
-    validate_picture_align(align)  # before anything is stored: Hancom reads an unknown one as LEFT
-    validate_picture_image(brightness, contrast, effect, alpha)  # ... and draws no other adjustment
-    line_width_units(line_width_mm)  # a width in mm from 0, checked before anything is stored too
-    if line_color is not None:
-        normalize_color(line_color)
+    _validate_picture_style(align, brightness, contrast, effect, alpha, line_width_mm, line_color)
     if width is None and width_mm is not None:
         width = _mm_to_hwp_units(width_mm)
     if width is not None:
@@ -346,6 +362,8 @@ def add_picture(
 
     square_fallback = False
     if keep_aspect:
+        if height is not None:
+            validate_shape_size(0, height)
         resolved_width, resolved_height = _aspect_size(_image_dimensions(bytes(image_data)), width, height)
     else:
         resolved_width = width if width is not None else 14400
