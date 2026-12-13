@@ -6,6 +6,10 @@
 
 ### 더함
 
+- `doc.tables.fix_page_overflow(scope="edited")`: 문서를 읽은 뒤의 편집으로 쪽을 넘게 된 표만 흐르게 고친다
+  (`treat_as_char = False`, `page_split = "CELL"`). 받은 문서에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다. 기준은 처음 읽은
+  파일이라 중간에 저장하거나 `to_bytes()`로 미리 봤어도 같다. 표는 구역과 `id`로 맞춘다. 기본 `scope="all"`은 전처럼 문서의 모든
+  잘릴 표를 고친다. 잘못된 값은 `HwpxValueError`(`table-fix-page-overflow-scope`).
 - 문서 하나를 한 번에 점검하고 한/글 2024에서 실제로 벌어지는 일로 등급을 매기는 `hwpx.tools.check.check()`와 명령
   `hwpx-check`. 이미 있는 검사(`validate_package`, `validate_document`, `check_id_integrity`, `lint_layout`)를 한 번에
   돌려 항목마다 바뀌지 않는 코드와 네 등급 중 하나를 붙인다: `cannot-open`(열지 못함), `content-loss`(열리지만 내용 일부가
@@ -32,11 +36,6 @@
 
 ### 바뀜
 
-- `doc.save()`가 만든 뒤 행을 늘리거나 글을 채워 쪽 본문보다 높아진 표를 쪽을 넘어 흐르게 고쳐 저장한다(`treat_as_char = False`,
-  `page_split = "CELL"`, `doc.tables.fix_page_overflow()`와 같은 규칙). 전에는 경고만 하고 그대로 저장해, 한/글이 표를 한 쪽에
-  그리고 종이 아래 끝을 넘는 행을 그리지 않았다. 고친 표는 `UserWarning`(`table-page-overflow-fixed`)과 저장 결과의 `notices`로
-  알린다. 쪽에 들어가는 표는 글자처럼 취급 그대로이고, 문서를 읽을 때 이미 잘리던 표는 읽은 뒤 더 높아지지 않았으면 그대로 두고
-  전처럼 경고한다(`table-taller-than-page`). 고치지 않은 구역은 재지 않는다. `doc.to_bytes()`는 표를 바꾸지 않는다.
 - 수식 상자 너비(`measure_equation`, `estimate_equation_size`, `add_equation`)가 한/글 2024가 스스로 저장하는 너비와 같다
   (#957, #952, #953). 글자 크기 10·11·12pt, 글꼴 `HancomEQN`·`HYhwpEQ`에서 글자·그리스 문자·연산자·함수 이름·괄호·
   `LEFT`…`RIGHT`·분수·제곱근·첨자(두 단계)·극한·합·적분·글자 장식으로 된 수식이 대상이고, 한/글 2024가 저장한 수식 1,805개를
@@ -48,6 +47,8 @@
 
 ### 고침
 
+- `doc.to_bytes()`로 미리 본 뒤 `doc.save()`하면 쪽을 넘게 된 표의 경고(`table-taller-than-page`)가 빠졌다(7.3.1). 미리 보기는
+  비교 기준(읽은 파일·마지막 저장)을 옮기지 않으므로, 그 뒤 저장도 미리 본 편집의 구역을 잰다.
 - 저장 영수증(`MutationReport`)의 `verification`이 같은 영수증의 `editor_open_safety`와 어긋나지 않는다(#941, 제보와 수정
   kyu7002). 테두리 꼭짓점이 빠진 그림처럼 저장은 되지만 열기 안전 검사가 실패한 문서에서, 전에는 `package`와
   `openSafety`를 `passed`로 적었다. 이제 `failed`로 적는다. 저장을 거부하는 조건은 그대로다.

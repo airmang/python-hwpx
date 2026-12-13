@@ -864,8 +864,9 @@ class HwpxDocument(metaclass=_DocumentType):
         anything is added. ``None`` leaves each as a new table has it: set as a character, unless its
         rows alone are already taller than the page body, when it becomes a flowing table (Hancom
         never splits a table set as a character). A table that grows past a page once its cells are
-        filled is set to run across pages when ``doc.save()`` writes it (a warning says so);
-        ``doc.add_table(..., treat_as_char=False)`` makes it a flowing table from the start.
+        filled stays as it is and ``doc.save()`` warns about it: ``doc.tables.fix_page_overflow(scope="edited")``
+        lets it run across pages, and ``doc.add_table(..., treat_as_char=False)`` makes it a flowing
+        table from the start.
 
         *in_margins* (:class:`~hwpx.objects.CellMargins`, HWPUNIT) sets the table's inner cell margins
         and every cell's ``hp:cellMargin`` (``table.set_in_margins``), checked first.

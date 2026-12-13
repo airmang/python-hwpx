@@ -1434,8 +1434,9 @@ def tables_cut_at_page_end(doc: "HwpxDocument", sections: Any = None) -> list[tu
 
 def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str | None, str | None], int]:
     """``(part name, table id)`` to least height, for each body table of *sections* that Hancom already
-    cut at a page end in the bytes the document was read with (or last saved as). A section made in
-    this session, or one whose bytes cannot be read, has none."""
+    cut at a page end in the bytes the document was read with. A save in this session does not change
+    those bytes: a table this session made too tall and saved is still not one the document came with.
+    A section made in this session, or one whose bytes cannot be read, has none."""
 
     from lxml import etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
@@ -1443,7 +1444,7 @@ def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str | N
     from ..opc.xml_utils import parse_xml
 
     package = doc._package
-    opened = getattr(package, "_opened_members", None) or {}
+    opened = getattr(package, "_received_members", None) or getattr(package, "_opened_members", None) or {}
     roots: list[tuple[str, Any]] = []
     for section in sections:
         name = section.part_name
@@ -1460,3 +1461,36 @@ def tables_cut_as_read(doc: "HwpxDocument", sections: Any) -> dict[tuple[str | N
         key = (finding.part, table.get("id"))
         found[key] = max(found.get(key, 0), (finding.detail or {}).get("min_height", 0))
     return found
+
+
+def sections_edited_since_saved(doc: "HwpxDocument") -> list[Any]:
+    """The sections changed since the document was read or last saved: those with edits not yet
+    serialized, and those a ``to_bytes()`` serialized since then. ``to_bytes()`` hands bytes back
+    without moving that baseline, so a preview before saving does not hide an edit."""
+
+    declared = set(getattr(doc._package, "_declared_since_baseline", None) or ())
+    return [section for section in doc.sections if section.dirty or section.part_name in declared]
+
+
+def tables_cut_by_edits(doc: "HwpxDocument", sections: Any) -> tuple[list[tuple[Any, Any]], list[tuple[Any, Any]]]:
+    """Split the body tables of *sections* that Hancom would cut at a page end now (see
+    :func:`tables_cut_at_page_end`) into ``(made so by edits, left as they are)``, each a list of
+    ``(table element, finding)``.
+
+    A table is made so by edits when the bytes the document was read with did not have it cut: it
+    fitted, or it is new. Saves in this session do not change that (see :func:`tables_cut_as_read`).
+    One already cut in those bytes is left as it is, taller now or not: what the author of the
+    document saw is theirs to change. Tables are matched by section and ``id``: a table sharing its
+    ``id`` (or its lack of one) with a table cut in those bytes is left too. None of 4,761 tables in
+    1,274 documents Hancom saved lacked an ``id`` or shared one within its section, and a copied table
+    gets a new one."""
+
+    cut = tables_cut_at_page_end(doc, sections)
+    if not cut:
+        return [], []
+    as_read = tables_cut_as_read(doc, sections)
+    by_edits: list[tuple[Any, Any]] = []
+    left: list[tuple[Any, Any]] = []
+    for element, finding in cut:
+        (left if (finding.part, element.get("id")) in as_read else by_edits).append((element, finding))
+    return by_edits, left

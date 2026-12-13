@@ -1034,6 +1034,9 @@ class HwpxPackage:
         # mode="patch" grade unnoticed. Values are immutable bytes, so this
         # holds references, not copies.
         self._opened_members: dict[str, bytes] = dict(files)
+        # The bytes as received: unlike the baseline above, a save does not move it. What the document
+        # held when it came in is what tables.fix_page_overflow(scope="edited") leaves as it was.
+        self._received_members: dict[str, bytes] = dict(files)
         self._rootfiles = list(rootfiles)
         self._version = version_info
         self._mimetype = mimetype
