@@ -158,6 +158,13 @@
 
 ### 문서
 
+- `docs/api_reference.md`를 공개 표면 락(`tests/data/public_surface.json`)에서 생성한다
+  (`scripts/generate_api_reference.py`). 손으로 쓰던 참조는 7.0에서 지운 이름(`get_table_map`, `add_line`,
+  `remove_paragraph` 등)과 밑줄 이름을 싣고 있었고, 락에 있는 모델 멤버 여럿이 빠져 있었다. 이제 락에 있는 이름만, 빠짐없이
+  실리고 설명은 docstring에서 온다. 락과 어긋나면 테스트가 실패한다.
+- 문서 사이트 차례에 `golden-api`, `error-codes`, `known-traps`, `text-extraction-rules`, `comparison-python-docx`를 넣었다.
+- `known-traps.md`에 두 가지를 적었다: `MutationReport.changed_parts`의 기준은 마지막 저장이고, 글에 넣은 제어 문자
+  (`\x0b`, `\x0c`, U+FFFE 등)는 알림 없이 빠진다.
 - `scripts/hancom_com_open_verify.ps1`이 보안 모듈을 `FilePathCheckDLL`로 등록하고 쪽 글을 0쪽부터 읽는다(#945, 제보와 수정
   kyu7002). 전에는 등록이 조용히 실패했고 첫 쪽을 건너뛰어 한 쪽 문서의 글이 비어 나왔다.
 - 지금 동작과 달라진 문서 네 곳을 고쳤다(#945): `.element`로 고친 문단의 줄 캐시를 저장이 지운다는 것
