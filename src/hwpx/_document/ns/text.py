@@ -515,33 +515,60 @@ class TextNamespace(_Namespace):
     def _count_out_of_scope_paragraphs(self, search: str | re.Pattern[str]) -> int:
         """Count paragraphs with a match that only ``everywhere=True`` can reach."""
 
-        from ...oxml.run import text_stretch_spans
+        from bisect import bisect_left, bisect_right
+        from itertools import accumulate
+
+        from ...oxml.run import regex_matches, text_stretch_spans
 
         pattern = re.compile(re.escape(search)) if isinstance(search, str) else search
 
-        def spans(runs: list[Any], base: int = 0) -> Iterator[tuple[int, int]]:
-            for offset, segments in text_stretch_spans(runs):
-                text = "".join(segment.text for segment in segments)
-                for match in pattern.finditer(text):
-                    if match.end() > match.start():
-                        yield base + offset + match.start(), base + offset + match.end()
+        def crosses_run(boundaries: list[int], start: int, stop: int) -> bool:
+            # A boundary must lie strictly inside the match.
+            return bisect_right(boundaries, start) < bisect_left(boundaries, stop)
+
+        def untouched_spans(text: str, boundaries: list[int]) -> Iterator[tuple[int, int]]:
+            # Only the prefix and suffix of a run can join another run. Never join
+            # the two sides of a run-local replacement to make a new match.
+            start = left = 0
+            for right in [*boundaries, len(text)]:
+                matches = regex_matches(pattern, text[left:right])
+                if matches:
+                    yield start, left + matches[0].start()
+                    start = left + matches[-1].end()
+                left = right
+            yield start, len(text)
+
+        def survives(text: str, boundaries: list[int]) -> bool:
+            # Search afresh after each replacement: an overlapping match in the
+            # original stretch can hide a later one that survives.
+            for start, stop in untouched_spans(text, boundaries):
+                if not crosses_run(boundaries, start, stop):
+                    continue
+                for match in pattern.finditer(text, start, stop):
+                    if not crosses_run(boundaries, *match.span()):
+                        continue
+                    # The artificial end of a search window must not create a $ match.
+                    if match.end() == stop < len(text) and not pattern.match(text, match.start()):
+                        continue
+                    return True
+            return False
 
         def outside(paragraph: HwpxOxmlParagraph, body: bool) -> bool:
             runs = paragraph.runs
             if body and len(runs) < 2:
                 return False
-            matches = spans([run.element for run in runs])
-            if not body:
-                return any(matches)
-            # A body paragraph may contain both a whole match and another split over runs.
-            missing = set(matches)
-            offset = 0
-            for run in runs:
-                if not missing:
-                    break
-                missing.difference_update(spans([run.element], offset))
-                offset += len(run.text)
-            return bool(missing)
+            ends = list(accumulate(len(run.text) for run in runs)) if body else []
+            for offset, segments in text_stretch_spans([run.element for run in runs]):
+                text = "".join(segment.text for segment in segments)
+                if not body:
+                    if regex_matches(pattern, text):
+                        return True
+                    continue
+                first = bisect_right(ends, offset)
+                last = bisect_left(ends, offset + len(text))
+                if first < last and survives(text, [end - offset for end in ends[first:last]]):
+                    return True
+            return False
 
         sections = self._doc.sections
         body_paragraphs = {child for section in sections for child in section.element}
