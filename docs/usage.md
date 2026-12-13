@@ -49,6 +49,8 @@ hwpx-page-guard --reference sample.hwpx --output edited.hwpx
 
 암호 걸린 문서와 배포용 문서는 실패가 아니라 참고 항목(`encrypted-password`, `encrypted-distribution`)으로 나오고 `report.complete`가 거짓입니다. 내용까지 점검하려면 `check(path, password="...")`로 암호를 줍니다. 배포용 문서는 풀 수 없습니다. 명령줄에 암호를 남기지 않도록 `hwpx-check`는 암호 인자를 받지 않습니다. 기본 종료 코드 0이라도 `--json`의 `complete`가 거짓이면 일부 검사를 수행하지 못한 것입니다.
 
+첫 암호화 파트에서 암호를 확인할 수 없으면 두 번째와 마지막 파트가 있을 때 추가로 대조합니다. 다른 파트에서 암호가 확인되면 읽지 못한 파트를 `cannot-open`으로 보고합니다. 어느 쪽에서도 암호를 확인하지 못하면 암호 오류와 손상을 구분할 수 없습니다. 이때 `ok=True`여도 `complete=False`이므로 원본과 암호를 확인하세요.
+
 `hwpx-page-guard`는 실제 렌더러의 쪽수를 계산하지 않고, 구조 및 텍스트 통계를 비교해 편집 전후 변화 징후를 점검하는 도구입니다.
 
 `hwpx-validate-package`는 고정 기본 경로를 전제로 두지 않고 `container.xml`과 실제 rootfile/manifest 관계를 따라가며 검사합니다. 엔진이 열 수 있는 비표준 패키지는 에러 대신 경고로 분리해 볼 수 있습니다.

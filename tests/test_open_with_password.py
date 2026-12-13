@@ -346,3 +346,41 @@ def test_the_password_bytes_follow_hancom_for_characters_outside_cp949() -> None
     assert _hancom_password_bytes("hwpx-Test-1234") == b"hwpx-Test-1234"
     assert _hancom_password_bytes("한글암호12") == "한글암호12".encode("cp949")
     assert _hancom_password_bytes("pw-😀-é") == b"pw-??-?"
+
+
+@pytest.mark.parametrize("parts", [1, 2, 3])
+def test_check_distinguishes_confirmed_damage_from_an_unverifiable_password(parts: int) -> None:
+    from hwpx.opc._decrypt import _declarations
+    from hwpx.tools.check import check
+
+    # Keep each part valid at the ZIP layer. Only the final part of the
+    # three-part sample can still verify the supplied password.
+    secret = "private-passphrase"
+    plain = _plain()
+    with zipfile.ZipFile(io.BytesIO(plain)) as z:
+        files = {name: z.read(name) for name in z.namelist()}
+    selected = ["Contents/header.xml", "Contents/section0.xml", "settings.xml"][:parts]
+    with zipfile.ZipFile(io.BytesIO(_encrypt(plain, secret))) as z:
+        manifest = etree.fromstring(z.read("META-INF/manifest.xml"))
+        for entry in list(manifest):
+            name = entry.get("full-path")
+            if name not in selected:
+                manifest.remove(entry)
+                continue
+            raw = z.read(name)
+            files[name] = bytes([raw[0] ^ 1]) + raw[1:] if name in selected[:2] else raw
+        files["META-INF/manifest.xml"] = etree.tostring(manifest)
+    assert len(_declarations(files["META-INF/manifest.xml"])) == parts
+    target = io.BytesIO()
+    with zipfile.ZipFile(target, "w") as out:
+        for name, data in files.items():
+            out.writestr(name, data)
+    report = check(target.getvalue(), password=secret)
+    assert not report.complete and secret not in str(report.to_dict())
+    if parts == 3:
+        assert not report.ok and report.at("cannot-open")
+        assert report.at("cannot-open")[0].part in selected[:2]
+    else:
+        assert report.ok and not report.at("cannot-open")
+        assert any("incorrect password or damaged" in item.message for item in report.findings)
+        assert not check(target.getvalue(), password=secret, fail_on="note").ok

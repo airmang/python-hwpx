@@ -304,18 +304,20 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
             opened = (start_key, plain)
             break
     if opened is None:
-        # The first ciphertext itself may be damaged. Check at most one
-        # other part, so a wrong password never requires a full document scan.
-        if len(declarations) > 1:
-            other = declarations[1]
+        # Adjacent parts can both be damaged. Probe the second and last
+        # declarations, keeping the cost of a wrong password bounded.
+        probes = declarations[1:2]
+        if len(declarations) > 2:
+            probes.append(declarations[-1])
+        for other in probes:
             for start_key in start_keys:
                 if _decrypt_part(other, files[other.part], start_key, limits.max_member_bytes) is not None:
                     raise _unreadable_part(first.part)
         raise HwpxEncryptionError(
-            "암호가 맞지 않아 문서를 열 수 없습니다.",
+            "암호를 확인하지 못했습니다. 암호가 다르거나 암호화된 파트가 손상됐을 수 있습니다.",
             code="open-password-wrong",
             context={"part": first.part},
-            suggestion="문서 암호를 확인해 다시 여세요. 대소문자와 한/영 상태를 확인하세요.",
+            suggestion="암호를 확인하세요. 암호가 맞다면 손상되지 않은 원본으로 다시 시도하세요.",
         )
     start_key, result[first.part] = opened
     for declaration in declarations[1:]:

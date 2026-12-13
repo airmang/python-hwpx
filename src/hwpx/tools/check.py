@@ -528,7 +528,8 @@ def _encrypted_report(
             ))
             message = "the protected content could not be checked because an encrypted part is unreadable"
         elif refused.code == "open-password-wrong":
-            message = f"the password given did not open it: {type(refused).__name__}: {refused}"
+            message = ("the password given did not open it: incorrect password or damaged encrypted parts; "
+                       "the protected content could not be verified")
         else:
             message = f"the protected content could not be checked: {type(refused).__name__}: {refused}"
     findings.append(CheckFinding(code=code, level="note", message=message))
