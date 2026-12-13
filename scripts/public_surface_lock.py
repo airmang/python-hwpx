@@ -199,6 +199,77 @@ MODULE_NAMES: dict[str, tuple[str, ...] | None] = {
     "hwpx.tools.validator": ("validate_document",),
 }
 
+#: 공개 이름을 구현 모듈 경로로 가져오는 길. 값은 그 이름의 공개 경로다. 잠그는 것은 "이 경로로 가져와도 같은
+#: 객체다"뿐이고, 멤버와 서명은 공개 경로 쪽 층(top·model·objects·module)이 잠근다.
+#: python-hwpx-automation 이 이 경로로 가져온다(소유 구역마다 허용 모듈을 따로 적는 경계 검사 때문에 모듈 경로를 쓴다).
+MODULE_ALIASES: dict[str, dict[str, str]] = {
+    "hwpx.document": {
+        "HwpxDocument": "hwpx.HwpxDocument",
+    },
+    "hwpx.form_fit.engine": {
+        "FitEngine": "hwpx.form_fit.FitEngine",
+    },
+    "hwpx.form_fit.measure": {
+        "SlotMetrics": "hwpx.form_fit.SlotMetrics",
+        "char_advance": "hwpx.form_fit.char_advance",
+        "estimate_text_width": "hwpx.form_fit.estimate_text_width",
+        "resolve_slot_metrics": "hwpx.form_fit.resolve_slot_metrics",
+    },
+    "hwpx.form_fit.policy": {
+        "FitPolicy": "hwpx.form_fit.FitPolicy",
+    },
+    "hwpx.form_fit.report": {
+        "FitResult": "hwpx.form_fit.FitResult",
+    },
+    "hwpx.mutation_report": {
+        "MutationReport": "hwpx.MutationReport",
+    },
+    "hwpx.opc.package": {
+        "HwpxPackage": "hwpx.HwpxPackage",
+    },
+    "hwpx.oxml": {
+        "HwpxOxmlParagraph": "hwpx.model.Paragraph",
+        "HwpxOxmlShape": "hwpx.model.Shape",
+        "HwpxOxmlTableCell": "hwpx.model.TableCell",
+        "Style": "hwpx.objects.Style",
+    },
+    "hwpx.oxml.memo": {
+        "HwpxOxmlMemo": "hwpx.model.Memo",
+    },
+    "hwpx.oxml.paragraph": {
+        "HwpxOxmlParagraph": "hwpx.model.Paragraph",
+    },
+    "hwpx.oxml.run": {
+        "HwpxOxmlRun": "hwpx.model.Run",
+    },
+    "hwpx.oxml.table": {
+        "HwpxOxmlTable": "hwpx.model.Table",
+    },
+    "hwpx.patch": {
+        "paragraph_patch": "hwpx.paragraph_patch",
+    },
+    "hwpx.quality": {
+        "QualityPolicy": "hwpx.QualityPolicy",
+        "SavePipeline": "hwpx.SavePipeline",
+        "VisualCompleteReport": "hwpx.VisualCompleteReport",
+    },
+    "hwpx.tools.doc_diff": {
+        "doc_diff": "hwpx.doc_diff",
+    },
+    "hwpx.tools.package_validator": {
+        "EditorOpenSafetyReport": "hwpx.EditorOpenSafetyReport",
+        "PackageValidationReport": "hwpx.PackageValidationReport",
+        "validate_editor_open_safety": "hwpx.validate_editor_open_safety",
+        "validate_package": "hwpx.validate_package",
+    },
+    "hwpx.tools.text_extractor": {
+        "TextExtractor": "hwpx.TextExtractor",
+    },
+    "hwpx.tools.validator": {
+        "ValidationReport": "hwpx.objects.ValidationReport",
+    },
+}
+
 _KIND = {
     inspect.Parameter.POSITIONAL_ONLY: "PO",
     inspect.Parameter.POSITIONAL_OR_KEYWORD: "P",
@@ -512,6 +583,15 @@ def _build_live(contract: Mapping[str, Iterable[str]], major: int | None) -> dic
         for name in sorted(listed):
             entries[name] = _value_entry(getattr(module, name)) if hasattr(module, name) else {"kind": "missing"}
         modules[module_name] = entries
+    for module_name, aliases in MODULE_ALIASES.items():
+        module = importlib.import_module(module_name)
+        entries = modules.setdefault(module_name, {})
+        for name, public in aliases.items():
+            public_module, _, public_name = public.rpartition(".")
+            target = getattr(importlib.import_module(public_module), public_name, None)
+            same = target is not None and getattr(module, name, None) is target
+            entries[name] = {"kind": "alias", "of": public} if same else {"kind": "missing"}
+        modules[module_name] = dict(sorted(entries.items()))
     lock["module"] = modules
     return lock
 

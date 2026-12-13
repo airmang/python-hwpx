@@ -1242,6 +1242,10 @@
 
 ### 모듈 `hwpx.oxml.run`
 
+#### `hwpx.oxml.run.HwpxOxmlRun`
+
+`hwpx.model.Run` 와 같은 객체다. 설명은 그 이름에 있다.
+
 #### `hwpx.oxml.run.text_element_content`
 
 ```{eval-rst}
@@ -1775,6 +1779,14 @@
    :undoc-members:
 ```
 
+#### `hwpx.form_fit.measure.SlotMetrics`
+
+`hwpx.form_fit.SlotMetrics` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.form_fit.measure.char_advance`
+
+`hwpx.form_fit.char_advance` 와 같은 객체다. 설명은 그 이름에 있다.
+
 #### `hwpx.form_fit.measure.classify_char`
 
 ```{eval-rst}
@@ -1786,6 +1798,10 @@
 ```{eval-rst}
 .. autofunction:: hwpx.form_fit.measure.estimate_lines
 ```
+
+#### `hwpx.form_fit.measure.estimate_text_width`
+
+`hwpx.form_fit.estimate_text_width` 와 같은 객체다. 설명은 그 이름에 있다.
 
 #### `hwpx.form_fit.measure.glyph_advance_em`
 
@@ -1799,6 +1815,10 @@
 .. autofunction:: hwpx.form_fit.measure.measure
 ```
 
+#### `hwpx.form_fit.measure.resolve_slot_metrics`
+
+`hwpx.form_fit.resolve_slot_metrics` 와 같은 객체다. 설명은 그 이름에 있다.
+
 ### 모듈 `hwpx.form_fit.policy`
 
 #### `hwpx.form_fit.policy.FitMode`
@@ -1806,6 +1826,10 @@
 ```{eval-rst}
 .. autofunction:: typing.Literal
 ```
+
+#### `hwpx.form_fit.policy.FitPolicy`
+
+`hwpx.form_fit.FitPolicy` 와 같은 객체다. 설명은 그 이름에 있다.
 
 #### `hwpx.form_fit.policy.OverflowAction`
 
@@ -1818,6 +1842,10 @@
 #### `hwpx.form_fit.report.FIELD_OVERFLOW`
 
 상수 (`str`).
+
+#### `hwpx.form_fit.report.FitResult`
+
+`hwpx.form_fit.FitResult` 와 같은 객체다. 설명은 그 이름에 있다.
 
 #### `hwpx.form_fit.report.to_form_report`
 
@@ -1842,6 +1870,10 @@
    :members: path, reason, ranges, to_dict
    :undoc-members:
 ```
+
+#### `hwpx.mutation_report.MutationReport`
+
+`hwpx.MutationReport` 와 같은 객체다. 설명은 그 이름에 있다.
 
 #### `hwpx.mutation_report.PreservationCounts`
 
@@ -1892,6 +1924,10 @@
 ```{eval-rst}
 .. autofunction:: hwpx.patch.paragraph_chunks
 ```
+
+#### `hwpx.patch.paragraph_patch`
+
+`hwpx.paragraph_patch` 와 같은 객체다. 설명은 그 이름에 있다.
 
 #### `hwpx.patch.rewrite_package_parts`
 
@@ -2089,11 +2125,27 @@
 
 ### 모듈 `hwpx.tools.package_validator`
 
+#### `hwpx.tools.package_validator.EditorOpenSafetyReport`
+
+`hwpx.EditorOpenSafetyReport` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.tools.package_validator.PackageValidationReport`
+
+`hwpx.PackageValidationReport` 와 같은 객체다. 설명은 그 이름에 있다.
+
 #### `hwpx.tools.package_validator.is_editor_open_blocking_issue`
 
 ```{eval-rst}
 .. autofunction:: hwpx.tools.package_validator.is_editor_open_blocking_issue
 ```
+
+#### `hwpx.tools.package_validator.validate_editor_open_safety`
+
+`hwpx.validate_editor_open_safety` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.tools.package_validator.validate_package`
+
+`hwpx.validate_package` 와 같은 객체다. 설명은 그 이름에 있다.
 
 ### 모듈 `hwpx.tools.page_guard`
 
@@ -2275,6 +2327,10 @@
    :undoc-members:
 ```
 
+#### `hwpx.tools.text_extractor.TextExtractor`
+
+`hwpx.TextExtractor` 와 같은 객체다. 설명은 그 이름에 있다.
+
 ### 모듈 `hwpx.tools.toc_author`
 
 #### `hwpx.tools.toc_author.add_native_toc`
@@ -2311,8 +2367,86 @@
 
 ### 모듈 `hwpx.tools.validator`
 
+#### `hwpx.tools.validator.ValidationReport`
+
+`hwpx.objects.ValidationReport` 와 같은 객체다. 설명은 그 이름에 있다.
+
 #### `hwpx.tools.validator.validate_document`
 
 ```{eval-rst}
 .. autofunction:: hwpx.tools.validator.validate_document
 ```
+
+### 모듈 `hwpx.document`
+
+#### `hwpx.document.HwpxDocument`
+
+`hwpx.HwpxDocument` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.form_fit.engine`
+
+#### `hwpx.form_fit.engine.FitEngine`
+
+`hwpx.form_fit.FitEngine` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.opc.package`
+
+#### `hwpx.opc.package.HwpxPackage`
+
+`hwpx.HwpxPackage` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.oxml`
+
+#### `hwpx.oxml.HwpxOxmlParagraph`
+
+`hwpx.model.Paragraph` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.oxml.HwpxOxmlShape`
+
+`hwpx.model.Shape` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.oxml.HwpxOxmlTableCell`
+
+`hwpx.model.TableCell` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.oxml.Style`
+
+`hwpx.objects.Style` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.oxml.memo`
+
+#### `hwpx.oxml.memo.HwpxOxmlMemo`
+
+`hwpx.model.Memo` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.oxml.paragraph`
+
+#### `hwpx.oxml.paragraph.HwpxOxmlParagraph`
+
+`hwpx.model.Paragraph` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.oxml.table`
+
+#### `hwpx.oxml.table.HwpxOxmlTable`
+
+`hwpx.model.Table` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.quality`
+
+#### `hwpx.quality.QualityPolicy`
+
+`hwpx.QualityPolicy` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.quality.SavePipeline`
+
+`hwpx.SavePipeline` 와 같은 객체다. 설명은 그 이름에 있다.
+
+#### `hwpx.quality.VisualCompleteReport`
+
+`hwpx.VisualCompleteReport` 와 같은 객체다. 설명은 그 이름에 있다.
+
+### 모듈 `hwpx.tools.doc_diff`
+
+#### `hwpx.tools.doc_diff.doc_diff`
+
+`hwpx.doc_diff` 와 같은 객체다. 설명은 그 이름에 있다.

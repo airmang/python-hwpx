@@ -82,8 +82,10 @@ def _class_block(title: str, cls: type, entry: dict, *, level: str = "###") -> l
 
 
 def _named(module: str, name: str, entry: dict, *, level: str = "###") -> list[str]:
-    obj = getattr(importlib.import_module(module), name)
     kind = entry.get("kind")
+    if kind == "alias":  # the same object under its implementation path: documented once, at the public path
+        return [f"{level} `{module}.{name}`", "", f"`{entry['of']}` 와 같은 객체다. 설명은 그 이름에 있다.", ""]
+    obj = getattr(importlib.import_module(module), name)
     if kind in {"class", "dataclass", "enum"} and isinstance(obj, type):
         return _class_block(f"{module}.{name}", obj, entry, level=level)
     lines = [f"{level} `{module}.{name}`", ""]

@@ -135,7 +135,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 427 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
 | `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 219 · enum 값 10 | 664 |
-| 모듈 수준 stable 이름(40개 모듈) | 서명(클래스는 멤버까지) | 164 |
+| 모듈 수준 stable 이름(49개 모듈) | 서명(클래스는 멤버까지) | 193 |
 <!-- public-surface-lock:end -->
 
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
@@ -374,8 +374,9 @@ XML 요소를 받는 함수(`text_element_content`, `paragraph_heading`, `hyperl
 - 잠긴 것은 이름이지 모듈이 아니다. 같은 모듈의 다른 이름(예: `hwpx.table_patch` 의 나머지)은 계약이 아니다.
 - 목록은 `scripts/public_surface_lock.py` 의 `MODULE_NAMES` 와 [API 참조](api_reference.md)의 「하위 모듈」에 있다.
 - `hwpx.experimental` 의 이름과 위 표의 experimental 이름(`input_file_problem`)은 올리지 않았다. minor 에서 바뀔 수 있다.
-- 최상위 이름이나 `hwpx.model`·`hwpx.objects` 의 이름을 구현 모듈 경로로 가져오는 것
-  (`from hwpx.oxml.paragraph import HwpxOxmlParagraph`)은 약속이 아니다. 공개 경로(`hwpx.model.Paragraph`)를 쓴다.
+- 공개 이름을 구현 모듈 경로로 가져오는 길 29개(`hwpx.document.HwpxDocument`, `hwpx.oxml.HwpxOxmlParagraph`,
+  `hwpx.quality.SavePipeline` 등)도 잠갔다. 약속은 "그 경로로 가져와도 공개 이름과 같은 객체"까지다. 멤버와 서명은 공개
+  경로(`hwpx.HwpxDocument`, `hwpx.model.Paragraph`) 쪽이 잠근다. 새 코드는 공개 경로를 쓴다.
 
 ## 5.0에서 제거된 deprecated 표면 (4)
 

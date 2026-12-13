@@ -2246,6 +2246,7 @@
    "table_grid_text": {"kind": "function", "params": [["table", "P", false], ["tab_token", "K", true]], "returns": "tuple[tuple[str, ...], ...]"}
   },
   "hwpx.oxml.run": {
+   "HwpxOxmlRun": {"kind": "alias", "of": "hwpx.model.Run"},
    "text_element_content": {"kind": "function", "params": [["element", "P", false], ["tab_token", "K", true]], "returns": "str"}
   },
   "hwpx.oxml.paragraph_heading": {
@@ -2707,17 +2708,23 @@
      "to_dict": {"kind": "method", "params": [], "returns": "dict[str, object]"}
     }
    },
+   "SlotMetrics": {"kind": "alias", "of": "hwpx.form_fit.SlotMetrics"},
+   "char_advance": {"kind": "alias", "of": "hwpx.form_fit.char_advance"},
    "classify_char": {"kind": "function", "params": [["ch", "P", false]], "returns": "str"},
    "estimate_lines": {"kind": "function", "params": [["text", "P", false], ["available_width", "P", false], ["font_pt", "P", false], ["style", "P", true]], "returns": "int"},
+   "estimate_text_width": {"kind": "alias", "of": "hwpx.form_fit.estimate_text_width"},
    "glyph_advance_em": {"kind": "function", "params": [["face", "P", false], ["ch", "P", false]], "returns": "float | None"},
-   "measure": {"kind": "function", "params": [["value", "P", false], ["slot", "P", false]], "returns": "Measurement"}
+   "measure": {"kind": "function", "params": [["value", "P", false], ["slot", "P", false]], "returns": "Measurement"},
+   "resolve_slot_metrics": {"kind": "alias", "of": "hwpx.form_fit.resolve_slot_metrics"}
   },
   "hwpx.form_fit.policy": {
    "FitMode": {"kind": "function", "params": [["args", "V", false], ["kwargs", "VK", false]]},
+   "FitPolicy": {"kind": "alias", "of": "hwpx.form_fit.FitPolicy"},
    "OverflowAction": {"kind": "function", "params": [["args", "V", false], ["kwargs", "VK", false]]}
   },
   "hwpx.form_fit.report": {
    "FIELD_OVERFLOW": {"kind": "constant", "type": "str"},
+   "FitResult": {"kind": "alias", "of": "hwpx.form_fit.FitResult"},
    "to_form_report": {"kind": "function", "params": [["results", "P", false]], "returns": "FormReport"}
   },
   "hwpx.layout": {
@@ -2735,6 +2742,7 @@
      "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
     }
    },
+   "MutationReport": {"kind": "alias", "of": "hwpx.MutationReport"},
    "PreservationCounts": {
     "kind": "dataclass",
     "fields": [
@@ -2767,6 +2775,7 @@
   },
   "hwpx.patch": {
    "paragraph_chunks": {"kind": "function", "params": [["section", "P", false]], "returns": "list[bytes]"},
+   "paragraph_patch": {"kind": "alias", "of": "hwpx.paragraph_patch"},
    "rewrite_package_parts": {"kind": "function", "params": [["source", "P", false], ["replacements", "P", false]], "returns": "bytes"}
   },
   "hwpx.plan": {
@@ -2908,7 +2917,11 @@
    "reconcile_package_with_document": {"kind": "function", "params": [["produced_bytes", "P", false], ["document", "P", false]], "returns": "PackageReconcileReport"}
   },
   "hwpx.tools.package_validator": {
-   "is_editor_open_blocking_issue": {"kind": "function", "params": [["issue", "P", false]], "returns": "bool"}
+   "EditorOpenSafetyReport": {"kind": "alias", "of": "hwpx.EditorOpenSafetyReport"},
+   "PackageValidationReport": {"kind": "alias", "of": "hwpx.PackageValidationReport"},
+   "is_editor_open_blocking_issue": {"kind": "function", "params": [["issue", "P", false]], "returns": "bool"},
+   "validate_editor_open_safety": {"kind": "alias", "of": "hwpx.validate_editor_open_safety"},
+   "validate_package": {"kind": "alias", "of": "hwpx.validate_package"}
   },
   "hwpx.tools.page_guard": {
    "DocumentMetrics": {
@@ -3092,7 +3105,8 @@
      ["control_joiner", "str"]
     ],
     "members": {}
-   }
+   },
+   "TextExtractor": {"kind": "alias", "of": "hwpx.TextExtractor"}
   },
   "hwpx.tools.toc_author": {
    "add_native_toc": {"kind": "function", "params": [["doc", "P", false], ["at_index", "K", true], ["title", "K", true], ["level", "K", true], ["leader", "K", true], ["hyperlink", "K", true], ["dirty", "K", true], ["headings", "K", true], ["section", "K", true], ["lists", "K", true], ["styles", "K", true]], "returns": "dict[str, Any]"},
@@ -3104,7 +3118,40 @@
    "toc_verify": {"kind": "function", "params": [["source", "P", false], ["oracle", "K", true], ["pdf_path", "K", true], ["extract", "K", true]], "returns": "dict[str, Any]"}
   },
   "hwpx.tools.validator": {
+   "ValidationReport": {"kind": "alias", "of": "hwpx.objects.ValidationReport"},
    "validate_document": {"kind": "function", "params": [["source", "P", false], ["schema_dir", "K", true], ["header_schema", "K", true], ["section_schema", "K", true], ["full_schema", "K", true]], "returns": "ValidationReport"}
+  },
+  "hwpx.document": {
+   "HwpxDocument": {"kind": "alias", "of": "hwpx.HwpxDocument"}
+  },
+  "hwpx.form_fit.engine": {
+   "FitEngine": {"kind": "alias", "of": "hwpx.form_fit.FitEngine"}
+  },
+  "hwpx.opc.package": {
+   "HwpxPackage": {"kind": "alias", "of": "hwpx.HwpxPackage"}
+  },
+  "hwpx.oxml": {
+   "HwpxOxmlParagraph": {"kind": "alias", "of": "hwpx.model.Paragraph"},
+   "HwpxOxmlShape": {"kind": "alias", "of": "hwpx.model.Shape"},
+   "HwpxOxmlTableCell": {"kind": "alias", "of": "hwpx.model.TableCell"},
+   "Style": {"kind": "alias", "of": "hwpx.objects.Style"}
+  },
+  "hwpx.oxml.memo": {
+   "HwpxOxmlMemo": {"kind": "alias", "of": "hwpx.model.Memo"}
+  },
+  "hwpx.oxml.paragraph": {
+   "HwpxOxmlParagraph": {"kind": "alias", "of": "hwpx.model.Paragraph"}
+  },
+  "hwpx.oxml.table": {
+   "HwpxOxmlTable": {"kind": "alias", "of": "hwpx.model.Table"}
+  },
+  "hwpx.quality": {
+   "QualityPolicy": {"kind": "alias", "of": "hwpx.QualityPolicy"},
+   "SavePipeline": {"kind": "alias", "of": "hwpx.SavePipeline"},
+   "VisualCompleteReport": {"kind": "alias", "of": "hwpx.VisualCompleteReport"}
+  },
+  "hwpx.tools.doc_diff": {
+   "doc_diff": {"kind": "alias", "of": "hwpx.doc_diff"}
   }
  }
 }
