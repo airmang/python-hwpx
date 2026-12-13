@@ -247,7 +247,7 @@ def _decrypt_part(
     if not ciphertext or len(ciphertext) % _AES_BLOCK:
         raise _unsupported(
             f"암호화된 파트의 길이가 블록 크기의 배수가 아닙니다('{declaration.part}').",
-            part=declaration.part,
+            part=declaration.part, damaged=True,
         )
     key = hashlib.pbkdf2_hmac(
         "sha1", start_key, declaration.salt, declaration.iterations, declaration.key_size
@@ -311,7 +311,7 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
         if plain is None:
             raise _unsupported(
                 f"암호는 맞지만 파트를 풀지 못했습니다('{declaration.part}'): 파일이 손상됐을 수 있습니다.",
-                part=declaration.part,
+                part=declaration.part, damaged=True,
             )
         result[declaration.part] = plain
     result[_ODF_MANIFEST_PATH] = PLAIN_ODF_MANIFEST

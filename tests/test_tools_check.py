@@ -526,3 +526,22 @@ def test_distribution_uses_the_containers_selected_package_document() -> None:
     report = check(out.getvalue(), password="irrelevant")
     assert not report.complete
     assert [f.code for f in report.findings if f.code.startswith("encrypted")] == ["encrypted-distribution"]
+
+
+@pytest.mark.parametrize("damage", ["corrupt", "truncated"])
+def test_damaged_encrypted_part_with_recomputed_zip_crc(damage: str) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(ENCRYPTED / "pw-ascii.hwpx") as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            raw = source.read(info)
+            if info.filename == SECTION:
+                raw = raw[:-1] if damage == "truncated" else bytes([raw[0] ^ 1]) + raw[1:]
+            target.writestr(info, raw)
+    with zipfile.ZipFile(out) as package:
+        assert package.testzip() is None
+
+    report = check(out.getvalue(), password="hwpx-Test-1234")
+
+    assert not report.ok and not report.complete
+    assert any(f.part == SECTION for f in report.at("cannot-open"))
+    assert all("password given did not open" not in item.message for item in report.findings)

@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
-from ..errors import HwpxValueError
+from ..errors import HwpxEncryptionError, HwpxValueError
 
 __all__ = ["LEVELS", "CheckFinding", "CheckReport", "CheckRun", "check", "main"]
 
@@ -439,18 +439,16 @@ def check(
     protection = _protection(data)
     if protection is not None:
         code, message = _ENCRYPTED_NOTES[protection]
-        refused: str | None = None
+        refused: HwpxEncryptionError | None = None
         interrupted: str | None = None
         if protection == "password" and password is not None:
-            from ..errors import HwpxEncryptionError
-
-            # Only the independent package check can establish damage when
-            # decryption or the in-memory ZIP reconstruction is interrupted.
+            # An interruption alone does not establish damage. Keep explicit
+            # part failures and independent diagnostics from the original ZIP.
             try:
                 data = _decrypted(data, password)
                 protection = None
             except HwpxEncryptionError as exc:
-                refused = f"{type(exc).__name__}: {exc}"
+                refused = exc
             except Exception as exc:  # noqa: BLE001 - keep checking the original package
                 interrupted = type(exc).__name__
         if protection is not None:
@@ -507,7 +505,7 @@ def check(
 
 
 def _encrypted_report(
-    data: bytes, code: str, message: str, refused: str | None, interrupted: str | None, fail_on: Level
+    data: bytes, code: str, message: str, refused: HwpxEncryptionError | None, interrupted: str | None, fail_on: Level
 ) -> CheckReport:
     """The report of a document whose content stays encrypted: what is readable is graded, the
     rest is listed as not looked at."""
@@ -524,7 +522,15 @@ def _encrypted_report(
     if interrupted is not None:
         message = f"checking the protected content was interrupted ({interrupted})"
     elif refused is not None:
-        message = f"the password given did not open it: {refused}"
+        if refused.context.get("damaged"):
+            findings.append(CheckFinding(
+                code="unreadable", level="cannot-open", part=refused.context["part"], message=str(refused),
+            ))
+            message = "the protected content could not be checked because an encrypted part is unreadable"
+        elif refused.code == "open-password-wrong":
+            message = f"the password given did not open it: {type(refused).__name__}: {refused}"
+        else:
+            message = f"the protected content could not be checked: {type(refused).__name__}: {refused}"
     findings.append(CheckFinding(code=code, level="note", message=message))
     runs.extend(
         CheckRun(name, False, "the document is encrypted")
