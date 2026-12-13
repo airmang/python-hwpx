@@ -12,11 +12,12 @@ import io
 import re
 import warnings
 import zipfile
+from pathlib import Path
 
 import pytest
 
-from hwpx.errors import ReplaceScopeWarning
 from hwpx.document import HwpxDocument
+from hwpx.errors import ReplaceScopeWarning
 from hwpx.oxml.namespaces import HP
 
 
@@ -67,7 +68,8 @@ def test_everywhere_replaces_in_every_place_hancom_does() -> None:
 def test_the_default_still_changes_body_runs_only() -> None:
     document = _document_with_every_place()
 
-    count = document.text.replace("사과", "배")
+    with pytest.warns(ReplaceScopeWarning, match="2곳.*문단 9곳.*everywhere=True"):
+        count = document.text.replace("사과", "배")
 
     xml = _section_xml(document)
     assert count == 2  # the body paragraph and the field value, which sits in body runs
@@ -88,11 +90,96 @@ def test_the_default_says_so_when_the_text_is_only_outside_its_scope() -> None:
     assert "칸사과" in _section_xml(document)
 
 
-def test_the_default_is_quiet_when_it_changed_something_or_nothing_is_there() -> None:
+def test_the_default_warns_once_after_a_partial_replacement() -> None:
+    document = HwpxDocument.new()
+    body = document.add_paragraph("본문 2025 계획")
+    cell = document.add_table(1, 1).cell(0, 0)
+    cell.text = "2025년 사업"
+
+    with pytest.warns(ReplaceScopeWarning, match="1곳.*문단 1곳.*everywhere=True") as caught:
+        assert document.text.replace("2025", "2026") == 1
+
+    assert len(caught) == 1
+    assert body.text == "본문 2026 계획"
+    assert cell.text == "2025년 사업"
+
+
+def _seven_matches() -> HwpxDocument:
+    document = HwpxDocument.new()
+    document.add_paragraph("본문 2025 계획")
+    table = document.add_table(1, 5)
+    table.cell(0, 0).text = "2025년과 2025년"
+    table.cell(0, 1).text = "2025년"
+    document.text.highlight(table.cell(0, 1).paragraphs[0], "02")
+    paragraph = table.cell(0, 2).paragraphs[0]
+    paragraph.add_run("20")
+    paragraph.add_run("25", bold=True)
+    table.cell(0, 3).paragraphs[0].add_table(1, 1).cell(0, 0).text = "2025년"
+    table.cell(0, 4).text = "2025년 사업"
+    return document
+
+
+@pytest.mark.parametrize(
+    "options, count, remaining, warned",
+    [
+        ({}, 1, 6, True),
+        ({"everywhere": True}, 7, 0, False),
+        ({"limit": 1}, 1, 6, False),
+        ({"limit": 2}, 1, 6, True),
+        ({"text_color": "#000000"}, 1, 6, False),
+    ],
+)
+def test_six_matches_in_five_cell_paragraphs(options, count, remaining, warned) -> None:
+    source = _seven_matches().to_bytes()
+    document = HwpxDocument.open(source)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ReplaceScopeWarning)
+        assert document.text.replace("2025", "2026", **options) == count
+    messages = [str(w.message) for w in caught if w.category is ReplaceScopeWarning]
+    assert len(messages) == int(warned)
+    if warned:
+        assert re.search("1곳.*문단 5곳.*everywhere=True", messages[0])
+    assert len(document.text.find("2025")) == remaining
+
+    silent = HwpxDocument.open(source)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ReplaceScopeWarning)
+        assert silent.text.replace("2025", "2026", **options) == count
+    assert document.to_bytes() == silent.to_bytes()
+
+
+@pytest.mark.parametrize("replacement", ["2026", "2025년"])
+def test_body_matches_do_not_warn_even_if_replacement_contains_search(replacement: str) -> None:
+    document = HwpxDocument.new()
+    paragraph = document.add_paragraph("2025 2025")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ReplaceScopeWarning)
+        assert document.text.replace("2025", replacement) == 2
+    assert paragraph.text == f"{replacement} {replacement}"
+
+
+@pytest.mark.parametrize("search", ["2025", re.compile(r"20\d\d")])
+def test_a_body_paragraph_can_also_have_a_match_across_runs(search) -> None:
+    document = HwpxDocument.new()
+    paragraph = document.add_paragraph("2025 20")
+    paragraph.add_run("25", bold=True)
+    with pytest.warns(ReplaceScopeWarning, match="1곳.*문단 1곳.*everywhere=True"):
+        assert document.text.replace(search, "2025년") == 1
+    assert paragraph.text == "2025년 2025"
+
+
+def test_partial_replacement_in_a_hancom_saved_document() -> None:
+    path = Path(__file__).parent / "fixtures" / "hancom_saved" / "line_cache_table_cells.hwpx"
+    document = HwpxDocument.open(path)
+    with pytest.warns(ReplaceScopeWarning, match="1곳.*문단 2곳.*everywhere=True"):
+        assert document.text.replace("지원", "협력") == 1
+    assert [match.where for match in document.text.find("지원")] == ["cell", "cell"]
+
+
+def test_no_hint_for_absent_text_filters_exhausted_limits_or_everywhere() -> None:
     document = _document_with_every_place()
     with warnings.catch_warnings():
         warnings.simplefilter("error", ReplaceScopeWarning)
-        assert document.text.replace("사과", "배") == 2  # found in the body: no hint about the rest
         assert document.text.replace("어디에도 없는 말", "배") == 0
         assert document.text.replace("사과", "배", text_color="#FF0000") == 0  # a format filter chose the runs
         assert document.text.replace("칸사과", "칸배", limit=0) == 0

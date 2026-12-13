@@ -307,7 +307,7 @@ class Hwp5ConversionWarning(UserWarning):
 
 
 class ReplaceScopeWarning(UserWarning):
-    """``doc.text.replace`` changed nothing, but the text is in the document.
+    """``doc.text.replace`` left matches outside its default scope.
 
     The default looks only inside one run of a body paragraph. The text was found
     in a table cell, a text box, a header or another place outside the body, or

@@ -1104,8 +1104,9 @@ doc.fields.fill("010-1234-5678", name="연락처")
 doc.save("신청서-작성.hwpx")
 ```
 
-- `doc.text.replace()`는 기본으로 본문 문단의 런 하나 안에서만 바꿉니다. 그 범위에서 0건인데 찾는 글이 표 칸이나
-  머리말에 있으면 `ReplaceScopeWarning`으로 `everywhere=True`를 알려 줍니다.
+- `doc.text.replace()`는 기본으로 본문 문단의 런 하나 안에서만 바꿉니다. 표 칸이나 머리말 등 기본 범위 밖에
+  찾는 글이 남으면 `ReplaceScopeWarning`으로 바꾼 횟수와 남은 문단 수를 알리고 `everywhere=True`를 안내합니다.
+  서식 조건을 주거나 `limit`만큼 바꾼 경우에는 경고하지 않습니다.
 - `doc.tables.map()`은 파일에 적힌 표와 칸의 글을 문서 순서로 보고합니다(칸 안의 표 포함). 어느 칸을 채울지는
   호출하는 쪽이 정합니다. 표 번호(`table_index`)는 칸 안의 표까지 센 `doc.tables.with_nested`의 번호입니다.
   `doc.tables`는 칸 안의 표를 세지 않으므로, 칸 안에 표가 있는 양식에서는 `doc.tables.with_nested[table_index]`로
