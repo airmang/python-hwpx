@@ -359,16 +359,14 @@ def _read(source: str | Path | bytes | BinaryIO) -> bytes:
 def _protection(data: bytes) -> str | None:
     """``"password"`` or ``"distribution"`` for a package whose manifest declares encrypted parts."""
 
-    from ..opc.security import ArchiveReader, _protection_kind
+    from ..opc.security import ArchiveReader
+    from .package_validator import _declared_protection
 
     try:
         with ArchiveReader(data) as reader:
-            names = set(reader.names())
-            manifest = reader.read("META-INF/manifest.xml") if "META-INF/manifest.xml" in names else None
-            package = reader.read("Contents/content.hpf") if "Contents/content.hpf" in names else None
-    except Exception:  # noqa: BLE001 - not a readable package: the ordinary path says what is wrong
+            return _declared_protection(reader, list(reader.names()))[1]
+    except Exception:  # noqa: BLE001 - the ordinary package check reports unreadable input
         return None
-    return _protection_kind(manifest, package)
 
 
 def _decrypted(data: bytes, secret: str) -> bytes:
@@ -442,23 +440,21 @@ def check(
     if protection is not None:
         code, message = _ENCRYPTED_NOTES[protection]
         refused: str | None = None
-        broken: BaseException | None = None
+        interrupted: str | None = None
         if protection == "password" and password is not None:
             from ..errors import HwpxEncryptionError
 
-            # Only decryption is tried here, and only its own refusal (a wrong password, a scheme
-            # this library does not read, no ``cryptography`` package) keeps the note.  The plain
-            # parts are then checked as they are, never through a save, so what is wrong inside
-            # the document is graded like in any other.
+            # Only the independent package check can establish damage when
+            # decryption or the in-memory ZIP reconstruction is interrupted.
             try:
                 data = _decrypted(data, password)
                 protection = None
             except HwpxEncryptionError as exc:
                 refused = f"{type(exc).__name__}: {exc}"
-            except Exception as exc:  # noqa: BLE001 - a part that cannot be read: reported, not raised
-                broken = exc
+            except Exception as exc:  # noqa: BLE001 - keep checking the original package
+                interrupted = type(exc).__name__
         if protection is not None:
-            return _encrypted_report(data, code, message, refused, broken, fail_on)
+            return _encrypted_report(data, code, message, refused, interrupted, fail_on)
 
     def run(name: str, look: Any, *args: Any) -> None:
         try:
@@ -511,7 +507,7 @@ def check(
 
 
 def _encrypted_report(
-    data: bytes, code: str, message: str, refused: str | None, broken: BaseException | None, fail_on: Level
+    data: bytes, code: str, message: str, refused: str | None, interrupted: str | None, fail_on: Level
 ) -> CheckReport:
     """The report of a document whose content stays encrypted: what is readable is graded, the
     rest is listed as not looked at."""
@@ -525,10 +521,10 @@ def _encrypted_report(
         runs.append(CheckRun("package", False, f"{type(exc).__name__}: {exc}"))
     else:
         runs.append(CheckRun("package", False, "only the parts that are not encrypted were looked at"))
-    if broken is not None and not any(finding.level == "cannot-open" for finding in findings):
-        findings.append(_unreadable(broken))
-    if refused is not None:
-        message = f"{message} (the password given did not open it: {refused})"
+    if interrupted is not None:
+        message = f"checking the protected content was interrupted ({interrupted})"
+    elif refused is not None:
+        message = f"the password given did not open it: {refused}"
     findings.append(CheckFinding(code=code, level="note", message=message))
     runs.extend(
         CheckRun(name, False, "the document is encrypted")

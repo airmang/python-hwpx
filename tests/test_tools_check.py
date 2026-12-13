@@ -344,8 +344,9 @@ def test_a_password_document_is_checked_like_any_other_with_its_password(name: s
     assert not [finding for finding in report.findings if finding.code.startswith("encrypted")]
 
 
-def test_a_wrong_password_leaves_the_note_with_its_reason() -> None:
-    report = check(ENCRYPTED / "pw-ascii.hwpx", password="not-this-one")
+@pytest.mark.parametrize("name", ["pw-ascii.hwpx", "pw-multi.hwpx", "pw-korean.hwpx", "pw-nonkr.hwpx"])
+def test_a_wrong_password_leaves_the_note_with_its_reason(name: str) -> None:
+    report = check(ENCRYPTED / name, password="not-this-one")
 
     assert [finding.code for finding in report.findings] == ["encrypted-password"]
     assert "did not open it" in report.findings[0].message
@@ -481,3 +482,46 @@ def test_decryption_preserves_original_package_diagnostics(mode: str) -> None:
     assert not report.ok
     assert report.complete is (mode != "missing")
     assert all("password given did not open" not in item.message for item in report.findings)
+
+
+@pytest.mark.parametrize("part", ["mimetype", "Contents/header.xml", "Contents/content.hpf"])
+def test_missing_part_does_not_ask_for_the_password_again(part: str) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(ENCRYPTED / "pw-ascii.hwpx") as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            if info.filename != part:
+                target.writestr(info, source.read(info))
+    report = check(out.getvalue(), password="hwpx-Test-1234")
+    assert not report.ok and not report.complete
+    assert report.at("cannot-open")
+    assert all("give the password" not in item.message for item in report.findings)
+
+
+def test_interrupted_rebuild_is_not_evidence_of_a_broken_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    from hwpx.hwp5 import package
+
+    def interrupted(*_args: object) -> bytes:
+        raise RuntimeError("private diagnostic")
+
+    monkeypatch.setattr(package, "to_hwpx_bytes", interrupted)
+    report = check(ENCRYPTED / "pw-ascii.hwpx", password="hwpx-Test-1234")
+    assert report.ok and not report.complete and not report.at("cannot-open")
+    assert any("interrupted" in item.message for item in report.findings)
+    assert "private diagnostic" not in str(report.to_dict())
+    assert "give the password" not in str(report.to_dict())
+
+
+def test_distribution_uses_the_containers_selected_package_document() -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(ENCRYPTED / "dist.hwpx") as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            raw = source.read(info)
+            if info.filename == "Contents/content.hpf":
+                target.writestr("Contents/selected.hpf", raw)
+                raw = raw.replace(b'distribution="1"', b'distribution="0"')
+            if info.filename == "META-INF/container.xml":
+                raw = raw.replace(b"Contents/content.hpf", b"Contents/selected.hpf")
+            target.writestr(info, raw)
+    report = check(out.getvalue(), password="irrelevant")
+    assert not report.complete
+    assert [f.code for f in report.findings if f.code.startswith("encrypted")] == ["encrypted-distribution"]
