@@ -326,6 +326,30 @@ def test_a_range_cannot_go_into_its_own_table() -> None:
 # -- set_text_preserving_runs with tabs (N11) ----------------------------------------------------
 
 
+def test_append_after_equation_keeps_inline_order_on_reopen(tmp_path: Path) -> None:
+    source = tmp_path / "mixed.hwpx"
+    edited = tmp_path / "edited.hwpx"
+    with HwpxDocument.new() as doc:
+        paragraph = doc.paragraphs[0]
+        paragraph.text = "Left"
+        paragraph.add_equation("x + 1")
+        paragraph.add_run("Right")
+        doc.save(source)
+    with HwpxDocument.open(source) as doc:
+        paragraph = doc.paragraphs[0]
+        assert paragraph.text == "LeftRight"
+        paragraph.set_text_preserving_runs(paragraph.text + "!")
+        doc.save(edited, mode="patch", fallback="error")
+    with HwpxDocument.open(edited) as doc:
+        paragraph = doc.paragraphs[0]
+        assert paragraph.text == "LeftRight!"
+        assert [
+            (_local(node), node.text)
+            for node in paragraph.element.iter()
+            if _local(node) in {"t", "script"} and node.text
+        ] == [("t", "Left"), ("script", "x + 1"), ("t", "Right!")]
+
+
 def test_set_text_preserving_runs_edits_text_beside_hancom_s_tabs() -> None:
     doc = _open("line_cache_tabs")
     with doc:
