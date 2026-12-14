@@ -839,7 +839,7 @@ def _top_paragraphs(node: Any) -> Iterator[Any]:
 def paragraph_nested_text(paragraph: Any, where: "Iterable[str] | str | None" = None) -> str:
     """The text of *paragraph* with that of the paragraphs inside it (``paragraph.nested_text()``)."""
 
-    from ..oxml._document_primitives import _is_tab_control_element, _text_element_content
+    from ..oxml._document_primitives import _run_text_mark, _text_element_content
 
     wanted = None if where is None else _check_choices("where", where, PLACES)
     if next(paragraph.element.iter("{*}p"), None) is None:
@@ -867,8 +867,8 @@ def paragraph_nested_text(paragraph: Any, where: "Iterable[str] | str | None" = 
                 name = _local(child)
                 if name == "t":
                     current.append(_text_element_content(child))
-                elif name == "tab" or _is_tab_control_element(child):
-                    current.append("\t")
+                elif name and _run_text_mark(child) is not None:
+                    current.append(_run_text_mark(child))
                 elif name:
                     inner = [element for element in _top_paragraphs(child) if element in places]
                     if inner:

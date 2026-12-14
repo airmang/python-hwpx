@@ -23,7 +23,7 @@ from ._document_primitives import (
     _child_tag_like,
     _children_by_local,
     _clear_paragraph_layout_cache,
-    _is_tab_control_element,
+    _run_text_mark,
     _text_element_content,
     _object_id,
     _require_nonempty_str,
@@ -416,8 +416,8 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
             for child in run:
                 if tag_local_name(child.tag) == "t":
                     texts.append(_text_element_content(child))
-                elif tag_local_name(child.tag) == "tab" or _is_tab_control_element(child):
-                    texts.append("\t")
+                else:
+                    texts.append(_run_text_mark(child) or "")
         return "".join(texts)
 
     @text.setter
