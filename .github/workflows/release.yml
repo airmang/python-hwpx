@@ -57,6 +57,9 @@ jobs:
   release:
     needs: prepublish
     runs-on: ubuntu-latest
+    # The "pypi" environment requires the repository owner's approval (set in
+    # the repository settings), so a pushed tag alone does not publish.
+    environment: pypi
     permissions:
       contents: write
       id-token: write
