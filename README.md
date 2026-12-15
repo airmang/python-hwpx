@@ -39,7 +39,7 @@ Windows·macOS·Linux, CI·서버, AI 채팅의 파이썬 환경 어디서나 �
 pip install -U python-hwpx      # Python 3.10+
 ```
 
-설치 없이 브라우저에서 코드를 바로 실행하고 `.hwpx` 미리보기까지 확인하려면 **[python-hwpx 놀이터 (Playground)](https://hwpx-playground.pages.dev/)** 를 열어 보세요.
+설치 없이 브라우저에서 코드를 바로 실행하고 `.hwpx` 미리보기까지 확인하려면 **[python-hwpx 놀이터 (Playground)](https://hwpx-playground.pages.dev/)** 를 열어 보세요. 파이썬 코드를 직접 작성하지 않고 HWPX·HWP 파일을 올려 시험해 보려면 [브라우저에서 python-hwpx 작업 바로 실행하기](https://socialistic.ai/ko/skill/python-hwpx-24f216?utm_source=github&utm_medium=readme&utm_campaign=20261208-gov-doc-application-prep&utm_content=hyperlink)도 사용할 수 있습니다.
 
 엔진만으로 충분할 때도 있고, 보고서 서식이나 AI 에이전트 연동이 필요할 때도 있습니다. 아래 두 저장소는 이 엔진 위에서 돌아갑니다.
 
