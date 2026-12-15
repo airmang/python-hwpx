@@ -227,6 +227,62 @@ def _guard_zip_name(name: str) -> None:
         raise HwpxSecurityError(f"unsafe ZIP member path: {name!r}")
 
 
+# The longest deflate stream that says "nothing" which a packer is known to write: one final block,
+# fixed (``03 00``, zlib at every level) or stored (``01 00 00 ff ff``). The allowance is a little above.
+_MAX_EMPTY_DEFLATE_BYTES = 16
+_LOCAL_HEADER_BYTES = 30
+
+
+def _is_empty_deflated_directory(zf: ZipFile, info: ZipInfo) -> bool:
+    """Whether a directory entry that declares compressed bytes holds only an empty deflate stream.
+
+    Packers that write every entry with ``ZIP_DEFLATED`` store an empty directory as a zero-length
+    payload deflated to a few bytes (``Contents/`` = 0/2, #1006). That is the one directory entry with
+    data that is let in, and not on the header's word: the stored bytes themselves are read, at most
+    ``_MAX_EMPTY_DEFLATE_BYTES`` of them, and must be one complete deflate stream that inflates to
+    nothing. Anything that cannot be shown to be that is refused as before.
+    """
+
+    if info.file_size != 0 or info.CRC != 0 or info.flag_bits & 0x1:
+        return False
+    if info.compress_type != _ZIP_DEFLATED:
+        return False
+    if not 0 < info.compress_size <= _MAX_EMPTY_DEFLATE_BYTES:
+        return False
+    handle = zf.fp
+    if handle is None:
+        return False
+    lock = getattr(zf, "_lock", None)
+    try:
+        if lock is not None:
+            lock.acquire()
+        try:
+            position = handle.tell()
+            try:
+                handle.seek(info.header_offset)
+                header = handle.read(_LOCAL_HEADER_BYTES)
+                if len(header) != _LOCAL_HEADER_BYTES or header[:4] != b"PK\x03\x04":
+                    return False
+                skip = int.from_bytes(header[26:28], "little") + int.from_bytes(header[28:30], "little")
+                handle.seek(skip, 1)
+                stored = handle.read(info.compress_size)
+            finally:
+                handle.seek(position)
+        finally:
+            if lock is not None:
+                lock.release()
+    except (OSError, ValueError):
+        return False
+    if len(stored) != info.compress_size:
+        return False
+    inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+    try:
+        produced = inflater.decompress(stored, 1)
+    except zlib.error:
+        return False
+    return not produced and inflater.eof and not inflater.unused_data and not inflater.unconsumed_tail
+
+
 def guard_zip_file(
     zf: ZipFile,
     *,
@@ -248,7 +304,11 @@ def guard_zip_file(
     # name of every entry, and require the ones excluded here to be empty.
     for info in all_infos:
         _guard_zip_name(info.filename)
-        if info.is_dir() and (info.file_size or info.compress_size):
+        if (
+            info.is_dir()
+            and (info.file_size or info.compress_size)
+            and not _is_empty_deflated_directory(zf, info)
+        ):
             raise HwpxSecurityError(
                 "ZIP directory entry carries data: "
                 f"{info.filename}={info.file_size}/{info.compress_size}"
