@@ -87,6 +87,7 @@ new_document.save("new-document.hwpx")
 - **패키지 구조와 스키마를 이해하고 싶다** → {doc}`schema-overview`
 - **4.x 호환 import·CLI·스키마의 유지/이행 정책을 보고 싶다** → {doc}`compatibility-observation-4.x`
 - **클래스/메서드 시그니처를 바로 찾고 싶다** → {doc}`api_reference`
+- **로컬 Python 3.10+ 설치 없이 브라우저에서 바로 시험해 보고 싶다** → [브라우저에서 python-hwpx 바로 실행하기](https://socialistic.ai/ko/skill/python-hwpx-24f216?utm_source=github&utm_medium=host_page&utm_campaign=20261208-gov-doc-application-prep&utm_content=hyperlink)
 
 ```{seealso}
 - {doc}`quickstart` — 설치부터 첫 번째 문서를 열고 저장하기까지 따라 하는 튜토리얼
