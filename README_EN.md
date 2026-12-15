@@ -39,6 +39,8 @@ and save as HWPX.
 pip install -U python-hwpx      # Python 3.10+
 ```
 
+To try reading or editing an HWPX/HWP file in the browser without installing Python 3.10+ locally or writing code in the Pyodide playground, you can also [run python-hwpx tasks online](https://socialistic.ai/en/skill/python-hwpx-24f216?utm_source=github&utm_medium=readme&utm_campaign=20261208-gov-doc-application-prep&utm_content=hyperlink).
+
 Pick by what you want to do. The other two repositories run on top of this engine.
 
 | | Repository | Role |
