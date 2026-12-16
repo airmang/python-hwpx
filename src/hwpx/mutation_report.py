@@ -26,6 +26,7 @@ from zipfile import ZipInfo
 from .errors import HwpxError
 
 if TYPE_CHECKING:
+    from .hwp5.errors import Hwp5ConversionReport
     from .opc.zip_records import ZipRecords
     from .quality.report import VisualCompleteReport
     from .tools.package_validator import EditorOpenSafetyReport
@@ -267,6 +268,14 @@ class MutationReport:
     #: which Hancom reads as a new section; the save leaves it as it is). Empty for most saves;
     #: ``to_dict()`` has ``notices`` only when there are some.
     notices: tuple[str, ...] = ()
+    #: For a document opened from an ``.hwp`` file, what that opening could not carry into the document
+    #: model -- the same object as ``document.conversion_report`` (``unconverted``, ``dropped``,
+    #: ``damaged``: counts by kind). ``None`` for a document that was not opened from ``.hwp``. A save
+    #: compares its output with the *converted* document, so ``ok`` and ``preservation`` say nothing
+    #: about content the conversion left out: read :attr:`conversion_complete`. When something was left
+    #: out, ``notices`` has a ``hwp-conversion-incomplete: ...`` line too. ``to_dict()`` has a
+    #: ``conversion`` key only for a document opened from ``.hwp``.
+    conversion: "Hwp5ConversionReport | None" = field(default=None, compare=False)
     schema_version: str = field(default=MUTATION_REPORT_SCHEMA, init=False)
 
     @property
@@ -300,6 +309,15 @@ class MutationReport:
 
         return self.ok and not self.unverified
 
+    @property
+    def conversion_complete(self) -> bool:
+        """False when the document was opened from an ``.hwp`` file and that opening left some of the
+        file out (:attr:`conversion` has an ``unconverted``, ``dropped`` or ``damaged`` count); True
+        otherwise, also for a document that was not opened from ``.hwp``. ``ok`` does not look at this."""
+
+        report = self.conversion
+        return report is None or not (report.unconverted or report.dropped or report.damaged)
+
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "schemaVersion": self.schema_version,
@@ -316,6 +334,13 @@ class MutationReport:
             data["quality"] = self.quality.to_dict()
         if self.notices:
             data["notices"] = list(self.notices)
+        if self.conversion is not None:
+            data["conversion"] = {
+                "complete": self.conversion_complete,
+                "unconverted": dict(self.conversion.unconverted),
+                "dropped": dict(self.conversion.dropped),
+                "damaged": dict(self.conversion.damaged),
+            }
         return data
 
 

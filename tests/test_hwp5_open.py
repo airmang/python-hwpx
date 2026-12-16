@@ -684,6 +684,39 @@ def test_unconverted_controls_are_reported_not_dropped_silently() -> None:
     assert document.conversion_report.unconverted["control-gso"] == 1
 
 
+def test_save_receipt_carries_what_the_hwp_conversion_left_out(tmp_path: Path) -> None:
+    """A patch save of a document opened from ``.hwp`` succeeds against the *converted* document, so the
+    receipt is the place a caller that reads only the return value learns the conversion was not whole."""
+
+    shape = rec.Record(rec.CTRL_HEADER, 1, struct.pack("<I", bt.ctrl_word("gso ")) + b"\0" * 44)
+    with pytest.warns(Hwp5ConversionWarning):
+        document = HwpxDocument.open(make_hwp(extra_controls=[shape]))
+    receipt = document.save(tmp_path / "out.hwpx", mode="patch", fallback="error")
+
+    assert receipt.conversion is document.conversion_report
+    assert not receipt.conversion_complete
+    assert receipt.ok  # unchanged in 7.x: no check failed
+    (notice,) = [line for line in receipt.notices if line.startswith("hwp-conversion-incomplete: ")]
+    assert "control-gso x1" in notice
+    data = receipt.to_dict()
+    assert data["conversion"]["complete"] is False
+    assert data["conversion"]["unconverted"] == {"control-gso": 1}
+    assert notice in data["notices"]
+
+
+def test_save_receipt_of_a_whole_hwp_conversion_and_of_an_hwpx_document(tmp_path: Path) -> None:
+    document = HwpxDocument.open(make_hwp())
+    receipt = document.save(tmp_path / "whole.hwpx")
+    assert receipt.conversion is not None and receipt.conversion_complete
+    assert not [line for line in receipt.notices if line.startswith("hwp-conversion-incomplete")]
+    assert receipt.to_dict()["conversion"] == {"complete": True, "unconverted": {}, "dropped": {}, "damaged": {}}
+
+    with HwpxDocument.new() as fresh:
+        plain = fresh.save(tmp_path / "fresh.hwpx")
+    assert plain.conversion is None and plain.conversion_complete
+    assert "conversion" not in plain.to_dict()
+
+
 def _tracked_hwp() -> bytes:
     """A document that tracks changes: Hancom keeps its body, with the change
     marks, in ViewText, and a stand-in without the text in BodyText."""
