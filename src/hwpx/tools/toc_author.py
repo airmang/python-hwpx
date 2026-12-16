@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 from typing import Any, Sequence
-from uuid import uuid4
+from hwpx.oxml._document_primitives import _new_id
 
 # live section paragraphs are lxml elements — new nodes must match
 from lxml import etree as ET
@@ -194,8 +194,10 @@ _SECTION_START_CONTROLS = frozenset(
 )
 
 
-def _rand_id() -> str:
-    return str(uuid4().int & 0x7FFFFFFF)
+def _rand_id(doc: HwpxDocument) -> str:
+    """A new id for *doc*, from the document's own id source: with ``seed=`` the same edits give
+    the same ids (and the same bytes), without it the id is random as before."""
+    return _new_id(getattr(doc.oxml, "_id_source", None))
 
 
 def _keep_section_setup_first(section: Any) -> bool:
@@ -260,9 +262,9 @@ def ensure_paragraph_anchor_id(doc: HwpxDocument, paragraph: Any) -> str:
                              for p in section.element.iter(f"{_HP}p")
                              if p.get("id") == pid) > 1
     if not pid or pid in (_NON_UNIQUE_PARA_ID, "0") or not pid.isdigit() or duplicated:
-        new_id = _rand_id()
+        new_id = _rand_id(doc)
         while new_id in ids:
-            new_id = _rand_id()
+            new_id = _rand_id(doc)
         element.set("id", new_id)
         pid = new_id
     return pid
@@ -345,15 +347,16 @@ def _entry_paragraph(
     target_id: str,
     char_pr: str = "0",
     *,
+    doc: HwpxDocument,
     para_pr: str = "0",
     leader: int = 3,
 ) -> ET.Element:
     """One generated TOC entry: HYPERLINK field wrapping ``title<tab/>page``."""
     p = ET.Element(f"{_HP}p", {
-        "id": _rand_id(), "paraPrIDRef": para_pr, "styleIDRef": "0",
+        "id": _rand_id(doc), "paraPrIDRef": para_pr, "styleIDRef": "0",
         "pageBreak": "0", "columnBreak": "0", "merged": "0",
     })
-    field_id = _rand_id()
+    field_id = _rand_id(doc)
     run1 = ET.SubElement(p, f"{_HP}run", {"charPrIDRef": char_pr})
     begin = _field_begin(run1, ftype="HYPERLINK", field_id=field_id, editable="0", dirty="1")
     params = ET.SubElement(begin, f"{_HP}parameters", {"cnt": "5", "name": ""})
@@ -552,11 +555,11 @@ def add_native_toc(
         anchors.append((anchor, lvl, text))
 
     target_section = doc.oxml.sections[section]
-    toc_field_id = _rand_id()
+    toc_field_id = _rand_id(doc)
 
     # opening paragraph: [ctrl fieldBegin TABLEOFCONTENTS][t title]
     open_p = ET.Element(f"{_HP}p", {
-        "id": _rand_id(), "paraPrIDRef": "0", "styleIDRef": "0",
+        "id": _rand_id(doc), "paraPrIDRef": "0", "styleIDRef": "0",
         "pageBreak": "0", "columnBreak": "0", "merged": "0",
     })
     run = ET.SubElement(open_p, f"{_HP}run", {"charPrIDRef": "0"})
@@ -577,13 +580,13 @@ def add_native_toc(
 
     entry_para_pr = _entry_para_pr(doc, leader) if anchors else "0"
     entry_elements = [
-        _entry_paragraph(f"{i}. {text}", 1, anchor, para_pr=entry_para_pr, leader=leader)
+        _entry_paragraph(f"{i}. {text}", 1, anchor, doc=doc, para_pr=entry_para_pr, leader=leader)
         for i, (anchor, _lvl, text) in enumerate(anchors, start=1)
     ]
 
     # closing paragraph: [ctrl fieldEnd]
     close_p = ET.Element(f"{_HP}p", {
-        "id": _rand_id(), "paraPrIDRef": "0", "styleIDRef": "0",
+        "id": _rand_id(doc), "paraPrIDRef": "0", "styleIDRef": "0",
         "pageBreak": "0", "columnBreak": "0", "merged": "0",
     })
     close_run = ET.SubElement(close_p, f"{_HP}run", {"charPrIDRef": "0"})
@@ -618,7 +621,7 @@ def add_page_crossref(
     The cached result run is a best-effort estimate; Hancom recomputes CROSSREF
     caches automatically on edit/save (P0 measured on the gold pair: 2→3)."""
     target_id = ensure_paragraph_anchor_id(doc, target_paragraph)
-    field_id = _rand_id()
+    field_id = _rand_id(doc)
     p_el = paragraph.element
 
     run1 = ET.SubElement(p_el, f"{_HP}run", {"charPrIDRef": "0"})
@@ -936,7 +939,7 @@ def _build_entry(
     begin = None
     if hyperlink:
         run = ET.SubElement(paragraph, f"{_HP}run", {"charPrIDRef": link_char})
-        begin = _field_begin(run, ftype="HYPERLINK", field_id=_rand_id(), editable="0", dirty="1")
+        begin = _field_begin(run, ftype="HYPERLINK", field_id=_rand_id(doc), editable="0", dirty="1")
         params = ET.SubElement(begin, f"{_HP}parameters", {"cnt": "5", "name": ""})
         _param(params, "integerParam", "Prop", "0")
         _param(params, "stringParam", "Command", f"?#{anchor};0;1;0;")

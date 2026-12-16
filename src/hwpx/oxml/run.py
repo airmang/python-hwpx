@@ -19,7 +19,7 @@ from ._document_primitives import (
     _clear_paragraph_layout_cache,
     _definition_id_keys,
     _element_local_name,
-    _is_tab_control_element,
+    _run_text_mark,
     _require_text,
     _TEXT_INLINE_ATOMS,
     _text_element_content,
@@ -897,8 +897,8 @@ class _StretchWalk:
             self.visit(child, top=True)
             return
         self.cut()
-        if name == "tab" or _is_tab_control_element(child):
-            self.position += 1  # paragraph.text reads a run-level tab as one character
+        if _run_text_mark(child) is not None:
+            self.position += 1  # paragraph.text reads a run-level tab or line break as one character
 
     def visit(self, element: ET.Element, *, top: bool) -> None:
         self.add(element, "text", element.text or "")
@@ -1000,9 +1000,10 @@ def replace_across_runs(
 
 
 def _is_run_tab(node: ET.Element) -> bool:
-    """A tab written as a child of the run (``hp:tab`` or a tab ``hp:ctrl``), which ``paragraph.text`` counts."""
+    """A tab or a line break written as a child of the run (``hp:tab``, a tab ``hp:ctrl``,
+    ``hp:lineBreak``), which ``paragraph.text`` counts."""
 
-    return node.tag == f"{_HP}tab" or _is_tab_control_element(node)
+    return _run_text_mark(node) is not None
 
 
 class HwpxOxmlRun(SameElement):
@@ -1141,7 +1142,7 @@ class HwpxOxmlRun(SameElement):
             if node.tag == f"{_HP}t":
                 parts.append(_text_element_content(node))
             elif _is_run_tab(node):
-                parts.append("	")
+                parts.append(_run_text_mark(node) or "")
         return "".join(parts)
 
     @text.setter

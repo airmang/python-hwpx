@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 from ._document_primitives import (
     _require_text,
+    _run_text_mark,
     SameElement,
     _DEFAULT_CELL_HEIGHT,
     _DEFAULT_CELL_WIDTH,
@@ -197,7 +198,8 @@ def _is_blank_paragraph(paragraph: ET.Element) -> bool:
 
 def _holds_object(paragraph: ET.Element) -> bool:
     """Whether a paragraph's runs hold anything besides ``hp:t`` (a table, a picture, a control ...)."""
-    return any(_element_local_name(child) != "t" for run in paragraph.findall(f"{_HP}run") for child in run)
+    return any(_element_local_name(child) != "t" and _run_text_mark(child) is None  # a tab or line break is text
+               for run in paragraph.findall(f"{_HP}run") for child in run)
 
 
 def _is_blank_cell(element: ET.Element) -> bool:
@@ -475,6 +477,7 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         set_text_with_tabs(text_element, sanitized_value)
         for node in own[1:]:
             clear_text_element(node)
+        self._drop_run_level_text_marks()
         self._drop_blank_paragraphs(text_element)
         if not preserve_format:
             current: Any | None = text_element
@@ -485,6 +488,13 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         self._clear_own_layout_caches()
         self.element.set("dirty", "1")
         self.table.mark_dirty()
+
+    def _drop_run_level_text_marks(self) -> None:
+        # A tab or a line break written beside hp:t (not Hancom's form) is part of the old text and
+        # goes with it: the value holds its own, so the cell reads back the text it was given (#1000).
+        for run in self._ensure_sublist().findall(f"{_HP}p/{_HP}run"):  # the cell's own paragraphs only
+            for mark in [child for child in run if _run_text_mark(child) is not None]:
+                run.remove(mark)
 
     def _drop_blank_paragraphs(self, text_element: ET.Element) -> None:
         # As Hancom fills a cell, the value becomes the cell's one paragraph: every
