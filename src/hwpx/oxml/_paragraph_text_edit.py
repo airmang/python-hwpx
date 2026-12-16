@@ -17,7 +17,7 @@ from ._document_primitives import (
     _TEXT_MARK_SPLIT_RE,
     _child_tag_like,
     _fill_text_element,
-    _is_tab_control_element,
+    _run_text_mark,
     _require_text,
     _sanitize_text,
 )
@@ -51,7 +51,7 @@ def replace_paragraph_text(paragraph: "HwpxOxmlParagraph", value: str) -> None:
         first_run = paragraph._ensure_run()
         for run in runs:
             for child in list(run):
-                if tag_local_name(child.tag) in {"t", "tab"} or _is_tab_control_element(child):
+                if tag_local_name(child.tag) == "t" or _run_text_mark(child) is not None:
                     run.remove(child)
             if run is not first_run and not len(run):
                 paragraph.element.remove(run)
@@ -1052,8 +1052,8 @@ def _hancom_position_map(
                     for character in mark.tail or "":
                         pieces.append((position, character))
                         position += 2 if ord(character) > 0xFFFF else 1
-            elif kind == "tab" or _is_tab_control_element(child):
-                return None  # a tab outside hp:t: Hancom drops it
+            elif _run_text_mark(child) is not None:
+                return None  # a tab outside hp:t: Hancom drops it; a line break there: not measured
             else:  # a control holds one per child; secPr, a table, picture, equation or shape one each
                 if controls is not None:
                     controls[child] = position

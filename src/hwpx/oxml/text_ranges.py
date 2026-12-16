@@ -29,6 +29,7 @@ from ._document_primitives import (
     _clear_paragraph_layout_cache,
     _fill_text_element,
     _is_tab_control_element,
+    _run_text_mark,
     _require_text,
 )
 from ._paragraph_text_edit import is_section_setting
@@ -101,7 +102,7 @@ def _units(paragraph: Any) -> Iterator[_Unit]:
                     if inner.tail:
                         yield _Unit("text", position, len(inner.tail), run, None, child, inner)
                         position += len(inner.tail)
-            elif name == "tab" or _is_tab_control_element(child):
+            elif _run_text_mark(child) is not None:  # a tab or a line break beside hp:t
                 yield _Unit("tab", position, 1, run, child)
                 position += 1
             elif is_section_setting(child):
@@ -579,7 +580,7 @@ def _move_pens(units: list[_Unit], pens: list[tuple[_Unit, _Unit | None, _Unit |
         target = next(u for u in units if u.length and u.start <= at_char < u.end)
         if target.kind == "tab":
             raise HwpxValueError(
-                "a highlight would have to start or end at a tab written beside the text",
+                "a highlight would have to start or end at a tab or line break written beside the text",
                 code="paragraph-range-splits-mark",
                 context={"mark": name, "offset": unit.start},
                 suggestion="Remove the highlight first, or widen the range to hold it whole.",
@@ -1085,6 +1086,8 @@ def set_text_preserving_runs(paragraph: "HwpxOxmlParagraph", value: str) -> None
             elif name == "tab" or _is_tab_control_element(child):
                 raise HwpxValueError("tab controls require an explicit run target",
                                      code="paragraph-tab-target-required")
+            elif name == "lineBreak":
+                position += 1  # paragraph.text reads it as one character; the edit stays inside one hp:t
     old = paragraph.text
     if old == value:
         return
@@ -1135,7 +1138,7 @@ def _replace_in_text(node: Any, low: int, high: int, replacement: str) -> None:
         return
     last = None
     for unit in _text_units(node):
-        if unit.end == low or (unit.start == low and unit.kind == "text" and last is None and low == 0):
+        if unit.start < low <= unit.end or (unit.start == low and unit.kind == "text" and last is None and low == 0):
             last = unit
         if unit.start >= low and unit.length:
             break

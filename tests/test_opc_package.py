@@ -868,6 +868,96 @@ def test_directory_named_member_cannot_carry_data() -> None:
             guard_zip_file(archive)
 
 
+def _document_with_directory(method: int, name: str = "Empty/") -> bytes:
+    """A real document with one extra empty directory entry stored with ``method``."""
+
+
+    document = HwpxDocument.new()
+    document.add_paragraph("빈 폴더")
+    source = document.to_bytes()
+    buffer = io.BytesIO()
+    with ZipFile(io.BytesIO(source)) as origin, ZipFile(buffer, "w") as archive:
+        for index, info in enumerate(origin.infolist()):
+            archive.writestr(info, origin.read(info), compress_type=info.compress_type)
+            if index == 0:
+                archive.writestr(name, b"", compress_type=method)
+    return buffer.getvalue()
+
+
+def test_empty_deflated_directory_entry_opens_and_saves() -> None:
+    """A packer that deflates every entry writes an empty directory as 0/2 (#1006)."""
+
+    from hwpx.tools.package_validator import validate_package
+
+    package = _document_with_directory(ZIP_DEFLATED)
+    with ZipFile(io.BytesIO(package)) as archive:
+        info = archive.getinfo("Empty/")
+        assert (info.compress_type, info.file_size, info.compress_size) == (ZIP_DEFLATED, 0, 2)
+        guard_zip_file(archive)
+        # The guard read the stored bytes itself; the archive still reads normally afterwards.
+        assert archive.read("mimetype") == b"application/hwp+zip"
+
+    document = HwpxDocument.open(io.BytesIO(package))
+    assert "빈 폴더" in document.text.plain()
+    saved = document.to_bytes()
+    reopened = HwpxDocument.open(io.BytesIO(saved))
+    assert "빈 폴더" in reopened.text.plain()
+    with ZipFile(io.BytesIO(saved)) as archive:
+        assert "Empty/" in archive.namelist()
+    assert not [issue for issue in validate_package(package).issues if "directory entry" in str(issue)]
+
+
+def test_stored_empty_directory_entry_still_opens() -> None:
+
+    HwpxDocument.open(io.BytesIO(_document_with_directory(ZIP_STORED)))
+
+
+def _archive_with_forged_directory(payload: bytes, method: int) -> bytes:
+    """A directory-named entry holding ``payload`` whose central record declares it empty."""
+
+    buffer = io.BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr("mimetype", b"application/hwp+zip", compress_type=ZIP_STORED)
+        archive.writestr("d/", payload, compress_type=method)
+        info = archive.getinfo("d/")
+        info.file_size = 0
+        info.CRC = 0
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("payload", "method"),
+    [
+        (b"a", ZIP_DEFLATED),  # a few stored bytes that inflate to something
+        (b"a", ZIP_STORED),  # raw bytes behind a zero declared size
+        (bytes(range(256)) * 4, ZIP_DEFLATED),  # more than an empty stream can take
+    ],
+)
+def test_directory_entry_declaring_empty_but_holding_data_is_refused(payload: bytes, method: int) -> None:
+    """The declared size is not trusted: the stored bytes must be an empty deflate stream."""
+
+    package = _archive_with_forged_directory(payload, method)
+    with ZipFile(io.BytesIO(package)) as archive:
+        info = archive.getinfo("d/")
+        assert info.file_size == 0 and info.compress_size > 0
+        with pytest.raises(HwpxSecurityError, match="directory entry carries data"):
+            guard_zip_file(archive)
+
+
+def test_directory_entry_with_damaged_empty_stream_is_refused() -> None:
+    package = bytearray(_archive({"d/": b""}))
+    with ZipFile(io.BytesIO(bytes(package))) as archive:
+        info = archive.getinfo("d/")
+        assert info.compress_size == 2
+        start = info.header_offset + 30 + len(info.filename)
+    assert bytes(package[start : start + 2]) == b"\x03\x00"
+    package[start : start + 2] = b"\xff\xff"
+
+    with ZipFile(io.BytesIO(bytes(package))) as archive:
+        with pytest.raises(HwpxSecurityError, match="directory entry carries data"):
+            guard_zip_file(archive)
+
+
 def test_directory_named_entries_count_towards_nothing_but_are_checked() -> None:
     """Directory-named entries must not be a way past the entry-count limit."""
 

@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 from ._document_primitives import (
     _require_text,
+    _run_text_mark,
     SameElement,
     _DEFAULT_CELL_HEIGHT,
     _DEFAULT_CELL_WIDTH,
@@ -197,7 +198,8 @@ def _is_blank_paragraph(paragraph: ET.Element) -> bool:
 
 def _holds_object(paragraph: ET.Element) -> bool:
     """Whether a paragraph's runs hold anything besides ``hp:t`` (a table, a picture, a control ...)."""
-    return any(_element_local_name(child) != "t" for run in paragraph.findall(f"{_HP}run") for child in run)
+    return any(_element_local_name(child) != "t" and _run_text_mark(child) is None  # a tab or line break is text
+               for run in paragraph.findall(f"{_HP}run") for child in run)
 
 
 def _is_blank_cell(element: ET.Element) -> bool:
@@ -475,6 +477,7 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         set_text_with_tabs(text_element, sanitized_value)
         for node in own[1:]:
             clear_text_element(node)
+        self._drop_run_level_text_marks()
         self._drop_blank_paragraphs(text_element)
         if not preserve_format:
             current: Any | None = text_element
@@ -485,6 +488,13 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         self._clear_own_layout_caches()
         self.element.set("dirty", "1")
         self.table.mark_dirty()
+
+    def _drop_run_level_text_marks(self) -> None:
+        # A tab or a line break written beside hp:t (not Hancom's form) is part of the old text and
+        # goes with it: the value holds its own, so the cell reads back the text it was given (#1000).
+        for run in self._ensure_sublist().findall(f"{_HP}p/{_HP}run"):  # the cell's own paragraphs only
+            for mark in [child for child in run if _run_text_mark(child) is not None]:
+                run.remove(mark)
 
     def _drop_blank_paragraphs(self, text_element: ET.Element) -> None:
         # As Hancom fills a cell, the value becomes the cell's one paragraph: every
@@ -1619,7 +1629,16 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         target = self.cell(start_row, start_col)
         addr_row, addr_col = target.address
         if addr_row != start_row or addr_col != start_col:
-            raise ValueError("top-left cell must align with merge starting position")
+            from ..errors import HwpxValueError
+
+            raise HwpxValueError(
+                "top-left cell must align with merge starting position",
+                code="table-merge-range-invalid",
+                context={"start": [start_row, start_col], "end": [end_row, end_col],
+                         "merged_cell_at": [addr_row, addr_col]},
+                suggestion=f"시작 칸 ({start_row}, {start_col})은 ({addr_row}, {addr_col})에서 시작하는 병합 칸의 "
+                "일부입니다. 그 병합 칸의 왼쪽 위에서 시작하거나 먼저 split_merged_cell 로 나누세요.",
+            )
         return target
 
     def _build_element_to_row_map(self) -> dict[ET.Element, ET.Element]:
@@ -1657,7 +1676,16 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
                     or cell_row + span_row - 1 > end_row
                     or cell_col + span_col - 1 > end_col
                 ):
-                    raise ValueError("Cells to merge must be entirely inside the merge region")
+                    from ..errors import HwpxValueError
+
+                    raise HwpxValueError(
+                        "Cells to merge must be entirely inside the merge region",
+                        code="table-merge-range-invalid",
+                        context={"start": [start_row, start_col], "end": [end_row, end_col],
+                                 "merged_cell_at": [cell_row, cell_col], "merged_cell_span": [span_row, span_col]},
+                        suggestion=f"({cell_row}, {cell_col})의 병합 칸({span_row}행 x {span_col}열)이 범위 밖으로 "
+                        "걸칩니다. 그 칸을 다 담도록 범위를 넓히거나 먼저 split_merged_cell 로 나누세요.",
+                    )
                 if row_index == start_row and cell.element not in width_elements:
                     width_elements.add(cell.element)
                     total_width += cell.width

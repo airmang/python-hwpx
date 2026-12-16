@@ -50,7 +50,7 @@ from ._document_primitives import (
     _HP,
     _clear_paragraph_layout_cache,
     _element_local_name,
-    _is_tab_control_element,
+    _run_text_mark,
     _text_element_content,
 )
 from .color import normalize_color
@@ -508,7 +508,7 @@ def _unit_length(child: ET.Element) -> int:
     name = _element_local_name(child)
     if name == "t":
         return len(_text_element_content(child))
-    if name == "tab" or _is_tab_control_element(child):
+    if _run_text_mark(child) is not None:
         return 1
     return 0
 

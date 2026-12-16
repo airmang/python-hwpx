@@ -304,9 +304,11 @@ The full list is in the [changelog](https://github.com/airmang/python-hwpx/blob/
 ## Contributing
 
 [help wanted](https://github.com/airmang/python-hwpx/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) ·
-[Roadmap](https://github.com/airmang/python-hwpx/milestones) ·
+[Roadmap (Korean)](https://github.com/airmang/python-hwpx/blob/main/ROADMAP.md) ·
+[Milestones](https://github.com/airmang/python-hwpx/milestones) ·
 [Discussions](https://github.com/airmang/python-hwpx/discussions) ·
-[CONTRIBUTING](https://github.com/airmang/python-hwpx/blob/main/CONTRIBUTING.md)
+[CONTRIBUTING](https://github.com/airmang/python-hwpx/blob/main/CONTRIBUTING.md) ·
+[Code of conduct (Korean)](https://github.com/airmang/python-hwpx/blob/main/CODE_OF_CONDUCT.md)
 
 New to HWPX internals? Start with the [internals guide](https://github.com/airmang/python-hwpx/tree/main/docs/internals).
 The boundaries between the packages are in the [product boundary document](https://github.com/airmang/python-hwpx/blob/main/docs/architecture/product-boundary.md).

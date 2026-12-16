@@ -307,7 +307,7 @@ class Hwp5ConversionWarning(UserWarning):
 
 
 class ReplaceScopeWarning(UserWarning):
-    """``doc.text.replace`` changed nothing, but the text is in the document.
+    """``doc.text.replace`` left matches outside its default scope.
 
     The default looks only inside one run of a body paragraph. The text was found
     in a table cell, a text box, a header or another place outside the body, or
@@ -700,6 +700,10 @@ ERROR_CODES: dict[str, str] = {
     "shape-raw-tag-empty": "탈출구 add_shape/add_raw 에 줄 태그 이름이 비어 있다.",
     "shape-out-margin-value": "개체 바깥 여백(out_margins)이 0 이상 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부).",
     # -- 미디어 ----------------------------------------------------------
+    "media-picture-aspect": (
+        "add_picture에 keep_aspect=True로 준 너비나 높이가 0이거나(mm 환산 포함, zero-size), "
+        "두 치수를 모두 주었거나(both-sizes), 원본 픽셀 크기를 읽을 수 없다(unreadable)."
+    ),
     "media-picture-not-found": "picture_index 번째 그림이 없다(binaryItemIDRef 로 고른 경우 그 안에서).",
     "media-image-invalid": "그림 형식 이름을 모르거나, 데이터의 첫 바이트가 그 형식의 그림이 아니다(context.detected).",
     "media-item-id-taken": "그 이진 항목 id 가 이미 쓰이고 있다.",
@@ -738,7 +742,7 @@ ERROR_CODES: dict[str, str] = {
     "ref-link-end-missing": "하이퍼링크의 끝이 그 문단에 없어 글을 고칠 수 없다.",
     "toc-no-headings": "차례에 넣을 개요 문단(수준 1~levels)이나 모을 스타일의 문단이 문서에 없다.",
     "toc-lists-value": "차례에 모을 것(lists)이 이름의 나열이 아니거나 headings·tables·pictures·equations 밖의 이름이 있다.",
-    "toc-lists-unmeasured": "차례에 모을 것의 조합(lists·styles)이 한/글에서 재 보지 않은 것이다(개요도 스타일도 없음, 스타일과 표·그림·수식 차례 함께).",
+    "toc-lists-unmeasured": "lists와 styles가 모두 비었거나, 제목 차례 없이 수식을 요청했거나, 스타일과 표·그림·수식 차례를 함께 요청했다. 표·그림 차례만 만들 때 add_native_toc에 제목 문단(headings)을 직접 준 경우도 포함한다.",
     "toc-styles-value": "차례에 모을 스타일(styles)이 이름의 나열이 아니거나, 빈·겹친 이름, ';'·BMP 밖 글자가 든 이름, 문서에 없는 문단 스타일, 개요 수준으로 이미 모이는 개요 스타일이다.",
     "toc-styles-hyperlink": "스타일로 모으는 차례에 hyperlink=True 를 주었다(한/글은 이 차례에 하이퍼링크를 만들지 않는다).",
     "toc-levels-value": "차례 수준(levels)이 1~10의 int 가 아니거나 title·hyperlink 형식이 틀렸다.",

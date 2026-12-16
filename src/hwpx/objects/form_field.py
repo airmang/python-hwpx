@@ -995,11 +995,10 @@ class TableOfContents:
     ``title`` is the text after the field's start (``<제목 차례>``), ``entries`` its entries
     (:class:`TocEntry`), ``levels`` how many outline levels it collects (``ContentsLevel``),
     ``hyperlink`` whether its entries link to their headings and ``leader`` the tab leader before
-    the page numbers. ``refresh_on_open`` is the field's ``dirty`` mark: while it is on, Hancom
-    builds the table again -- entries, styles and page numbers -- the next time it opens the
-    document; it is settable. :meth:`rebuild` rewrites the heading entries from the outline as it is
-    now, page numbers left for Hancom; :meth:`remove` takes the table out. ``element`` is the
-    ``<hp:fieldBegin>``.
+    the page numbers. Setting ``refresh_on_open=True`` marks the field ``dirty`` to request a refresh.
+    Automatic filling on open is unverified for caption-only tables. :meth:`rebuild` rewrites
+    heading entries and preserves caption blocks. :meth:`remove` takes the table out.
+    ``element`` is the ``<hp:fieldBegin>``.
     """
 
     __slots__ = ("_doc", "_element")
@@ -1080,7 +1079,7 @@ class TableOfContents:
 
     @property
     def refresh_on_open(self) -> bool:
-        """Whether Hancom builds the table again when it next opens the document (``dirty``)."""
+        """Whether the field requests a refresh (``dirty``)."""
 
         return (self._element.get("dirty") or "0").strip().lower() in ("1", "true")
 
@@ -1092,7 +1091,7 @@ class TableOfContents:
             raise HwpxValueError(
                 f"refresh_on_open must be True or False; got {value!r}",
                 code="toc-refresh-value",
-                suggestion="Pass True for Hancom to build the table again when it opens the document.",
+                suggestion="Pass True to request a refresh from Hancom.",
             )
         wanted = "1" if value else "0"
         if self._element.get("dirty") != wanted:
@@ -1105,8 +1104,9 @@ class TableOfContents:
         One entry per outline paragraph of level 1 to :attr:`levels` (not marked 차례 숨기기), in
         document order: its number and text, its level's 차례 N style and the look of the entries
         the table had, linked to the heading when :attr:`hyperlink`. Page numbers are left empty
-        and :attr:`refresh_on_open` is turned on, so Hancom fills them in (python-hwpx lays out no
-        pages). Blocks after the heading entries ("<표 차례>" …) stay as they are."""
+        and :attr:`refresh_on_open` is turned on. Later blocks ("<표 차례>" …) stay as they are.
+        For tables or pictures alone, or both together, preserve all cached entries and page
+        numbers and only request a refresh."""
 
         from ..tools.toc_author import rebuild_toc
 

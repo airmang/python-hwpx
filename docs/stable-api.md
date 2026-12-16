@@ -17,6 +17,18 @@
 - **deprecated** — 대체 경로로 이전하세요. 접근 시 `DeprecationWarning`이 나고 경고
   메시지에 대체 경로가 포함됩니다. **다음 major에서 제거**될 예정입니다.
 
+### 7.x 버전 정책
+
+7.x 안에서는 **더하기만** 한다.
+
+- **기존 코드는 깨지지 않는다.** 공개 이름을 지우거나, 이름·서명을 바꾸거나, 기존 호출의 결과를 바꾸는 변경은 7.x에 넣지
+  않고 8.0까지 모은다([#935](https://github.com/airmang/python-hwpx/issues/935)). 공개 표면 잠금이 이를 테스트로 막는다.
+- **새 기능은 minor로 더한다.** 새 이름, 새 인자(기본값은 전과 같은 동작), 새 경고는 7.5, 7.6처럼 minor 릴리스에 넣는다.
+- **minor는 묶어서 낸다.** 기능이 생길 때마다 내지 않고 정해진 주기로 모아 낸다. 결함 수정은 기다리지 않고 patch로 먼저
+  낼 수 있다.
+- **확신이 없는 기능은 시험 자리에 먼저 둔다.** 계약이 굳지 않은 기능은 `hwpx.experimental`에 넣는다. 그 자리의 이름은
+  minor에서 바뀔 수 있다. 써 보고 굳으면 stable로 올린다.
+
 ### 최소 deprecation window
 
 이름을 제거하려면 **먼저 한 번의 major에서 `DeprecationWarning`을 낸 뒤** 그다음
@@ -135,7 +147,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 427 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
 | `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 219 · enum 값 10 | 664 |
-| 모듈 수준 stable 이름(13개 모듈) | 서명(클래스는 멤버까지) | 72 |
+| 모듈 수준 stable 이름(49개 모듈) | 서명(클래스는 멤버까지) | 193 |
 <!-- public-surface-lock:end -->
 
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
@@ -363,6 +375,20 @@ XML 요소를 받는 함수(`text_element_content`, `paragraph_heading`, `hyperl
 | 이름 | 모듈 | 하는 일 |
 |---|---|---|
 | `input_file_problem(path, *, tool, accepts_hwp=False) -> str \| None` | `hwpx.tools.archive_cli` | 명령줄 도구가 그 경로를 읽을 수 없는 까닭 한 줄(없는 파일, 폴더, HWP 3, HWP 5를 HWPX만 읽는 도구에) |
+
+### 응용 계층이 모듈 경로로 쓰는 이름
+
+`python-hwpx-automation` 은 최상위 `hwpx` 에 없는 이름도 모듈 경로로 가져다 쓴다(`hwpx.table_patch.fill_cells`,
+`hwpx.tools.template_analyzer.analyze_template`, `hwpx.form_fit.measure.measure` 등). 그 이름들이 core 의 minor 에서
+바뀌면 automation 이 깨지므로, **실제로 쓰이는 이름 92개**를 공개 표면 잠금의 `module` 층에 올렸다. 서명(클래스는
+멤버까지)은 7.x 동안 바뀌지 않는다.
+
+- 잠긴 것은 이름이지 모듈이 아니다. 같은 모듈의 다른 이름(예: `hwpx.table_patch` 의 나머지)은 계약이 아니다.
+- 목록은 `scripts/public_surface_lock.py` 의 `MODULE_NAMES` 와 [API 참조](api_reference.md)의 「하위 모듈」에 있다.
+- `hwpx.experimental` 의 이름과 위 표의 experimental 이름(`input_file_problem`)은 올리지 않았다. minor 에서 바뀔 수 있다.
+- 공개 이름을 구현 모듈 경로로 가져오는 길 29개(`hwpx.document.HwpxDocument`, `hwpx.oxml.HwpxOxmlParagraph`,
+  `hwpx.quality.SavePipeline` 등)도 잠갔다. 약속은 "그 경로로 가져와도 공개 이름과 같은 객체"까지다. 멤버와 서명은 공개
+  경로(`hwpx.HwpxDocument`, `hwpx.model.Paragraph`) 쪽이 잠근다. 새 코드는 공개 경로를 쓴다.
 
 ## 5.0에서 제거된 deprecated 표면 (4)
 
@@ -598,6 +624,23 @@ OLE·수식 등, 뒤집고 돌린 높이 0 선을 다시 뒤집기, 비스듬한
 한/글에 없는 기능).
 묶음 구성원 하나만 돌리거나 뒤집는 것은 `shape-group-member-unsupported`로 거부합니다(묶음 전체를 다룬다). 각도 0으로
 되돌리는 것은 언제나 됩니다.
+
+그림을 넣을 때 `doc.add_picture(data, "jpg", width=8000, keep_aspect=True)`나
+`paragraph.add_picture(item_id, height=2000, keep_aspect=True)`로 원본 픽셀 비율을 지킵니다.
+400×100 픽셀 그림이라면 두 호출 모두 8000×2000 HWPUNIT로 넣습니다. PNG·JPEG·GIF·BMP·TIFF의
+픽셀 크기를 쓰며 EXIF 회전은 적용하지 않습니다. 문서에서는 `width_mm`이나 `height_mm`도 쓸 수 있습니다.
+두 경로 모두 `width`나 `height`에 `None`을 주면 해당 치수를 생략한 것으로 봅니다.
+두 치수를 생략하면 너비 14400을 기준으로 삼습니다. 다음 경우에는 `HwpxValueError`(`media-picture-aspect`)를
+내며, `context["reason"]`으로 원인을 구분할 수 있습니다.
+
+- `"zero-size"`는 입력한 너비나 높이가 0일 때입니다. mm를 HWPUNIT로 환산해 반올림한 값이 0인 경우도 포함합니다.
+- `"both-sizes"`는 너비와 높이를 모두 지정했을 때입니다.
+- `"unreadable"`은 원본 픽셀 크기를 읽을 수 없을 때입니다.
+
+기본값 `keep_aspect=False`에서 높이를 생략하면 `doc.add_picture`는 PNG의 비율을 따르고, PNG 크기를
+읽지 못하면 너비를 높이로 쓰면서 `UserWarning`을 냅니다. `Paragraph.add_picture`는 기본 높이 14400을
+쓰고, 원본 크기를 읽을 수 있고 비율이 달라질 때만 경고합니다. 너비나 높이 중 한쪽이라도
+원본 비율로 계산해 반올림한 값과 일치하면 경고하지 않습니다.
 
 `InlineObject.width`/`height`/`resize(width=None, height=None)`와 `Shape.resize`는 하나만 주면
 가로세로 비율을 지킵니다. `width`·`height`는 `resize`가 받는 것과 같은 개체 자신의(돌리기 전) 크기라

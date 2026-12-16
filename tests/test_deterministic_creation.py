@@ -185,3 +185,53 @@ def test_wrong_types_are_refused(kwargs: dict[str, object], code: str) -> None:
     with pytest.raises(HwpxTypeError) as caught:
         HwpxDocument.new(**kwargs)  # type: ignore[arg-type]
     assert caught.value.code == code
+
+
+# --- #996: a table of contents takes its new ids from the document's seed too ---
+
+
+def _with_toc(seed: "int | None", lists: tuple[str, ...] = ("headings",)) -> bytes:
+    doc = HwpxDocument.new(seed=seed, now=FIXED)
+    doc.add_heading("1장 개요", level=1)
+    doc.add_paragraph("본문")
+    doc.add_table(1, 1).set_caption("표 하나")
+    doc.refs.add_table_of_contents(lists=lists)
+    return doc.to_bytes()
+
+
+@pytest.mark.parametrize("lists", [("headings",), ("headings", "tables"), ("headings", "tables", "pictures", "equations")])
+def test_a_table_of_contents_keeps_the_seeded_bytes(lists: tuple[str, ...]) -> None:
+    assert _with_toc(7, lists) == _with_toc(7, lists)
+    assert _with_toc(7, lists) != _with_toc(8, lists)
+
+
+def test_rebuilding_a_table_of_contents_keeps_the_seeded_bytes() -> None:
+    source = _with_toc(7)
+
+    def rebuilt() -> bytes:
+        doc = HwpxDocument.open(io.BytesIO(source), seed=3, now=FIXED)
+        doc.add_heading("2장 더한 제목", level=1)
+        doc.refs.tables_of_contents[0].rebuild()
+        return doc.to_bytes()
+
+    assert rebuilt() == rebuilt()
+
+
+def test_a_table_of_contents_without_a_seed_draws_random_ids_that_do_not_repeat() -> None:
+    assert _with_toc(None) != _with_toc(None)
+    doc = HwpxDocument.open(io.BytesIO(_with_toc(None)))
+    ids = [p.get("id") for section in doc.oxml.sections for p in section.element.iter("{*}p")]
+    made = [value for value in ids if value not in ("0", "2147483648")]
+    assert len(made) == len(set(made))
+    fields = [f.get("id") for section in doc.oxml.sections for f in section.element.iter("{*}fieldBegin")]
+    assert len(fields) == len(set(fields))
+
+
+def test_the_seed_changes_only_the_ids_of_a_table_of_contents() -> None:
+    import re
+
+    def shape(data: bytes) -> str:
+        xml = zipfile.ZipFile(io.BytesIO(data)).read("Contents/section0.xml").decode()
+        return re.sub(r'\d{4,10}', "N", xml)
+
+    assert shape(_with_toc(7)) == shape(_with_toc(8)) == shape(_with_toc(None))

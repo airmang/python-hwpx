@@ -115,6 +115,9 @@ def test_the_command_length_counts_the_items() -> None:
         ({"styles": ["개요 1"]}, "toc-styles-value"),
         ({"styles": ["모음갑"], "hyperlink": True}, "toc-styles-hyperlink"),
         ({"styles": ["모음갑"], "lists": ("headings", "tables")}, "toc-lists-unmeasured"),
+        ({"styles": ["모음갑"], "lists": ("tables",)}, "toc-lists-unmeasured"),
+        ({"styles": ["모음갑"], "lists": ("pictures",)}, "toc-lists-unmeasured"),
+        ({"styles": ["모음갑"], "lists": ("tables", "pictures")}, "toc-lists-unmeasured"),
         ({"lists": ()}, "toc-lists-unmeasured"),
     ],
 )

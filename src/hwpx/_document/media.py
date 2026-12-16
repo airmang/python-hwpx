@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import PurePosixPath
+from struct import unpack_from
 from typing import TYPE_CHECKING, Any, Iterator, NamedTuple, cast
 
 from ..errors import HwpxStateError, HwpxValueError
@@ -23,7 +25,7 @@ from ..oxml.objects import HwpxOxmlPicture
 from ..oxml.color import normalize_color
 from ..oxml.shape_position import PictureGlow, PictureReflection, PictureShadow, validate_picture_effects
 from ..oxml.shape_position import (
-    line_width_units, validate_picture_align, validate_picture_crop, validate_picture_image, validate_shape_size,
+    keep_ratio, line_width_units, validate_picture_align, validate_picture_crop, validate_picture_image, validate_shape_size,
 )
 from ._units import _mm_to_hwp_units
 
@@ -77,6 +79,8 @@ def _owning_paragraph(element: Any, section: "HwpxOxmlSection") -> "HwpxOxmlPara
 
 
 def _png_dimensions(image_data: bytes) -> tuple[int, int] | None:
+    """The permissive 7.x default, even for a partial PNG header."""
+
     if len(image_data) < 24 or not image_data.startswith(b"\x89PNG\r\n\x1a\n"):
         return None
     width = int.from_bytes(image_data[16:20], "big")
@@ -116,6 +120,136 @@ def _sniff_image(data: bytes) -> str | None:
     if text.startswith((b"<svg", b"<?xml", b"<!doctype svg")) and b"<svg" in text:
         return "svg"
     return None
+
+
+def _jpeg_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Walk length-prefixed segments from SOI to the first frame, never into scan data."""
+
+    pos = 2
+    while pos < len(data) and data[pos] == 0xFF:
+        while pos < len(data) and data[pos] == 0xFF:  # fill bytes before a marker
+            pos += 1
+        if pos == len(data):
+            return None
+        marker = data[pos]
+        pos += 1
+        if marker in (0, 0xD8, 0xD9, 0xDA) or pos + 2 > len(data):
+            return None
+        if marker == 1 or 0xD0 <= marker <= 0xD7:  # TEM and restart markers have no length
+            continue
+        length = int.from_bytes(data[pos:pos + 2], "big")
+        if length < 2 or pos + length > len(data):
+            return None
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            if length < 11 or length != 8 + 3 * data[pos + 7]:
+                return None
+            height, width = unpack_from(">HH", data, pos + 3)
+            return width, height
+        pos += length
+    return None
+
+
+def _tiff_dimensions(data: bytes) -> tuple[int, int] | None:
+    """ImageWidth and ImageLength in the first IFD, each a single inline SHORT or LONG."""
+
+    if len(data) < 8:
+        return None
+    order = "<" if data[:2] == b"II" else ">"
+    offset, = unpack_from(order + "I", data, 4)
+    if offset < 8 or offset + 2 > len(data):
+        return None
+    count, = unpack_from(order + "H", data, offset)
+    end = offset + 2 + 12 * count
+    if end + 4 > len(data):  # including the next-IFD offset
+        return None
+    sizes: dict[int, int] = {}
+    for pos in range(offset + 2, end, 12):
+        tag, kind, entries = unpack_from(order + "HHI", data, pos)
+        if tag in (256, 257):
+            if entries != 1 or kind not in (3, 4) or tag in sizes:
+                return None
+            sizes[tag], = unpack_from(order + ("H" if kind == 3 else "I"), data, pos + 8)
+    return (sizes[256], sizes[257]) if len(sizes) == 2 else None
+
+
+def _image_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Read raster header dimensions in pixels, without decoding pixels or applying EXIF rotation."""
+
+    fmt = _sniff_image(data)
+    if fmt == "png" and len(data) >= 33:
+        # Hancom keeps the IHDR dimensions even with a bad CRC (flip_picture_both_ways.hwpx).
+        if data[8:16] != b"\x00\x00\x00\rIHDR":
+            return None
+        width, height = unpack_from(">II", data, 16)
+        if max(width, height) >= 2**31:
+            return None
+    elif fmt == "gif" and len(data) >= 13:  # logical screen, not an individual frame
+        width, height = unpack_from("<HH", data, 6)
+    elif fmt == "bmp" and len(data) >= 18:
+        dib, = unpack_from("<I", data, 14)
+        if len(data) < 14 + dib:
+            return None
+        if dib == 12:  # BITMAPCOREHEADER
+            width, height = unpack_from("<HH", data, 18)
+        elif dib in (40, 52, 56, 64, 108, 124):
+            width, height = unpack_from("<ii", data, 18)
+            height = abs(height)  # top-down bitmap
+        else:
+            return None
+    elif fmt in ("jpeg", "tiff"):
+        size = _jpeg_dimensions(data) if fmt == "jpeg" else _tiff_dimensions(data)
+        if size is None:
+            return None
+        width, height = size
+    else:
+        return None
+    return (width, height) if width > 0 and height > 0 else None
+
+
+def _embedded_image_dimensions(root: Any, item_id: str) -> tuple[int, int] | None:
+    """Look up an existing paragraph's image in its own package, including manifest-only items."""
+
+    doc = _document_view(root)
+    if doc is None:
+        return None
+    item = _find_binary_item(doc, item_id)
+    if item is None or not item.bin_data_path:
+        return None
+    package = doc._package
+    path = item.bin_data_path
+    if not package.has_part(path):
+        path = resolve_part_name(package.main_content.full_path, path, known_parts=package.part_names())
+    # add_image also accepts bytearray and memoryview, retained as given until save.
+    return _image_dimensions(bytes(package.read(path))) if package.has_part(path) else None
+
+
+def _aspect_size(
+    dimensions: tuple[int, int] | None, width: int | None, height: int | None,
+) -> tuple[int, int]:
+    if width == 0 or height == 0:
+        raise HwpxValueError(
+            "keep_aspect=True needs a positive width or height",
+            code="media-picture-aspect",
+            context={"reason": "zero-size"},
+            suggestion="Give a dimension of at least 1 HWPUNIT, or omit both dimensions.",
+        )
+    if width is not None and height is not None:
+        raise HwpxValueError(
+            "keep_aspect=True cannot take both width and height",
+            code="media-picture-aspect",
+            context={"reason": "both-sizes"},
+            suggestion="Give only one dimension, or omit keep_aspect to set both.",
+        )
+    if dimensions is None:
+        raise HwpxValueError(
+            "keep_aspect=True needs readable image dimensions",
+            code="media-picture-aspect",
+            context={"reason": "unreadable"},
+            suggestion="Use a PNG, JPEG, GIF, BMP or TIFF image, or give both dimensions without keep_aspect.",
+        )
+    if width is None and height is None:
+        width = 14400
+    return keep_ratio(dimensions, width, height)
 
 
 def check_image(image_data: Any, image_format: Any) -> str:
@@ -172,6 +306,19 @@ def _bin_data_stem(value: Any) -> str | None:
 _INLINE_PICTURE_ALIGNMENT = {"LEFT": "LEFT", "CENTER": "CENTER", "RIGHT": "RIGHT"}
 
 
+def _validate_picture_style(
+    alignment: object, brightness: int, contrast: int, effect: str, alpha: int,
+    line_width_mm: float, line_color: str | None,
+) -> int:
+    """Check picture options before resolving size and return the border width in HWPUNIT."""
+    validate_picture_align(alignment)
+    validate_picture_image(brightness, contrast, effect, alpha)
+    line_width = line_width_units(line_width_mm)
+    if line_color is not None:
+        normalize_color(line_color)
+    return line_width
+
+
 def add_picture(
     doc: "HwpxDocument",
     image_data: bytes,
@@ -182,6 +329,7 @@ def add_picture(
     height: int | None = None,
     width_mm: float | None = None,
     height_mm: float | None = None,
+    keep_aspect: bool = False,
     alignment: str | None = None,
     brightness: int = 0,
     contrast: int = 0,
@@ -204,20 +352,23 @@ def add_picture(
 
     align = alignment
     check_image(image_data, image_format)
-    validate_picture_align(align)  # before anything is stored: Hancom reads an unknown one as LEFT
-    validate_picture_image(brightness, contrast, effect, alpha)  # ... and draws no other adjustment
-    line_width_units(line_width_mm)  # a width in mm from 0, checked before anything is stored too
-    if line_color is not None:
-        normalize_color(line_color)
-    resolved_width = width
-    if resolved_width is None:
-        resolved_width = _mm_to_hwp_units(width_mm) if width_mm is not None else 14400
-    validate_shape_size(resolved_width, 0)  # validate before aspect-ratio arithmetic too
+    _validate_picture_style(align, brightness, contrast, effect, alpha, line_width_mm, line_color)
+    if width is None and width_mm is not None:
+        width = _mm_to_hwp_units(width_mm)
+    if width is not None:
+        validate_shape_size(width, 0)  # validate before aspect-ratio arithmetic too
+    if height is None and height_mm is not None:
+        height = _mm_to_hwp_units(height_mm)
 
-    resolved_height = height
-    if resolved_height is None:
-        if height_mm is not None:
-            resolved_height = _mm_to_hwp_units(height_mm)
+    square_fallback = False
+    if keep_aspect:
+        if height is not None:
+            validate_shape_size(0, height)
+        resolved_width, resolved_height = _aspect_size(_image_dimensions(bytes(image_data)), width, height)
+    else:
+        resolved_width = width if width is not None else 14400
+        if height is not None:
+            resolved_height = height
         else:
             dimensions = _png_dimensions(image_data)
             if dimensions is not None:
@@ -225,6 +376,7 @@ def add_picture(
                 resolved_height = round(resolved_width * source_height / source_width)
             else:
                 resolved_height = resolved_width
+                square_fallback = True
     validate_shape_size(resolved_width, resolved_height)  # before anything is stored too
     validate_picture_crop(crop, resolved_width, resolved_height)
     validate_picture_effects(shadow, glow, soft_edge, reflection)
@@ -243,6 +395,15 @@ def add_picture(
     )
     stored: BinaryItem | None = None
     try:
+        if square_fallback:
+            # include_run=False left any caller-supplied run attributes unchecked.
+            if run_attributes or char_pr_id_ref is not None:
+                paragraph._make_run_for_object(run_attributes, char_pr_id_ref=char_pr_id_ref)
+            warnings.warn(
+                "add_picture: height omitted, using the width as height. "
+                "Pass keep_aspect=True for a readable raster image or set height explicitly.",
+                UserWarning, stacklevel=5,
+            )
         # Call the local primitive directly rather than `doc.add_image` — that
         # facade name moved in 6.0 (design table row 33), and going through it
         # would fire a DeprecationWarning on every `add_picture` call even though

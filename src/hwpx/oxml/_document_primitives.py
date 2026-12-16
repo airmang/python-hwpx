@@ -799,6 +799,20 @@ def _is_tab_control_element(node: ET.Element) -> bool:
     return tag_local_name(node.tag) == "ctrl" and (node.get("id") or "").lower() == "tab"
 
 
+def _run_text_mark(node: ET.Element) -> "str | None":
+    """The character a child of ``hp:run`` written beside ``hp:t`` reads as in ``paragraph.text``:
+    ``"\t"`` for ``hp:tab`` or a tab ``hp:ctrl``, ``"\n"`` for ``hp:lineBreak``, ``None`` for anything
+    else. Hancom writes both inside ``hp:t``; the schema also allows them here (DEV-017) and other
+    writers put them here, so every reading and every offset counts them the same way (#1000)."""
+
+    name = tag_local_name(node.tag)
+    if name == "tab" or _is_tab_control_element(node):
+        return "\t"
+    if name == "lineBreak":
+        return "\n"
+    return None
+
+
 #: U+00A0 (NO-BREAK SPACE) -> hp:nbSpace, U+3000 (IDEOGRAPHIC SPACE) -> hp:fwSpace,
 #: written only when asked for (``add_run(expand_special_characters=True)``).
 #: Real corpus (error__20230818__test.hwpx, error__20251107__test.hwpx,
@@ -1970,3 +1984,18 @@ def _default_sublist_attributes() -> dict[str, str]:
         "hasTextRef": "0",
         "hasNumRef": "0",
     }
+
+
+def _header_missing(*, state: bool = False) -> Exception:
+    """The error for a document without a ``header.xml`` part: a ``ValueError`` too, or with *state* the
+    ``HwpxStateError`` the font and tab paths have always raised."""
+
+    from ..errors import HwpxStateError, HwpxValueError
+
+    if state:
+        return HwpxStateError("document does not contain any headers", code="document-header-missing")
+    return HwpxValueError(
+        "document does not contain any headers",
+        code="document-header-missing",
+        suggestion="Check that this is an intact HWPX package.",
+    )

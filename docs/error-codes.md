@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 418 | 11 |
+| 개수 | 419 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -206,6 +206,7 @@ except HwpxError as exc:
 | `media-item-id-taken` | 그 이진 항목 id 가 이미 쓰이고 있다. |
 | `media-item-in-use` | 지우려는 이진 항목을 문서가 아직 가리킨다(그림·채우기·동영상·OLE 등). force=True 로만 지운다. |
 | `media-owner-paragraph-missing` | 교체한 그림 요소가 소속 문단을 찾지 못했다(방어적 분기). |
+| `media-picture-aspect` | add_picture에 keep_aspect=True로 준 너비나 높이가 0이거나(mm 환산 포함, zero-size), 두 치수를 모두 주었거나(both-sizes), 원본 픽셀 크기를 읽을 수 없다(unreadable). |
 | `media-picture-not-found` | picture_index 번째 그림이 없다(binaryItemIDRef 로 고른 경우 그 안에서). |
 
 ### `note-*`
@@ -613,7 +614,7 @@ except HwpxError as exc:
 | `toc-command-unknown` | 차례가 몇 수준을 모으는지(ContentsLevel) 적혀 있지 않아 항목을 다시 만들 수 없다. |
 | `toc-leader-value` | 차례 쪽 번호 앞 채움(leader)이 탭 채움 이름(NONE·SOLID·DOT·DASH …) 밖이다. |
 | `toc-levels-value` | 차례 수준(levels)이 1~10의 int 가 아니거나 title·hyperlink 형식이 틀렸다. |
-| `toc-lists-unmeasured` | 차례에 모을 것의 조합(lists·styles)이 한/글에서 재 보지 않은 것이다(개요도 스타일도 없음, 스타일과 표·그림·수식 차례 함께). |
+| `toc-lists-unmeasured` | lists와 styles가 모두 비었거나, 제목 차례 없이 수식을 요청했거나, 스타일과 표·그림·수식 차례를 함께 요청했다. 표·그림 차례만 만들 때 add_native_toc에 제목 문단(headings)을 직접 준 경우도 포함한다. |
 | `toc-lists-value` | 차례에 모을 것(lists)이 이름의 나열이 아니거나 headings·tables·pictures·equations 밖의 이름이 있다. |
 | `toc-no-headings` | 차례에 넣을 개요 문단(수준 1~levels)이나 모을 스타일의 문단이 문서에 없다. |
 | `toc-place-value` | 차례를 넣을 구역(section)이나 자리(index)가 int 가 아니거나 그 문서·구역의 범위 밖이다. |

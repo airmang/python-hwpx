@@ -9,7 +9,8 @@ a few scripts at more sizes.
 
 Widths: at the three sizes the measurer has the rules for, it must give exactly
 the width Hangul saved, or leave the script to the estimate; which scripts are
-left is pinned. Heights: an equation of one line must get the height Hangul
+left is pinned. The HYhwpEQ size sweep also checks plain rows at ten further sizes.
+Heights: an equation of one line must get the height Hangul
 saves for one line at every size measured. Taller equations and baselines are
 checked in ``test_equation_height_hancom_2024_saved.py``.
 """
@@ -21,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from hwpx.document import HwpxDocument
-from hwpx.equation.measure import _measure, _stored_width, measure_equation
+from hwpx.equation.measure import _measure, _SavedBox, _stored_width, measure_equation
 
 DATA = Path(__file__).parent / "data" / "equation_hancom_2024_followup_boxes.json"
 EQUATIONS = json.loads(DATA.read_text(encoding="utf-8"))["equations"]
@@ -70,6 +71,39 @@ def test_only_the_listed_scripts_are_left_to_the_estimate() -> None:
         script for script, font, base_unit, _box in _rows(BASE_UNITS) if _stored_width(script, base_unit, font) is None
     }
     assert left == LEFT_TO_THE_ESTIMATE
+
+
+@pytest.mark.parametrize("script", ["a", "W", "omega", "f circ f", "12345"])
+def test_hyhwpeq_advances_across_the_size_sweep(script: str) -> None:
+    boxes = next(item["HYhwpEQ"] for item in EQUATIONS if item["script"] == script)
+    for unit, box in boxes.items():
+        size = int(unit)
+        assert _stored_width(script, size, "HYhwpEQ") == box[0], (script, unit)
+        assert _measure(script, size, "HYhwpEQ") == tuple(box), (script, unit)
+
+
+def test_extra_sizes_compose_measured_glyphs_only() -> None:
+    """Hangul measured ``a``, ``W``, ``omega``, ``f circ f`` and ``12345`` directly.
+
+    The widths of ``W {a} omega`` and ``54 {} 321`` are inferred by adding glyph advances from those measurements.
+    """
+    boxes = {item["script"]: item["HYhwpEQ"]["2400"][0] for item in EQUATIONS if "2400" in item["HYhwpEQ"]}
+    assert _stored_width("W {a} omega", 2400, "HYhwpEQ") == boxes["W"] + boxes["a"] + boxes["omega"]
+    assert _stored_width("54 {} 321", 2400, "HYhwpEQ") == boxes["12345"]
+    for script in ("a x", "a ^ {a}", "{a} over {a}", "rm a", "{}"):
+        assert _stored_width(script, 2400, "HYhwpEQ") is None
+    assert _stored_width("a", 2300, "HYhwpEQ") is None
+    assert _stored_width("a", 2400, "HancomEQN") is None
+    assert _stored_width("a", 2400, "Batang") is None
+
+
+def test_issue_973_script_sizes_and_boxes() -> None:
+    # The reporter's truncated script sizes and 96 dpi COM boxes are separate checks.
+    box = _SavedBox("HYhwpEQ", 1100, [])
+    assert [box._size(level) for level in range(4)] == [1100, 748, 508, 345]
+    assert [_SavedBox("HYhwpEQ", size, [])._logical(0) for size in (375, 525, 825, 1125)] == [4, 6, 10, 14]
+    assert _measure("x ^ {x ^ {0}}", 1100, "HYhwpEQ")[:2] == (1275, 1523)
+    assert _measure("x _ {x _ {0}}", 1100, "HYhwpEQ")[:2] == (1275, 1559)
 
 
 def test_one_line_is_as_high_as_hangul_saves_it_at_every_size() -> None:
