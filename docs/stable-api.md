@@ -625,6 +625,23 @@ OLE·수식 등, 뒤집고 돌린 높이 0 선을 다시 뒤집기, 비스듬한
 묶음 구성원 하나만 돌리거나 뒤집는 것은 `shape-group-member-unsupported`로 거부합니다(묶음 전체를 다룬다). 각도 0으로
 되돌리는 것은 언제나 됩니다.
 
+그림을 넣을 때 `doc.add_picture(data, "jpg", width=8000, keep_aspect=True)`나
+`paragraph.add_picture(item_id, height=2000, keep_aspect=True)`로 원본 픽셀 비율을 지킵니다.
+400×100 픽셀 그림이라면 두 호출 모두 8000×2000 HWPUNIT로 넣습니다. PNG·JPEG·GIF·BMP·TIFF의
+픽셀 크기를 쓰며 EXIF 회전은 적용하지 않습니다. 문서에서는 `width_mm`이나 `height_mm`도 쓸 수 있습니다.
+두 경로 모두 `width`나 `height`에 `None`을 주면 해당 치수를 생략한 것으로 봅니다.
+두 치수를 생략하면 너비 14400을 기준으로 삼습니다. 다음 경우에는 `HwpxValueError`(`media-picture-aspect`)를
+내며, `context["reason"]`으로 원인을 구분할 수 있습니다.
+
+- `"zero-size"`는 입력한 너비나 높이가 0일 때입니다. mm를 HWPUNIT로 환산해 반올림한 값이 0인 경우도 포함합니다.
+- `"both-sizes"`는 너비와 높이를 모두 지정했을 때입니다.
+- `"unreadable"`은 원본 픽셀 크기를 읽을 수 없을 때입니다.
+
+기본값 `keep_aspect=False`에서 높이를 생략하면 `doc.add_picture`는 PNG의 비율을 따르고, PNG 크기를
+읽지 못하면 너비를 높이로 쓰면서 `UserWarning`을 냅니다. `Paragraph.add_picture`는 기본 높이 14400을
+쓰고, 원본 크기를 읽을 수 있고 비율이 달라질 때만 경고합니다. 너비나 높이 중 한쪽이라도
+원본 비율로 계산해 반올림한 값과 일치하면 경고하지 않습니다.
+
 `InlineObject.width`/`height`/`resize(width=None, height=None)`와 `Shape.resize`는 하나만 주면
 가로세로 비율을 지킵니다. `width`·`height`는 `resize`가 받는 것과 같은 개체 자신의(돌리기 전) 크기라
 `obj.resize(obj.width, obj.height)`는 어떤 개체에서도 아무것도 바꾸지 않습니다(돈 개체는 `curSz`, 0인 축은 `orgSz`;

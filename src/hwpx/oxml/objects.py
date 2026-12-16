@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence, cast
+import warnings
 import xml.etree.ElementTree as ET
+from typing import TYPE_CHECKING, Sequence, cast
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
@@ -961,12 +962,20 @@ def _paragraph_insert_shape_element(
     return HwpxOxmlShape(element, self)
 
 
+class _DefaultPictureSize(int):
+    """Distinguish omission from an explicit 14400 while keeping the 7.x int defaults."""
+
+
+_DEFAULT_PICTURE_SIZE = _DefaultPictureSize(14400)
+
+
 def _paragraph_add_picture(
     self: "HwpxOxmlParagraph",
     item_id: "str | BinaryItem",
     *,
-    width: int = 14400,
-    height: int = 14400,
+    width: int | None = _DEFAULT_PICTURE_SIZE,
+    height: int | None = _DEFAULT_PICTURE_SIZE,
+    keep_aspect: bool = False,
     alignment: "Alignment | str | None" = None,
     treat_as_char: bool = True,
     pos_overrides: dict[str, str | int] | None = None,
@@ -987,6 +996,13 @@ def _paragraph_add_picture(
 ) -> HwpxOxmlPicture:
     """Insert a corpus-shaped ``<hp:pic>`` showing the embedded image *item_id* (the
     :class:`~hwpx.objects.BinaryItem` ``doc.media.add_image`` returns, or its id).
+
+    With ``keep_aspect=True``, give a width or a height to scale the embedded PNG, JPEG, GIF, BMP or TIFF
+    by its pixel ratio (default width 14400). Passing both dimensions, specifying a zero size or using
+    an image with unreadable dimensions raises ``HwpxValueError`` (``media-picture-aspect``).
+    Otherwise an omitted height stays 14400, with a
+    ``UserWarning`` if that changes the image's known aspect ratio. Passing ``None`` for either
+    dimension is the same as omitting it.
 
     *alignment* (``LEFT``, ``CENTER``, ``RIGHT``, ``INSIDE``, ``OUTSIDE``, any case) is the picture's
     ``hp:pos/@horzAlign``. With ``treat_as_char=False`` and ``pos_overrides`` the picture is placed as a
@@ -1010,6 +1026,7 @@ def _paragraph_add_picture(
     is added.
     """
 
+    from .._document.media import _aspect_size, _embedded_image_dimensions, _validate_picture_style
     from ._paragraph_text_edit import require_in_document
 
     require_in_document(self, caller="add_picture")  # before the image goes into the package
@@ -1024,8 +1041,26 @@ def _paragraph_add_picture(
             suggestion="Pass treat_as_char=False with pos_overrides, or drop pos_overrides.",
         )
 
+    image_id = str(item_id)
+    if width is _DEFAULT_PICTURE_SIZE:
+        width = None
+    if height is _DEFAULT_PICTURE_SIZE:
+        height = None
+    use_default_height = not keep_aspect and height is None
+    if keep_aspect:
+        line_width = _validate_picture_style(
+            alignment, brightness, contrast, effect, alpha, line_width_mm, line_color,
+        )
+        validate_shape_size(width if width is not None else 0, height if height is not None else 0)
+        dimensions = _embedded_image_dimensions(self.section.document, image_id)
+        width, height = _aspect_size(dimensions, width, height)
+    else:
+        width = 14400 if width is None else width
+        height = 14400 if height is None else height
+        line_width = line_width_units(line_width_mm)
+
     element = _create_picture_element(  # checked before its run is added
-        str(item_id),
+        image_id,
         width,
         height,
         ids=self.section._ids,
@@ -1038,19 +1073,28 @@ def _paragraph_add_picture(
         effect=effect,
         alpha=alpha,
         line_color=line_color,
-        line_width=line_width_units(line_width_mm),
+        line_width=line_width,
         crop=crop,
         shadow=shadow,
         glow=glow,
         soft_edge=soft_edge,
         reflection=reflection,
     )
-    run = self._create_run_for_object(
-        run_attributes,
-        char_pr_id_ref=char_pr_id_ref,
-    )
+    run = self._make_run_for_object(run_attributes, char_pr_id_ref=char_pr_id_ref)
     if type(element) is not type(run):
         element = LET.fromstring(ET.tostring(element, encoding="utf-8"))
+    if use_default_height:
+        dimensions = _embedded_image_dimensions(self.section.document, image_id)
+        # Either side may have been rounded to the nearest HWPUNIT by keep_aspect.
+        if (dimensions is not None
+                and keep_ratio(dimensions, width, None)[1] != height
+                and keep_ratio(dimensions, None, height)[0] != width):
+            warnings.warn(
+                "add_picture: default height 14400 changes the image's aspect ratio. "
+                "Pass keep_aspect=True or set height explicitly.",
+                UserWarning, stacklevel=4,
+            )
+    self._attach_object_run(run)
     run.append(element)
     stack_new_object(element, self.section)
     if not pos_overrides:  # placed by its caller otherwise

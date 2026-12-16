@@ -846,6 +846,8 @@
 {"date": "2026-12-12", "version": "7.3.1", "kind": "additive", "change": "doc.tables.fix_page_overflow: 인자 생김 scope", "reason": "doc.save()는 표를 바꾸지 않고 경고만 하므로, 이번 편집으로 쪽을 넘게 된 표만 고치는 fix_page_overflow(scope=\"edited\") (받은 문서에서 원래 잘리던 표는 보존)"}
 {"date": "2026-12-12", "version": "7.3.1", "kind": "additive", "change": "model.Paragraph.merge_with_next: 계약에 생김", "reason": "문단 경계를 옮길 때 선택 범위와 필드의 대상을 보존하는 두 문단 편집 메서드를 추가한다."}
 {"date": "2026-12-12", "version": "7.3.1", "kind": "additive", "change": "model.Paragraph.split_at: 계약에 생김", "reason": "문단 경계를 옮길 때 선택 범위와 필드의 대상을 보존하는 두 문단 편집 메서드를 추가한다."}
+{"date": "2026-12-13", "version": "7.3.1", "kind": "additive", "change": "doc.add_picture: 인자 생김 keep_aspect", "reason": "#989: 문서와 문단의 add_picture에 원본 픽셀 비율로 한쪽 크기를 계산하는 keep_aspect 선택 인자를 더한다"}
+{"date": "2026-12-13", "version": "7.3.1", "kind": "additive", "change": "model.Paragraph.add_picture: 인자 생김 keep_aspect", "reason": "#989: 문서와 문단의 add_picture에 원본 픽셀 비율로 한쪽 크기를 계산하는 keep_aspect 선택 인자를 더한다"}
 {"date": "2026-12-13", "version": "7.3.1", "kind": "additive", "change": "hwpx.body_patch.apply_body_ops: 생김", "reason": "automation이 모듈 경로로 가져다 쓰는 core 이름 92개를 계약에 올린다(실제 쓰는 이름만, 모듈 전체는 아님). 점검 H1, 사용자 결정 2026-12-13"}
 {"date": "2026-12-13", "version": "7.3.1", "kind": "additive", "change": "hwpx.body_patch.direct_paragraph_spans: 생김", "reason": "automation이 모듈 경로로 가져다 쓰는 core 이름 92개를 계약에 올린다(실제 쓰는 이름만, 모듈 전체는 아님). 점검 H1, 사용자 결정 2026-12-13"}
 {"date": "2026-12-13", "version": "7.3.1", "kind": "additive", "change": "hwpx.body_patch.recolor_runs_by_color: 생김", "reason": "automation이 모듈 경로로 가져다 쓰는 core 이름 92개를 계약에 올린다(실제 쓰는 이름만, 모듈 전체는 아님). 점검 H1, 사용자 결정 2026-12-13"}

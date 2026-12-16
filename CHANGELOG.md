@@ -12,6 +12,13 @@
   갱신만 요청한다. 문서를 열 때 자동으로 채워지는지 확인되지 않았다(#961).
 - `Paragraph.split_at(offset)`으로 문단을 나누고 `Paragraph.merge_with_next()`로 다음 문단과 합친다.
   메모와 책갈피의 표시 순서를 보존하고, 표시의 짝이 깨지는 경계에서는 편집 전에 멈춘다.
+- `doc.add_picture`와 `Paragraph.add_picture`에 `keep_aspect=True`를 주면 PNG·JPEG·GIF·BMP·TIFF 그림의 원본 비율을
+  지킨다(#989). 너비나 높이 중 하나를 주면 나머지를 계산하고, 둘 다 생략하면 너비 14400을 쓴다.
+  두 치수를 모두 주거나, 원본 픽셀 크기를 읽을 수 없거나, 너비나 높이가 0이면 `HwpxValueError`(`media-picture-aspect`)를 낸다.
+  `context["reason"]`은 각각 `both-sizes`, `unreadable`, `zero-size`다. mm를 HWPUNIT로 환산한 값이 0이어도 `zero-size`다.
+  이 옵션을 생략하면 그림 크기는 전과 같다. 높이를 생략해 문서에서 너비를 높이로 쓰거나 문단에서 기본 높이 14400으로
+  원본 비율이 달라지면 `UserWarning`을 낸다.
+  `Paragraph.add_picture`는 전에는 `width`나 `height`에 `None`을 주면 거부했지만 이제는 해당 치수를 생략한 것으로 본다.
 - `doc.tables.fix_page_overflow(scope="edited")`: 문서를 읽은 뒤의 편집으로 쪽을 넘게 된 표만 흐르게 고친다
   (`treat_as_char = False`, `page_split = "CELL"`). 받은 문서에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다. 기준은 처음 읽은
   파일이라 중간에 저장하거나 `to_bytes()`로 미리 봤어도 같다. 표는 구역과 `id`로 맞춘다. 기본 `scope="all"`은 전처럼 문서의 모든
