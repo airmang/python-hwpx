@@ -130,3 +130,56 @@ def test_a_caret_in_a_cell_that_is_there_stays() -> None:
         assert before.list_id_ref == 1
         reopened = HwpxDocument.open(doc.to_bytes())
         assert reopened.caret == before
+
+
+def _with_caret(data: bytes, paragraph: int) -> bytes:
+    """*data* with its caret pointing at body paragraph *paragraph*, written as another program would."""
+
+    import io
+    import re
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            payload = source.read(info.filename)
+            if info.filename == "settings.xml":
+                payload, count = re.subn(rb'paraIDRef="\d+"', b'paraIDRef="%d"' % paragraph, payload)
+                assert count == 1
+            target.writestr(info, payload)
+    return out.getvalue()
+
+
+def _settings(data: bytes) -> bytes:
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return archive.read("settings.xml")
+
+
+def test_a_caret_that_pointed_at_nothing_when_read_is_kept_by_a_save() -> None:
+    # Files other programs write carry such carets; a save without an edit keeps settings.xml byte for byte,
+    # and so does an edit that leaves the caret alone.
+    with HwpxDocument.new() as doc:
+        doc.add_paragraph("하나")
+        source = _with_caret(doc.to_bytes(), 40)
+    with HwpxDocument.open(source) as doc:
+        assert _settings(doc.to_bytes()) == _settings(source)
+        doc.add_paragraph("둘")
+        assert _settings(doc.to_bytes()) == _settings(source)
+        doc.paragraphs[-1].remove()
+        assert _settings(doc.to_bytes()) == _settings(source)
+
+
+def test_a_caret_set_after_reading_a_dangling_one_is_still_fixed_when_its_paragraph_goes() -> None:
+    with HwpxDocument.new() as doc:
+        doc.add_paragraph("하나")
+        doc.add_paragraph("둘")
+        doc.add_paragraph("셋")
+        source = _with_caret(doc.to_bytes(), 40)
+    with HwpxDocument.open(source) as doc:
+        doc.set_caret(doc.paragraphs[2], 0)
+        doc.paragraphs[2].remove()
+        caret = HwpxDocument.open(doc.to_bytes()).caret
+        assert (caret.list_id_ref, caret.para_id_ref, caret.pos) == (0, 0, 16)

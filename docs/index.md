@@ -29,6 +29,11 @@ corpus-metrics
 adoption-metrics
 support-matrix
 stable-api
+golden-api
+error-codes
+known-traps
+text-extraction-rules
+comparison-python-docx
 migration-7.0
 migration-6.0
 migration-5.0

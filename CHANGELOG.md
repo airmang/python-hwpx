@@ -6,6 +6,12 @@
 
 ### 더함
 
+- 개요 문단이 없어도 `doc.refs.add_table_of_contents(lists=("tables",))`로 표 차례를 만들 수 있다.
+  그림만 모으려면 `("pictures",)`, 둘 다 모으려면 `("tables", "pictures")`를 쓴다. 새 차례에는 항목을
+  비워 두고 한/글에 갱신을 요청한다. 이 세 경우에 `toc.rebuild()`는 기존 항목과 쪽 번호를 보존하고
+  갱신만 요청한다. 문서를 열 때 자동으로 채워지는지 확인되지 않았다(#961).
+- `Paragraph.split_at(offset)`으로 문단을 나누고 `Paragraph.merge_with_next()`로 다음 문단과 합친다.
+  메모와 책갈피의 표시 순서를 보존하고, 표시의 짝이 깨지는 경계에서는 편집 전에 멈춘다.
 - `doc.add_picture`와 `Paragraph.add_picture`에 `keep_aspect=True`를 주면 PNG·JPEG·GIF·BMP·TIFF 그림의 원본 비율을
   지킨다(#989). 너비나 높이 중 하나를 주면 나머지를 계산하고, 둘 다 생략하면 너비 14400을 쓴다.
   두 치수를 모두 주거나, 원본 픽셀 크기를 읽을 수 없거나, 너비나 높이가 0이면 `HwpxValueError`(`media-picture-aspect`)를 낸다.
@@ -13,8 +19,6 @@
   이 옵션을 생략하면 그림 크기는 전과 같다. 높이를 생략해 문서에서 너비를 높이로 쓰거나 문단에서 기본 높이 14400으로
   원본 비율이 달라지면 `UserWarning`을 낸다.
   `Paragraph.add_picture`는 전에는 `width`나 `height`에 `None`을 주면 거부했지만 이제는 해당 치수를 생략한 것으로 본다.
-- `Paragraph.split_at(offset)`으로 문단을 나누고 `Paragraph.merge_with_next()`로 다음 문단과 합친다.
-  메모와 책갈피의 표시 순서를 보존하고, 표시의 짝이 깨지는 경계에서는 편집 전에 멈춘다.
 - `doc.tables.fix_page_overflow(scope="edited")`: 문서를 읽은 뒤의 편집으로 쪽을 넘게 된 표만 흐르게 고친다
   (`treat_as_char = False`, `page_split = "CELL"`). 받은 문서에서 이미 잘리던 표는 더 높아졌어도 그대로 둔다. 기준은 처음 읽은
   파일이라 중간에 저장하거나 `to_bytes()`로 미리 봤어도 같다. 표는 구역과 `id`로 맞춘다. 기본 `scope="all"`은 전처럼 문서의 모든
@@ -45,6 +49,12 @@
 
 ### 바뀜
 
+- `python-hwpx-automation`이 모듈 경로로 가져다 쓰는 core 이름 92개(29개 모듈: `hwpx.table_patch`,
+  `hwpx.tools.template_analyzer`, `hwpx.form_fit.measure`, `hwpx.mutation_report`, `hwpx.body_patch` 등)를 공개 표면
+  잠금의 `module` 층에 올렸다. 동작은 그대로이고, 이 이름들의 서명이 7.x 동안 바뀌지 않는다는 약속이 생겼다. 모듈 전체가
+  아니라 실제 쓰이는 이름만이다(`docs/stable-api.md` 「응용 계층이 모듈 경로로 쓰는 이름」). 공개 이름을 구현 모듈 경로로
+  가져오는 길 29개(`hwpx.document.HwpxDocument`, `hwpx.oxml.HwpxOxmlParagraph` 등)는 "공개 이름과 같은 객체"라는 약속으로
+  잠갔다.
 - 수식 상자 너비(`measure_equation`, `estimate_equation_size`, `add_equation`)가 한/글 2024가 스스로 저장하는 너비와 같다
   (#957, #952, #953). 글자 크기 10·11·12pt, 글꼴 `HancomEQN`·`HYhwpEQ`에서 글자·그리스 문자·연산자·함수 이름·괄호·
   `LEFT`…`RIGHT`·분수·제곱근·첨자(두 단계)·극한·합·적분·글자 장식으로 된 수식이 대상이고, 한/글 2024가 저장한 수식 1,805개를
@@ -103,7 +113,11 @@
   (13.0.0.653)로 재어 넣었다. 기존 측정에 쓴 수식 1,465개를 두 크기, 두 글꼴로 다시 재어 견주니 규칙이 다루는 5,736개는
   너비가 모두 같고(124개는 전처럼 추정), 높이까지 계산하는 5,654개 가운데 5,590개가 같고 나머지는 1~8 HWPUNIT 차이다.
   기준선은 한/글 값이거나 1 차이다. `measure_equation`은 기본 글꼴 `HancomEQN`의 상자를 주므로, 9pt `95%`는 1650
-  (`HYhwpEQ`의 값)이 아니라 1575다. 그 밖의 크기(7pt, 13pt 이상 등)는 전과 같은 추정이다. 공개 API 형태는 그대로다.
+  (`HYhwpEQ`의 값)이 아니라 1575다. 공개 API 형태는 그대로다.
+- `HYhwpEQ`의 5·6·7·13·14·15·16·18·20·24pt에서 `a`, `W`, `omega`, `f circ f`, `12345`의 너비를
+  한/글 2024 저장본에서 직접 쟀다(#973). 24pt에서 `f circ f`의 너비는 5622, `12345`는 6000 HWPUNIT이다.
+  `a`, `W`, `omega`, `f`, `circ`, 숫자(0~9)의 다른 한 줄 조합은 이 측정값에서 구한 글자 폭과 간격을 더해 너비를 계산한다.
+  이 크기에서 다른 글자나 첨자·분수가 섞이면 전처럼 수식 전체의 너비를 추정한다. `HancomEQN`도 이 크기에서는 계속 너비를 추정한다.
 - 첨자·분수·근호·극한·합·적분이 든 수식 상자의 높이와 기준선이 한/글 2024가 저장하는 값과 같다(#973). 너비를 한/글 값으로
   내는 수식(글자 크기 10·11·12pt, 두 글꼴)이 대상이고, 한/글 2024가 저장한 상자 8,421개와 견주어 높이는 8,345개가 같고
   나머지는 1~9 HWPUNIT 차이다(첨자 든 근호 5~9, 그 밖은 1~2). 기준선은 8,369개가 같고 나머지는 1 작다. 전에는 추정이어서
@@ -156,6 +170,15 @@
 
 ### 문서
 
+- `docs/stable-api.md`에 「7.x 버전 정책」을 적었다: 7.x는 더하기만 하고(이름 삭제·동작 변경은 8.0), minor는 묶어서 내며,
+  확신이 없는 기능은 `hwpx.experimental`에 먼저 둔다.
+- `docs/api_reference.md`를 공개 표면 락(`tests/data/public_surface.json`)에서 생성한다
+  (`scripts/generate_api_reference.py`). 손으로 쓰던 참조는 7.0에서 지운 이름(`get_table_map`, `add_line`,
+  `remove_paragraph` 등)과 밑줄 이름을 싣고 있었고, 락에 있는 모델 멤버 여럿이 빠져 있었다. 이제 락에 있는 이름만, 빠짐없이
+  실리고 설명은 docstring에서 온다. 락과 어긋나면 테스트가 실패한다.
+- 문서 사이트 차례에 `golden-api`, `error-codes`, `known-traps`, `text-extraction-rules`, `comparison-python-docx`를 넣었다.
+- `known-traps.md`에 두 가지를 적었다: `MutationReport.changed_parts`의 기준은 마지막 저장이고, 글에 넣은 제어 문자
+  (`\x0b`, `\x0c`, U+FFFE 등)는 알림 없이 빠진다.
 - `scripts/hancom_com_open_verify.ps1`이 보안 모듈을 `FilePathCheckDLL`로 등록하고 쪽 글을 0쪽부터 읽는다(#945, 제보와 수정
   kyu7002). 전에는 등록이 조용히 실패했고 첫 쪽을 건너뛰어 한 쪽 문서의 글이 비어 나왔다.
 - 지금 동작과 달라진 문서 네 곳을 고쳤다(#945): `.element`로 고친 문단의 줄 캐시를 저장이 지운다는 것
@@ -163,6 +186,20 @@
   (`docs/internals/opc-packaging.md`), 수식의 `ne` 접두 규칙이 들어갔다는 것(`docs/equation-font-boundaries.md`).
 - `merge_cells()`가 행·열을 줄이면 뒤 좌표가 당겨진다는 것과, 원본 격자 좌표를 지금 표의 좌표로 옮기는 방법을
   `docs/usage.md` 예제 33에 예제로 넣었다(#950). 동작은 그대로다.
+
+## [7.3.2] - 2026-12-15
+
+### 고침
+
+- 편집 없이 저장해도 `settings.xml`이 바뀌던 경우를 고쳤다. 다른 프로그램이 만든 파일은 캐럿(`ha:CaretPosition`)이 없는 본문
+  문단을 가리키기도 하는데, 저장할 때마다 이를 본문 처음으로 고쳐 써서 "바꾸지 않고 저장하면 같은 파일"이라는 약속이 깨졌다.
+  이제 읽을 때 이미 그랬던 캐럿은 적힌 대로 둔다(한/글은 어차피 본문 처음에서 연다). 읽은 뒤 `set_caret`으로 둔 캐럿이 문단
+  삭제로 갈 곳을 잃은 경우는 전처럼 본문 처음으로 되돌린다.
+- 코드 없이 `ValueError`만 나던 공개 경로에 오류 코드를 붙였다(여전히 `ValueError`이기도 하다). 병합 칸의 일부에서 시작하거나
+  병합 칸에 걸치는 `table.merge_cells(...)`는 `table-merge-range-invalid`(걸린 병합 칸의 자리를 `context`에 싣는다),
+  `header.xml`이 없는 문서에서 글자 모양·번호·변경 추적을 만들 때는 `document-header-missing`.
+- `dir(hwpx)`가 `Literal`, `dataclass`, `TYPE_CHECKING`, `importlib`, `warnings`처럼 패키지가 내부에서 쓰려고 들여온 이름을
+  보여 주지 않는다. 속성 자체는 그대로다.
 
 ## [7.3.1] - 2026-12-09
 

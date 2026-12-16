@@ -97,7 +97,7 @@ MODULE_NAMES: dict[str, tuple[str, ...] | None] = {
     "hwpx.oxml.section_format": ("PAGE_PORTRAIT", "PAGE_LANDSCAPE"),
     "hwpx.oxml.utils": ("LINE_WIDTHS_MM",),
     "hwpx.oxml.shape_position": ("LINE_WIDTH_UNITS_PER_MM", "line_width_units", "line_width_mm_for_units"),
-    "hwpx.oxml.namespaces": ("HP", "HH", "HC", "HS", "qn", "tag_local_name"),
+    "hwpx.oxml.namespaces": ("HP", "HH", "HC", "HS", "qn", "tag_local_name", "OPF_NS"),
     "hwpx.opc.security": None,
     "hwpx.form_fit": (
         "char_advance",
@@ -117,8 +117,157 @@ MODULE_NAMES: dict[str, tuple[str, ...] | None] = {
         "estimate_equation_size",
         "UnsupportedLatexError",
         "EquationConversionError",
+        "EQEDIT_MATHML_OPERATOR_COMMANDS",
     ),
     "hwpx.errors": None,
+    # python-hwpx-automation 이 모듈 경로로 가져다 쓰는 이름(2026-12, automation main f2000f2 의 src 를 훑은 결과).
+    # 모듈 전체가 아니라 실제 쓰이는 이름만 잠근다: 같은 모듈의 다른 이름은 계약이 아니다.
+    "hwpx.body_patch": ("apply_body_ops", "direct_paragraph_spans", "recolor_runs_by_color", "strip_runs_by_color"),
+    "hwpx.capabilities": ("contract_document", "contract_json_schema"),
+    "hwpx.form_fit.apply": ("fit_cell_text",),
+    "hwpx.form_fit.measure": (
+        "Confidence",
+        "DEFAULT_LINE_SPACING_RATIO",
+        "DEFAULT_SAFETY",
+        "GROSS_ROW_GROWTH_FACTOR",
+        "MIN_LINE_SPACING_RATIO",
+        "MIN_ROW_GROWTH_LINES",
+        "Measurement",
+        "classify_char",
+        "estimate_lines",
+        "glyph_advance_em",
+        "measure",
+    ),
+    "hwpx.form_fit.policy": ("FitMode", "OverflowAction"),
+    "hwpx.form_fit.report": ("FIELD_OVERFLOW", "to_form_report"),
+    "hwpx.layout": ("lint_layout",),
+    "hwpx.mutation_report": (
+        "ChangedPart",
+        "PreservationCounts",
+        "PreservationSummary",
+        "member_diff_bytes",
+        "verification_from_open_safety",
+        "visual_value_from_status",
+    ),
+    "hwpx.oxml.objects": ("wrap_object",),
+    "hwpx.patch": ("paragraph_chunks", "rewrite_package_parts"),
+    "hwpx.plan": ("PlanValidationError", "apply_edit_plan"),
+    "hwpx.quality.rendering": ("EditMask", "RenderBackend", "VisualReport"),
+    "hwpx.table_patch": (
+        "ResolvedCellTarget",
+        "apply_table_ops",
+        "build_grid",
+        "cell_paragraph_spans",
+        "direct_table_cells",
+        "fill_cells",
+        "iter_table_spans",
+        "read_source_bytes",
+        "resolve_cell_target",
+        "section_parts",
+        "strip_trailing_table_captions",
+        "table_summary",
+        "table_text",
+        "verify_fill",
+    ),
+    "hwpx.templates": ("blank_document_bytes",),
+    "hwpx.tools.id_integrity": ("IdIntegrityReport", "check_id_integrity"),
+    "hwpx.tools.idempotence": ("IdempotenceReport", "check_idempotent_pair"),
+    "hwpx.tools.package_reconcile": ("PackageReconcileReport", "reconcile_package_with_document"),
+    "hwpx.tools.package_validator": ("is_editor_open_blocking_issue",),
+    "hwpx.tools.page_guard": ("DocumentMetrics", "collect_metrics", "compare_metrics", "main"),
+    "hwpx.tools.read_fidelity": ("collect_notes", "fontface_maps", "run_span"),
+    "hwpx.tools.redline": ("REDLINE_VERIFY_REPORT_VERSION", "verify_redline"),
+    "hwpx.tools.repair": ("repair_from_recovered", "repair_repack"),
+    "hwpx.tools.template_analyzer": (
+        "CellSummary",
+        "CharPropertySummary",
+        "ColumnWidthSummary",
+        "FontFaceSummary",
+        "HeaderSummary",
+        "RunStyleReference",
+        "SectionLayoutSummary",
+        "TEMPLATE_ANALYSIS_SCHEMA_VERSION",
+        "TableSummary",
+        "TemplateAnalysis",
+        "analyze_template",
+        "extract_template_parts",
+        "main",
+    ),
+    "hwpx.tools.text_extractor": ("AnnotationOptions",),
+    "hwpx.tools.toc_author": ("add_native_toc", "add_page_crossref", "ensure_body_styles_not_collected"),
+    "hwpx.tools.toc_fidelity": ("structural_report", "toc_verify"),
+    "hwpx.tools.validator": ("validate_document",),
+}
+
+#: 공개 이름을 구현 모듈 경로로 가져오는 길. 값은 그 이름의 공개 경로다. 잠그는 것은 "이 경로로 가져와도 같은
+#: 객체다"뿐이고, 멤버와 서명은 공개 경로 쪽 층(top·model·objects·module)이 잠근다.
+#: python-hwpx-automation 이 이 경로로 가져온다(소유 구역마다 허용 모듈을 따로 적는 경계 검사 때문에 모듈 경로를 쓴다).
+MODULE_ALIASES: dict[str, dict[str, str]] = {
+    "hwpx.document": {
+        "HwpxDocument": "hwpx.HwpxDocument",
+    },
+    "hwpx.form_fit.engine": {
+        "FitEngine": "hwpx.form_fit.FitEngine",
+    },
+    "hwpx.form_fit.measure": {
+        "SlotMetrics": "hwpx.form_fit.SlotMetrics",
+        "char_advance": "hwpx.form_fit.char_advance",
+        "estimate_text_width": "hwpx.form_fit.estimate_text_width",
+        "resolve_slot_metrics": "hwpx.form_fit.resolve_slot_metrics",
+    },
+    "hwpx.form_fit.policy": {
+        "FitPolicy": "hwpx.form_fit.FitPolicy",
+    },
+    "hwpx.form_fit.report": {
+        "FitResult": "hwpx.form_fit.FitResult",
+    },
+    "hwpx.mutation_report": {
+        "MutationReport": "hwpx.MutationReport",
+    },
+    "hwpx.opc.package": {
+        "HwpxPackage": "hwpx.HwpxPackage",
+    },
+    "hwpx.oxml": {
+        "HwpxOxmlParagraph": "hwpx.model.Paragraph",
+        "HwpxOxmlShape": "hwpx.model.Shape",
+        "HwpxOxmlTableCell": "hwpx.model.TableCell",
+        "Style": "hwpx.objects.Style",
+    },
+    "hwpx.oxml.memo": {
+        "HwpxOxmlMemo": "hwpx.model.Memo",
+    },
+    "hwpx.oxml.paragraph": {
+        "HwpxOxmlParagraph": "hwpx.model.Paragraph",
+    },
+    "hwpx.oxml.run": {
+        "HwpxOxmlRun": "hwpx.model.Run",
+    },
+    "hwpx.oxml.table": {
+        "HwpxOxmlTable": "hwpx.model.Table",
+    },
+    "hwpx.patch": {
+        "paragraph_patch": "hwpx.paragraph_patch",
+    },
+    "hwpx.quality": {
+        "QualityPolicy": "hwpx.QualityPolicy",
+        "SavePipeline": "hwpx.SavePipeline",
+        "VisualCompleteReport": "hwpx.VisualCompleteReport",
+    },
+    "hwpx.tools.doc_diff": {
+        "doc_diff": "hwpx.doc_diff",
+    },
+    "hwpx.tools.package_validator": {
+        "EditorOpenSafetyReport": "hwpx.EditorOpenSafetyReport",
+        "PackageValidationReport": "hwpx.PackageValidationReport",
+        "validate_editor_open_safety": "hwpx.validate_editor_open_safety",
+        "validate_package": "hwpx.validate_package",
+    },
+    "hwpx.tools.text_extractor": {
+        "TextExtractor": "hwpx.TextExtractor",
+    },
+    "hwpx.tools.validator": {
+        "ValidationReport": "hwpx.objects.ValidationReport",
+    },
 }
 
 _KIND = {
@@ -434,6 +583,15 @@ def _build_live(contract: Mapping[str, Iterable[str]], major: int | None) -> dic
         for name in sorted(listed):
             entries[name] = _value_entry(getattr(module, name)) if hasattr(module, name) else {"kind": "missing"}
         modules[module_name] = entries
+    for module_name, aliases in MODULE_ALIASES.items():
+        module = importlib.import_module(module_name)
+        entries = modules.setdefault(module_name, {})
+        for name, public in aliases.items():
+            public_module, _, public_name = public.rpartition(".")
+            target = getattr(importlib.import_module(public_module), public_name, None)
+            same = target is not None and getattr(module, name, None) is target
+            entries[name] = {"kind": "alias", "of": public} if same else {"kind": "missing"}
+        modules[module_name] = dict(sorted(entries.items()))
     lock["module"] = modules
     return lock
 
