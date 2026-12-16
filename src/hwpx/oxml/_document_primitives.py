@@ -1970,3 +1970,18 @@ def _default_sublist_attributes() -> dict[str, str]:
         "hasTextRef": "0",
         "hasNumRef": "0",
     }
+
+
+def _header_missing(*, state: bool = False) -> Exception:
+    """The error for a document without a ``header.xml`` part: a ``ValueError`` too, or with *state* the
+    ``HwpxStateError`` the font and tab paths have always raised."""
+
+    from ..errors import HwpxStateError, HwpxValueError
+
+    if state:
+        return HwpxStateError("document does not contain any headers", code="document-header-missing")
+    return HwpxValueError(
+        "document does not contain any headers",
+        code="document-header-missing",
+        suggestion="Check that this is an intact HWPX package.",
+    )

@@ -2246,6 +2246,7 @@
    "table_grid_text": {"kind": "function", "params": [["table", "P", false], ["tab_token", "K", true]], "returns": "tuple[tuple[str, ...], ...]"}
   },
   "hwpx.oxml.run": {
+   "HwpxOxmlRun": {"kind": "alias", "of": "hwpx.model.Run"},
    "text_element_content": {"kind": "function", "params": [["element", "P", false], ["tab_token", "K", true]], "returns": "str"}
   },
   "hwpx.oxml.paragraph_heading": {
@@ -2276,6 +2277,7 @@
    "HH": {"kind": "constant", "type": "str"},
    "HP": {"kind": "constant", "type": "str"},
    "HS": {"kind": "constant", "type": "str"},
+   "OPF_NS": {"kind": "constant", "type": "str"},
    "qn": {"kind": "function", "params": [["family", "P", false], ["local_name", "P", false], ["version", "K", true]], "returns": "str"},
    "tag_local_name": {"kind": "function", "params": [["tag", "P", false]], "returns": "str"}
   },
@@ -2453,6 +2455,7 @@
    "text_style_from_refs": {"kind": "function", "params": [["document", "P", false], ["para_pr_id_ref", "P", false], ["char_pr_id_refs", "P", false], ["label", "P", true], ["end_char_pr_id_ref", "P", true]], "returns": "TextStyle"}
   },
   "hwpx.equation": {
+   "EQEDIT_MATHML_OPERATOR_COMMANDS": {"kind": "constant", "type": "frozenset"},
    "EquationConversionError": {
     "kind": "class",
     "bases": [
@@ -2668,6 +2671,487 @@
      "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
     }
    }
+  },
+  "hwpx.body_patch": {
+   "apply_body_ops": {"kind": "function", "params": [["source", "P", false], ["ops", "P", false], ["output_path", "K", true], ["dry_run", "K", true], ["partial", "K", true]], "returns": "BodyOpsResult"},
+   "direct_paragraph_spans": {"kind": "function", "params": [["section_xml", "P", false]], "returns": "list[tuple[int, int]]"},
+   "recolor_runs_by_color": {"kind": "function", "params": [["source", "P", false], ["from_hexes", "P", false], ["to_color", "P", false], ["output_path", "K", true], ["dry_run", "K", true]], "returns": "BodyOpsResult"},
+   "strip_runs_by_color": {"kind": "function", "params": [["source", "P", false], ["hex_colors", "P", false], ["output_path", "K", true], ["dry_run", "K", true]], "returns": "BodyOpsResult"}
+  },
+  "hwpx.capabilities": {
+   "contract_document": {"kind": "function", "params": [["name", "P", false]], "returns": "str"},
+   "contract_json_schema": {"kind": "function", "params": [["name", "P", false]], "returns": "dict[str, Any]"}
+  },
+  "hwpx.form_fit.apply": {
+   "fit_cell_text": {"kind": "function", "params": [["cell", "P", false], ["value", "P", false], ["policy", "P", false], ["document", "K", true], ["ledger", "K", true], ["part_name", "K", true], ["field_id", "K", true], ["preserve_format", "K", true]], "returns": "FitResult"}
+  },
+  "hwpx.form_fit.measure": {
+   "Confidence": {"kind": "function", "params": [["args", "V", false], ["kwargs", "VK", false]]},
+   "DEFAULT_LINE_SPACING_RATIO": {"kind": "constant", "type": "float"},
+   "DEFAULT_SAFETY": {"kind": "constant", "type": "float"},
+   "GROSS_ROW_GROWTH_FACTOR": {"kind": "constant", "type": "float"},
+   "MIN_LINE_SPACING_RATIO": {"kind": "constant", "type": "float"},
+   "MIN_ROW_GROWTH_LINES": {"kind": "constant", "type": "int"},
+   "Measurement": {
+    "kind": "dataclass",
+    "fields": [
+     ["width", "float"],
+     ["lines", "int"],
+     ["fits", "bool"],
+     ["confidence", "Confidence"],
+     ["ratio", "float"],
+     ["band", "float"],
+     ["notes", "list[str]"]
+    ],
+    "members": {
+     "overflow": {"kind": "property", "settable": false, "returns": "bool"},
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, object]"}
+    }
+   },
+   "SlotMetrics": {"kind": "alias", "of": "hwpx.form_fit.SlotMetrics"},
+   "char_advance": {"kind": "alias", "of": "hwpx.form_fit.char_advance"},
+   "classify_char": {"kind": "function", "params": [["ch", "P", false]], "returns": "str"},
+   "estimate_lines": {"kind": "function", "params": [["text", "P", false], ["available_width", "P", false], ["font_pt", "P", false], ["style", "P", true]], "returns": "int"},
+   "estimate_text_width": {"kind": "alias", "of": "hwpx.form_fit.estimate_text_width"},
+   "glyph_advance_em": {"kind": "function", "params": [["face", "P", false], ["ch", "P", false]], "returns": "float | None"},
+   "measure": {"kind": "function", "params": [["value", "P", false], ["slot", "P", false]], "returns": "Measurement"},
+   "resolve_slot_metrics": {"kind": "alias", "of": "hwpx.form_fit.resolve_slot_metrics"}
+  },
+  "hwpx.form_fit.policy": {
+   "FitMode": {"kind": "function", "params": [["args", "V", false], ["kwargs", "VK", false]]},
+   "FitPolicy": {"kind": "alias", "of": "hwpx.form_fit.FitPolicy"},
+   "OverflowAction": {"kind": "function", "params": [["args", "V", false], ["kwargs", "VK", false]]}
+  },
+  "hwpx.form_fit.report": {
+   "FIELD_OVERFLOW": {"kind": "constant", "type": "str"},
+   "FitResult": {"kind": "alias", "of": "hwpx.form_fit.FitResult"},
+   "to_form_report": {"kind": "function", "params": [["results", "P", false]], "returns": "FormReport"}
+  },
+  "hwpx.layout": {
+   "lint_layout": {"kind": "function", "params": [["data", "P", false], ["ledger", "K", true], ["form", "K", true], ["document", "K", true], ["overflow_policy", "K", true], ["check_overflow", "K", true], ["required_fields", "K", true]], "returns": "LayoutLintReport"}
+  },
+  "hwpx.mutation_report": {
+   "ChangedPart": {
+    "kind": "dataclass",
+    "fields": [
+     ["path", "str"],
+     ["reason", "str"],
+     ["ranges", "tuple[ByteRange, ...] | None"]
+    ],
+    "members": {
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+    }
+   },
+   "MutationReport": {"kind": "alias", "of": "hwpx.MutationReport"},
+   "PreservationCounts": {
+    "kind": "dataclass",
+    "fields": [
+     ["verified", "int"],
+     ["changed", "int"]
+    ],
+    "members": {
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+    }
+   },
+   "PreservationSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["untouched_part_payloads", "PreservationCounts"],
+     ["untouched_local_zip_records", "PreservationCounts"],
+     ["whole_package_identical", "bool"],
+     ["zip_records_rewritten", "str | None"],
+     ["output_read_back", "bool"]
+    ],
+    "members": {
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+    }
+   },
+   "member_diff_bytes": {"kind": "function", "params": [["before", "P", false], ["after", "P", false]], "returns": "dict[str, Any]"},
+   "verification_from_open_safety": {"kind": "function", "params": [["open_safety", "P", false], ["visual", "K", true]], "returns": "VerificationSummary"},
+   "visual_value_from_status": {"kind": "function", "params": [["status", "P", false]], "returns": "VerificationValue"}
+  },
+  "hwpx.oxml.objects": {
+   "wrap_object": {"kind": "function", "params": [["element", "P", false], ["paragraph", "P", false]], "returns": "ParagraphObject"}
+  },
+  "hwpx.patch": {
+   "paragraph_chunks": {"kind": "function", "params": [["section", "P", false]], "returns": "list[bytes]"},
+   "paragraph_patch": {"kind": "alias", "of": "hwpx.paragraph_patch"},
+   "rewrite_package_parts": {"kind": "function", "params": [["source", "P", false], ["replacements", "P", false]], "returns": "bytes"}
+  },
+  "hwpx.plan": {
+   "PlanValidationError": {
+    "kind": "class",
+    "bases": [
+     "HwpxError",
+     "Exception",
+     "BaseException"
+    ],
+    "members": {
+     "__init__": {"kind": "method", "params": [["message", "P", false], ["code", "K", true], ["context", "K", true], ["suggestion", "K", true]], "returns": "None"},
+     "default_code": {"kind": "attribute", "returns": "str"},
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+    }
+   },
+   "apply_edit_plan": {"kind": "function", "params": [["plan", "P", false], ["dry_run", "K", true], ["journal_path", "K", true]], "returns": "PlanReport"}
+  },
+  "hwpx.quality.rendering": {
+   "EditMask": {
+    "kind": "dataclass",
+    "fields": [
+     ["regions", "dict[int, list[Rect]]"]
+    ],
+    "members": {
+     "is_empty": {"kind": "property", "settable": false, "returns": "bool"},
+     "rects_for": {"kind": "method", "params": [["page", "P", false], ["width", "P", false], ["height", "P", false]], "returns": "list[PixelRect]"},
+     "single": {"kind": "classmethod", "params": [["page", "P", false], ["rect", "P", false]], "returns": "EditMask"}
+    }
+   },
+   "RenderBackend": {
+    "kind": "class",
+    "members": {
+     "__init__": {"kind": "method", "params": [["args", "V", false], ["kwargs", "VK", false]]},
+     "available": {"kind": "method", "params": [], "returns": "bool"},
+     "check": {"kind": "method", "params": [["before_hwpx", "P", false], ["after_hwpx", "P", false], ["edit_mask", "K", true], ["diff_eps", "K", true], ["dpi", "K", true], ["work_dir", "K", true], ["keep_artifacts", "K", true]], "returns": "VisualReport"}
+    }
+   },
+   "VisualReport": {
+    "kind": "dataclass",
+    "fields": [
+     ["ok", "bool"],
+     ["render_checked", "bool"],
+     ["original_render", "str | None"],
+     ["output_render", "str | None"],
+     ["diff_image", "str | None"],
+     ["unexpected_diff_outside_mask", "bool"],
+     ["overlap_detected", "bool"],
+     ["overflow_detected", "bool"],
+     ["table_break_detected", "bool"],
+     ["page_count_changed", "bool | None"],
+     ["warnings", "list[str]"],
+     ["errors", "list[str]"],
+     ["max_diff_ratio", "float | None"],
+     ["before_page_count", "int | None"],
+     ["after_page_count", "int | None"]
+    ],
+    "members": {
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+    }
+   }
+  },
+  "hwpx.table_patch": {
+   "ResolvedCellTarget": {
+    "kind": "dataclass",
+    "fields": [
+     ["section_path", "str"],
+     ["table_index", "int"],
+     ["logical_row", "int"],
+     ["logical_col", "int"],
+     ["row", "int"],
+     ["col", "int"]
+    ],
+    "members": {
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+    }
+   },
+   "apply_table_ops": {"kind": "function", "params": [["source", "P", false], ["ops", "P", false], ["output_path", "K", true], ["dry_run", "K", true], ["partial", "K", true]], "returns": "CellFillResult"},
+   "build_grid": {"kind": "function", "params": [["table", "P", false]], "returns": "tuple[dict[tuple[int, int], _Cell], GridReport]"},
+   "cell_paragraph_spans": {"kind": "function", "params": [["cell", "P", false]], "returns": "list[tuple[int, int]]"},
+   "direct_table_cells": {"kind": "function", "params": [["table", "P", false]], "returns": "list[TableCell]"},
+   "fill_cells": {"kind": "function", "params": [["source", "P", false], ["cells", "P", false], ["output_path", "K", true], ["fit_max_lines", "K", true], ["min_font_pt", "K", true], ["partial", "K", true]], "returns": "CellFillResult"},
+   "iter_table_spans": {"kind": "function", "params": [["section", "P", false]], "returns": "list[tuple[int, int]]"},
+   "read_source_bytes": {"kind": "function", "params": [["source", "P", false]], "returns": "bytes"},
+   "resolve_cell_target": {"kind": "function", "params": [["source", "P", false], ["locator", "P", false]], "returns": "ResolvedCellTarget"},
+   "section_parts": {"kind": "function", "params": [["data", "P", false]], "returns": "dict[str, bytes]"},
+   "strip_trailing_table_captions": {"kind": "function", "params": [["source", "P", false], ["output_path", "K", true]], "returns": "CellFillResult"},
+   "table_summary": {"kind": "function", "params": [["source", "P", false]], "returns": "list[dict[str, Any]]"},
+   "table_text": {"kind": "function", "params": [["chunk", "P", false]], "returns": "str"},
+   "verify_fill": {"kind": "function", "params": [["before", "P", false], ["after", "P", false], ["oracle", "K", true], ["require", "K", true], ["edit_mask", "K", true], ["work_dir", "K", true]]}
+  },
+  "hwpx.templates": {
+   "blank_document_bytes": {"kind": "function", "params": [], "returns": "bytes"}
+  },
+  "hwpx.tools.id_integrity": {
+   "IdIntegrityReport": {
+    "kind": "dataclass",
+    "fields": [
+     ["dangling", "list[DanglingIDRef]"],
+     ["ignored", "list[IgnoredIDRef]"],
+     ["orphan_bin_data", "list[OrphanBinData]"]
+    ],
+    "members": {
+     "ok": {"kind": "property", "settable": false, "returns": "bool"}
+    }
+   },
+   "check_id_integrity": {"kind": "function", "params": [["document", "P", false]], "returns": "IdIntegrityReport"}
+  },
+  "hwpx.tools.idempotence": {
+   "IdempotenceReport": {
+    "kind": "dataclass",
+    "fields": [
+     ["ok", "bool"],
+     ["changed_parts", "tuple[str, ...]"],
+     ["added_parts", "tuple[str, ...]"],
+     ["removed_parts", "tuple[str, ...]"]
+    ],
+    "members": {
+     "summary": {"kind": "method", "params": [], "returns": "str"},
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, object]"}
+    }
+   },
+   "check_idempotent_pair": {"kind": "function", "params": [["first", "P", false], ["second", "P", false]], "returns": "IdempotenceReport"}
+  },
+  "hwpx.tools.package_reconcile": {
+   "PackageReconcileReport": {
+    "kind": "dataclass",
+    "fields": [
+     ["ok", "bool"],
+     ["expected_sections", "int"],
+     ["produced_sections", "int"],
+     ["problems", "tuple[str, ...]"]
+    ],
+    "members": {
+     "summary": {"kind": "method", "params": [], "returns": "str"},
+     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, object]"}
+    }
+   },
+   "reconcile_package_with_document": {"kind": "function", "params": [["produced_bytes", "P", false], ["document", "P", false]], "returns": "PackageReconcileReport"}
+  },
+  "hwpx.tools.package_validator": {
+   "EditorOpenSafetyReport": {"kind": "alias", "of": "hwpx.EditorOpenSafetyReport"},
+   "PackageValidationReport": {"kind": "alias", "of": "hwpx.PackageValidationReport"},
+   "is_editor_open_blocking_issue": {"kind": "function", "params": [["issue", "P", false]], "returns": "bool"},
+   "validate_editor_open_safety": {"kind": "alias", "of": "hwpx.validate_editor_open_safety"},
+   "validate_package": {"kind": "alias", "of": "hwpx.validate_package"}
+  },
+  "hwpx.tools.page_guard": {
+   "DocumentMetrics": {
+    "kind": "dataclass",
+    "fields": [
+     ["section_count", "int"],
+     ["paragraph_count", "int"],
+     ["page_break_count", "int"],
+     ["column_break_count", "int"],
+     ["table_count", "int"],
+     ["shape_count", "int"],
+     ["control_count", "int"],
+     ["table_shapes", "list[tuple[str, str, str, str, str, str]]"],
+     ["shape_types", "list[tuple[str, int]]"],
+     ["control_types", "list[tuple[str, int]]"],
+     ["text_char_total", "int"],
+     ["text_char_total_nospace", "int"],
+     ["paragraph_text_lengths", "list[int]"]
+    ],
+    "members": {}
+   },
+   "collect_metrics": {"kind": "function", "params": [["source", "P", false]], "returns": "DocumentMetrics"},
+   "compare_metrics": {"kind": "function", "params": [["reference", "P", false], ["output", "P", false], ["max_text_delta_ratio", "K", true], ["max_paragraph_delta_ratio", "K", true]], "returns": "list[str]"},
+   "main": {"kind": "function", "params": [["argv", "P", true]], "returns": "int"}
+  },
+  "hwpx.tools.read_fidelity": {
+   "collect_notes": {"kind": "function", "params": [["doc", "P", false]], "returns": "list[NoteSpan]"},
+   "fontface_maps": {"kind": "function", "params": [["doc", "P", false]], "returns": "dict[str, dict[str, str]]"},
+   "run_span": {"kind": "function", "params": [["text", "P", false], ["style", "P", false], ["fontfaces", "P", true]], "returns": "RunSpan"}
+  },
+  "hwpx.tools.redline": {
+   "REDLINE_VERIFY_REPORT_VERSION": {"kind": "constant", "type": "str"},
+   "verify_redline": {"kind": "function", "params": [["before_hwpx", "P", false], ["after_hwpx", "P", false], ["oracle", "K", true]], "returns": "dict[str, Any]"}
+  },
+  "hwpx.tools.repair": {
+   "repair_from_recovered": {"kind": "function", "params": [["source", "P", false], ["output_path", "P", false], ["overwrite", "K", true], ["max_entry_size", "K", true], ["max_total_size", "K", true], ["max_source_size", "K", true]], "returns": "RepairResult"},
+   "repair_repack": {"kind": "function", "params": [["source", "P", false], ["output_path", "P", false], ["overwrite", "K", true], ["max_entry_size", "K", true], ["max_total_size", "K", true]], "returns": "RepairResult"}
+  },
+  "hwpx.tools.template_analyzer": {
+   "CellSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["row", "int"],
+     ["col", "int"],
+     ["row_span", "int"],
+     ["col_span", "int"],
+     ["width", "int | None"],
+     ["height", "int | None"],
+     ["margin", "dict[str, int]"],
+     ["vert_align", "str | None"],
+     ["char_pr_id_refs", "tuple[str, ...]"],
+     ["runs", "tuple[dict[str, Any], ...]"],
+     ["text", "str"]
+    ],
+    "members": {}
+   },
+   "CharPropertySummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["id", "str"],
+     ["attributes", "dict[str, str]"],
+     ["flags", "dict[str, bool]"],
+     ["font_ref", "dict[str, dict[str, str | None]]"],
+     ["human_readable", "str"]
+    ],
+    "members": {}
+   },
+   "ColumnWidthSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["widths", "tuple[int | None, ...]"],
+     ["complete", "bool"],
+     ["source_cell_count", "int"],
+     ["skipped_colspan_cell_count", "int"]
+    ],
+    "members": {}
+   },
+   "FontFaceSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["lang", "str"],
+     ["fonts", "tuple[dict[str, str], ...]"]
+    ],
+    "members": {}
+   },
+   "HeaderSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["font_count", "int"],
+     ["char_pr_count", "int"],
+     ["para_pr_count", "int"],
+     ["border_fill_count", "int"]
+    ],
+    "members": {}
+   },
+   "RunStyleReference": {
+    "kind": "dataclass",
+    "fields": [
+     ["section_path", "str"],
+     ["run_index", "int"],
+     ["char_pr_id_ref", "str | None"],
+     ["text", "str"],
+     ["style", "dict[str, Any] | None"]
+    ],
+    "members": {}
+   },
+   "SectionLayoutSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["section_path", "str"],
+     ["page_width", "int | None"],
+     ["page_height", "int | None"],
+     ["margins", "dict[str, int]"],
+     ["computed_body_width", "int | None"]
+    ],
+    "members": {}
+   },
+   "TEMPLATE_ANALYSIS_SCHEMA_VERSION": {"kind": "constant", "type": "str"},
+   "TableSummary": {
+    "kind": "dataclass",
+    "fields": [
+     ["section_path", "str"],
+     ["table_index", "int"],
+     ["row_count", "int"],
+     ["column_count", "int"],
+     ["column_widths", "ColumnWidthSummary"],
+     ["cells", "tuple[CellSummary, ...]"]
+    ],
+    "members": {}
+   },
+   "TemplateAnalysis": {
+    "kind": "dataclass",
+    "fields": [
+     ["schema_version", "str"],
+     ["source_name", "str"],
+     ["part_names", "tuple[str, ...]"],
+     ["rootfiles", "tuple[str, ...]"],
+     ["manifest_path", "str"],
+     ["manifest_item_paths", "tuple[str, ...]"],
+     ["header_paths", "tuple[str, ...]"],
+     ["section_paths", "tuple[str, ...]"],
+     ["master_page_paths", "tuple[str, ...]"],
+     ["history_paths", "tuple[str, ...]"],
+     ["bin_data_paths", "tuple[str, ...]"],
+     ["version_path", "str | None"],
+     ["header_summary", "HeaderSummary"],
+     ["font_faces", "tuple[FontFaceSummary, ...]"],
+     ["char_properties", "tuple[CharPropertySummary, ...]"],
+     ["section_layouts", "tuple[SectionLayoutSummary, ...]"],
+     ["table_summaries", "tuple[TableSummary, ...]"],
+     ["run_style_references", "tuple[RunStyleReference, ...]"],
+     ["proxy_metrics", "DocumentMetrics"]
+    ],
+    "members": {}
+   },
+   "analyze_template": {"kind": "function", "params": [["source", "P", false]], "returns": "TemplateAnalysis"},
+   "extract_template_parts": {"kind": "function", "params": [["source", "P", false], ["extract_dir", "K", true], ["extract_header", "K", true], ["extract_section", "K", true], ["extract_section_dir", "K", true]], "returns": "tuple[Path, ...]"},
+   "main": {"kind": "function", "params": [["argv", "P", true]], "returns": "int"}
+  },
+  "hwpx.tools.text_extractor": {
+   "AnnotationOptions": {
+    "kind": "dataclass",
+    "fields": [
+     ["highlight", "HighlightBehavior"],
+     ["highlight_start", "str"],
+     ["highlight_end", "str"],
+     ["highlight_summary", "str"],
+     ["footnote", "NoteBehavior"],
+     ["endnote", "NoteBehavior"],
+     ["note_inline_format", "str"],
+     ["note_placeholder", "str"],
+     ["note_summary", "str"],
+     ["note_joiner", "str"],
+     ["hyperlink", "HyperlinkBehavior"],
+     ["hyperlink_target_format", "str"],
+     ["hyperlink_placeholder", "str"],
+     ["hyperlink_summary", "str"],
+     ["control", "ControlBehavior"],
+     ["control_placeholder", "str"],
+     ["control_summary", "str"],
+     ["control_joiner", "str"]
+    ],
+    "members": {}
+   },
+   "TextExtractor": {"kind": "alias", "of": "hwpx.TextExtractor"}
+  },
+  "hwpx.tools.toc_author": {
+   "add_native_toc": {"kind": "function", "params": [["doc", "P", false], ["at_index", "K", true], ["title", "K", true], ["level", "K", true], ["leader", "K", true], ["hyperlink", "K", true], ["dirty", "K", true], ["headings", "K", true], ["section", "K", true], ["lists", "K", true], ["styles", "K", true]], "returns": "dict[str, Any]"},
+   "add_page_crossref": {"kind": "function", "params": [["doc", "P", false], ["paragraph", "P", false], ["target_paragraph", "P", false], ["cached_page", "K", true]], "returns": "dict[str, Any]"},
+   "ensure_body_styles_not_collected": {"kind": "function", "params": [["doc", "P", false]], "returns": "int"}
+  },
+  "hwpx.tools.toc_fidelity": {
+   "structural_report": {"kind": "function", "params": [["source", "P", false]], "returns": "dict[str, Any]"},
+   "toc_verify": {"kind": "function", "params": [["source", "P", false], ["oracle", "K", true], ["pdf_path", "K", true], ["extract", "K", true]], "returns": "dict[str, Any]"}
+  },
+  "hwpx.tools.validator": {
+   "ValidationReport": {"kind": "alias", "of": "hwpx.objects.ValidationReport"},
+   "validate_document": {"kind": "function", "params": [["source", "P", false], ["schema_dir", "K", true], ["header_schema", "K", true], ["section_schema", "K", true], ["full_schema", "K", true]], "returns": "ValidationReport"}
+  },
+  "hwpx.document": {
+   "HwpxDocument": {"kind": "alias", "of": "hwpx.HwpxDocument"}
+  },
+  "hwpx.form_fit.engine": {
+   "FitEngine": {"kind": "alias", "of": "hwpx.form_fit.FitEngine"}
+  },
+  "hwpx.opc.package": {
+   "HwpxPackage": {"kind": "alias", "of": "hwpx.HwpxPackage"}
+  },
+  "hwpx.oxml": {
+   "HwpxOxmlParagraph": {"kind": "alias", "of": "hwpx.model.Paragraph"},
+   "HwpxOxmlShape": {"kind": "alias", "of": "hwpx.model.Shape"},
+   "HwpxOxmlTableCell": {"kind": "alias", "of": "hwpx.model.TableCell"},
+   "Style": {"kind": "alias", "of": "hwpx.objects.Style"}
+  },
+  "hwpx.oxml.memo": {
+   "HwpxOxmlMemo": {"kind": "alias", "of": "hwpx.model.Memo"}
+  },
+  "hwpx.oxml.paragraph": {
+   "HwpxOxmlParagraph": {"kind": "alias", "of": "hwpx.model.Paragraph"}
+  },
+  "hwpx.oxml.table": {
+   "HwpxOxmlTable": {"kind": "alias", "of": "hwpx.model.Table"}
+  },
+  "hwpx.quality": {
+   "QualityPolicy": {"kind": "alias", "of": "hwpx.QualityPolicy"},
+   "SavePipeline": {"kind": "alias", "of": "hwpx.SavePipeline"},
+   "VisualCompleteReport": {"kind": "alias", "of": "hwpx.VisualCompleteReport"}
+  },
+  "hwpx.tools.doc_diff": {
+   "doc_diff": {"kind": "alias", "of": "hwpx.doc_diff"}
   }
  }
 }

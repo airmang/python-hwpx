@@ -246,9 +246,11 @@ codex plugin marketplace add airmang/python-hwpx-automation && codex plugin add 
 ## 기여하기
 
 [help wanted](https://github.com/airmang/python-hwpx/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) ·
-[로드맵](https://github.com/airmang/python-hwpx/milestones) ·
+[로드맵](https://github.com/airmang/python-hwpx/blob/main/ROADMAP.md) ·
+[마일스톤](https://github.com/airmang/python-hwpx/milestones) ·
 [Discussions](https://github.com/airmang/python-hwpx/discussions) ·
-[CONTRIBUTING](https://github.com/airmang/python-hwpx/blob/main/CONTRIBUTING.md)
+[CONTRIBUTING](https://github.com/airmang/python-hwpx/blob/main/CONTRIBUTING.md) ·
+[행동 강령](https://github.com/airmang/python-hwpx/blob/main/CODE_OF_CONDUCT.md)
 
 HWPX 내부 구조가 처음이라면 [내부 실전 가이드](https://github.com/airmang/python-hwpx/tree/main/docs/internals)부터 읽어 보세요.
 패키지 사이의 경계는 [제품 경계 문서](https://github.com/airmang/python-hwpx/blob/main/docs/architecture/product-boundary.md)에 정리해 두었습니다.
