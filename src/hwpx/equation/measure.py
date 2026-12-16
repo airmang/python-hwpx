@@ -13,8 +13,8 @@ and for every other reader. On Windows Hancom keeps the stored box and
 
 The width is the one Hangul 2024 itself saves, wherever that is known: Hangul adds up a fixed advance for
 each glyph and a few gaps, and ``_stored_width`` adds up the same numbers (1,805 scripts saved by Hangul 2024
-at base sizes 1000, 1100 and 1200 in ``HancomEQN`` and ``HYhwpEQ``, and again at 800 and 900; see the second
-half of this module and
+at base sizes 1000, 1100 and 1200 in ``HancomEQN`` and ``HYhwpEQ``, and again at 800 and 900, plus a few
+one-line HYhwpEQ glyphs at ten further sizes; see the second half of this module and
 ``tests/data/equation_hancom_2024_saved_widths.json``). ``measure_equation`` takes no font and gives the
 ``HancomEQN`` box, the font ``add_equation`` writes unless told otherwise. A script, size or font that was not
 checked against Hangul -- another base size, a matrix, ``cases``, a line break, ``root ... of`` and so on --
@@ -1318,9 +1318,27 @@ _SAVED_WIDTHS: dict[tuple[str, int], tuple[int, ...]] = {
 _SAVED_FONTS = ("HancomEQN", "HYhwpEQ")
 
 _PIXEL = 75
-_SCRIPT = 0.68
+_SCRIPT_PERCENT = 68
+_SCRIPT = _SCRIPT_PERCENT / 100
 _COLUMN = {key: index for index, key in enumerate(_SAVED_KEYS)}
 _SAVED_SIZES = (800, 900, 1000, 1100, 1200)
+
+# Additional HYhwpEQ advances in pixels from equation_hancom_2024_followup_boxes.json (#973).
+# In every HYhwpEQ row of _SAVED_WIDTHS, circ takes the logical size and each digit half of it.
+# The sweep confirms the digit advance with 12345. Subtract circ and the two binary gaps from
+# f circ f and divide by two for f. It coincides with a at these sizes, but not at 1000–1200.
+_HY_LINE_PIXELS = {
+    500:  {"a": 3,  "f": 3,  "W": 6,  "omega": 4},
+    600:  {"a": 4,  "f": 4,  "W": 8,  "omega": 5},
+    700:  {"a": 5,  "f": 5,  "W": 10, "omega": 6},
+    1300: {"a": 10, "f": 10, "W": 18, "omega": 11},
+    1400: {"a": 10, "f": 10, "W": 18, "omega": 11},
+    1500: {"a": 11, "f": 11, "W": 21, "omega": 12},
+    1600: {"a": 12, "f": 12, "W": 23, "omega": 13},
+    1800: {"a": 13, "f": 13, "W": 25, "omega": 15},
+    2000: {"a": 14, "f": 14, "W": 27, "omega": 16},
+    2400: {"a": 17, "f": 17, "W": 33, "omega": 20},
+}
 
 #: Upright function names, as spelled (``Sin`` and ``SIN`` are italic letters).
 _SAVED_FUNCTIONS = ("arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "sin", "cos", "tan", "cot", "sec", "csc",
@@ -1502,7 +1520,7 @@ class _SavedBox:
     def _line(self, level: int, space: bool = False) -> tuple[float, float]:
         """A glyph's box at *level* as (above, below) the baseline: the size to the pixel. A *space* or a
         font switch is as high as the size itself."""
-        size = self._size(level)
+        size = self._box_size(level)
         height = size if space else _line_height(size, False)
         above = _line_above(size, height)
         return above, height - above
@@ -1549,7 +1567,7 @@ class _SavedBox:
         above, below = base.box
         if base.kind in ("lim", "bigop"):
             return above + (upper.tall if upper else 0.0), below + (lower.tall if lower else 0.0)
-        script, deeper = self._size(level + 1), self._size(level + 2)
+        script, deeper = self._box_size(level + 1), self._box_size(level + 2)
         if base.kind == "int":
             half = _line_height(script, False) / 2
             return (above + (upper.tall - half - 0.25 if upper else 0.0),
@@ -1580,6 +1598,18 @@ class _SavedBox:
 
     # -- sizes ---------------------------------------------------------------------------------------------
     def _size(self, level: int) -> int:
+        """Script size for logical pixels and spacing, truncating at each step (#973)."""
+        size = self._bu
+        for _ in range(level):
+            size = size * _SCRIPT_PERCENT // 100
+        return size
+
+    def _box_size(self, level: int) -> int:
+        """Rounded size used for the measured glyph tables and vertical geometry.
+
+        At 1100 the second-level row was measured at 509. Using 508 for the box as well
+        would put the bottom of x _ {x _ {0}} at 1560 instead of Hangul's 1559.
+        """
         return round(self._bu * _SCRIPT ** level)
 
     def _logical(self, level: int) -> int:
@@ -1595,8 +1625,16 @@ class _SavedBox:
         return math.floor(self._bu * _SCRIPT ** level / 8)
 
     def _stored(self, key: str, level: int) -> float | None:
-        row = _SAVED_WIDTHS.get((self._font, self._size(level)))
+        row = _SAVED_WIDTHS.get((self._font, self._box_size(level)))
         if row is None:
+            if not level and self._font == "HYhwpEQ" and self._bu in _HY_LINE_PIXELS:
+                if key == "circ":
+                    return self._logical(0) * _PIXEL
+                if key.isascii() and key.isdigit():
+                    return self._logical(0) // 2 * _PIXEL
+                pixels = _HY_LINE_PIXELS[self._bu].get(key)
+                if pixels is not None:
+                    return pixels * _PIXEL
             raise _Unmodelled(f"level {level}")
         column = _COLUMN.get(key)
         if column is None or row[column] < 0:
@@ -1839,7 +1877,7 @@ class _SavedBox:
             inner = self._operand(level, depth)
             # Measured: a fifth of a line more, over the letters or (``underline``, ``under``) under them;
             # an arc reaches a little below as well.
-            room = 0.2 * _line_height(self._size(level), False)
+            room = 0.2 * _line_height(self._box_size(level), False)
             if inner.box is None:
                 box = self._unknown()
             elif token in ("underline", "under"):
@@ -1954,11 +1992,19 @@ def _stored_box(script: str, base_unit: int, font: str) -> tuple[int, bool, tupl
     """:func:`_stored_width`, whether a one-line box is at least as high as the base size, and the box as
     (above, below) the baseline where its height was worked out from Hangul's boxes too."""
 
-    if base_unit not in _SAVED_SIZES or font not in _SAVED_FONTS:
+    extra = _HY_LINE_PIXELS.get(base_unit) if font == "HYhwpEQ" else None
+    if font not in _SAVED_FONTS or (base_unit not in _SAVED_SIZES and extra is None):
         return None
     try:
         tokens = _saved_tokens(script)
         if not tokens:
+            return None
+        # The extra measurements cover plain rows only. Keep the estimate for the whole
+        # expression if it needs any other glyph or layout rule.
+        if extra is not None and any(
+            token not in extra and token not in ("circ", "{", "}") and not (token.isascii() and token.isdigit())
+            for token in tokens
+        ):
             return None
         box = _SavedBox(font, base_unit, tokens)
         width = box.measure()
