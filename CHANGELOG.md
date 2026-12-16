@@ -86,6 +86,9 @@
   - 표 가장자리 밖: 가장 바깥 새 칸이 기준 칸의 테두리를 그대로 갖고, 가장자리였던 칸과 그 사이 새 칸은 옛 가장자리 쪽 선이
     맞은편 선과 같아진다.
   - `apply_table_ops`는 새 테두리 정의가 필요할 때 `Contents/header.xml`도 바꾼다(`changed_parts`에 나온다).
+- 모든 항목을 DEFLATE로 묶는 도구가 만든 파일의 빈 폴더 항목(`Contents/` = 0/2)을 연다. 전에는
+  `HwpxSecurityError`(`ZIP directory entry carries data`)로 거부했다. 선언된 크기를 믿지 않고 저장된 바이트(16바이트 이하)를
+  직접 읽어 아무것도 풀리지 않는 완결된 deflate 스트림일 때만 받는다. 내용이 있는 폴더 항목과 그 밖의 거부는 그대로다(#1006).
 - 암호화된 HWPX를 읽는 길마다 사유가 달랐다. 이제 같다. 복호화는 여전히 하지 않는다.
   - `validate_package`는 암호화된 파트를 `malformed XML`(깨진 파일처럼 보인다)로 알렸다. 이제 `encrypted part: …` 오류로
     알리고, 그 파트를 판정하지 않았다고 적는다. 오류 수준과 건수는 그대로다.
