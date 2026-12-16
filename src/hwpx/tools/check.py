@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
-from ..errors import HwpxValueError
+from ..errors import HwpxEncryptionError, HwpxValueError
 
 __all__ = ["LEVELS", "CheckFinding", "CheckReport", "CheckRun", "check", "main"]
 
@@ -158,11 +158,11 @@ _CONTENT_LOSS_CODES = frozenset({
 _REPAIRED_CODES = frozenset({"table-size-missing", "master-page-missing"})
 
 
-def _package_findings(report: Any) -> list[CheckFinding]:
+def _package_findings(issues: Any) -> list[CheckFinding]:
     from .package_validator import EDITOR_OPEN_ADVISORY_ERROR_MARKERS
 
     findings: list[CheckFinding] = []
-    for issue in report.issues:
+    for issue in issues:
         code = issue.code
         level: Level
         if any(words in issue.message for words in _SIZE_LIMIT_WORDS):
@@ -356,12 +356,75 @@ def _read(source: str | Path | bytes | BinaryIO) -> bytes:
     return source.read()
 
 
-def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-loss") -> CheckReport:
+def _protection(data: bytes) -> str | None:
+    """``"password"`` or ``"distribution"`` for a package whose manifest declares encrypted parts."""
+
+    from ..opc.security import ArchiveReader
+    from .package_validator import _declared_protection
+
+    try:
+        with ArchiveReader(data) as reader:
+            return _declared_protection(reader, list(reader.names()))[1]
+    except Exception:  # noqa: BLE001 - the ordinary package check reports unreadable input
+        return None
+
+
+def _decrypted(data: bytes, secret: str) -> bytes:
+    """Rebuild *data* with plain parts. The original ZIP is checked separately."""
+
+    from ..hwp5.package import to_hwpx_bytes
+    from ..opc._decrypt import decrypt_parts
+    from ..opc.security import ArchiveReader
+
+    with ArchiveReader(data) as reader:
+        files = {name: reader.read(name) for name in reader.names() if not name.endswith("/")}
+    if "mimetype" not in files:
+        raise HwpxValueError("the package has no mimetype part, so it was not decrypted")
+    return to_hwpx_bytes(decrypt_parts(files, secret))
+
+
+#: What an encrypted document gets in place of a verdict, by the kind of protection.
+_ENCRYPTED_NOTES = {
+    "password": (
+        "encrypted-password",
+        ("the document is protected with a password, so its content was not checked; give the password "
+        "to check(..., password=...) to check what is inside"),
+    ),
+    "distribution": (
+        "encrypted-distribution",
+        ("the document is a distribution (배포용) document, so its content was not checked; this library "
+        "cannot read one"),
+    ),
+}
+
+
+def _visible_package_findings(data: bytes) -> list[CheckFinding]:
+    """Retain original ZIP diagnostics even if decrypting rebuilds the archive."""
+    from .package_validator import _ENCRYPTED_PART_MESSAGE_PREFIX, validate_package
+
+    return _package_findings(
+        issue for issue in validate_package(data).issues
+        if not issue.message.startswith(_ENCRYPTED_PART_MESSAGE_PREFIX)
+    )
+
+
+def check(
+    source: str | Path | bytes | BinaryIO,
+    *,
+    fail_on: Level = "content-loss",
+    password: str | None = None,
+) -> CheckReport:
     """Check the HWPX document *source* (a path, bytes or a binary stream) and grade what is found.
 
     The document is not changed.  A document too damaged to read gives a ``cannot-open`` finding
     with the code ``unreadable``; this function raises only for a *source* that is no file
     (``OSError``) or an unknown *fail_on* (``ValueError``).
+
+    An encrypted document is not a failure: Hancom opens it for whoever holds the password.  Its
+    content cannot be read here, so the report carries a note (``encrypted-password`` or
+    ``encrypted-distribution``), lists the checks as not run and is not ``complete``.  With the
+    right *password* a password-protected document is decrypted in memory and checked like any
+    other; a wrong one leaves the note, with the reason.
     """
 
     if fail_on not in _RANK:
@@ -371,6 +434,25 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     data = _read(source)
     findings: list[CheckFinding] = []
     runs: list[CheckRun] = []
+
+    original = data
+    protection = _protection(data)
+    if protection is not None:
+        code, message = _ENCRYPTED_NOTES[protection]
+        refused: HwpxEncryptionError | None = None
+        interrupted: str | None = None
+        if protection == "password" and password is not None:
+            # An interruption alone does not establish damage. Keep explicit
+            # part failures and independent diagnostics from the original ZIP.
+            try:
+                data = _decrypted(data, password)
+                protection = None
+            except HwpxEncryptionError as exc:
+                refused = exc
+            except Exception as exc:  # noqa: BLE001 - keep checking the original package
+                interrupted = type(exc).__name__
+        if protection is not None:
+            return _encrypted_report(data, code, message, refused, interrupted, fail_on)
 
     def run(name: str, look: Any, *args: Any) -> None:
         try:
@@ -383,7 +465,9 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     from .package_validator import validate_package
 
     try:
-        findings.extend(_package_findings(validate_package(data)))
+        if data is not original:
+            findings.extend(_visible_package_findings(original))
+        findings.extend(_package_findings(validate_package(data).issues))
         runs.append(CheckRun("package", True))
     except Exception as exc:  # noqa: BLE001 - reported as a finding
         findings.append(_unreadable(exc))
@@ -417,6 +501,43 @@ def check(source: str | Path | bytes | BinaryIO, *, fail_on: Level = "content-lo
     unique = list(dict.fromkeys(_finding_key(finding) for finding in findings))
     by_key = {_finding_key(finding): finding for finding in reversed(findings)}
     ordered = sorted((by_key[key] for key in unique), key=lambda finding: _RANK[finding.level])
+    return CheckReport(findings=tuple(ordered), fail_on=fail_on, checks=(*runs, *_NEVER_RUN))
+
+
+def _encrypted_report(
+    data: bytes, code: str, message: str, refused: HwpxEncryptionError | None, interrupted: str | None, fail_on: Level
+) -> CheckReport:
+    """The report of a document whose content stays encrypted: what is readable is graded, the
+    rest is listed as not looked at."""
+
+    findings: list[CheckFinding] = []
+    runs: list[CheckRun] = []
+    try:
+        findings.extend(_visible_package_findings(data))
+    except Exception as exc:  # noqa: BLE001 - reported as a finding
+        findings.append(_unreadable(exc))
+        runs.append(CheckRun("package", False, f"{type(exc).__name__}: {exc}"))
+    else:
+        runs.append(CheckRun("package", False, "only the parts that are not encrypted were looked at"))
+    if interrupted is not None:
+        message = f"checking the protected content was interrupted ({interrupted})"
+    elif refused is not None:
+        if refused.context.get("damaged"):
+            findings.append(CheckFinding(
+                code="unreadable", level="cannot-open", part=refused.context["part"], message=str(refused),
+            ))
+            message = "the protected content could not be checked because an encrypted part is unreadable"
+        elif refused.code == "open-password-wrong":
+            message = ("the password given did not open it: incorrect password or damaged encrypted parts; "
+                       "the protected content could not be verified")
+        else:
+            message = f"the protected content could not be checked: {type(refused).__name__}: {refused}"
+    findings.append(CheckFinding(code=code, level="note", message=message))
+    runs.extend(
+        CheckRun(name, False, "the document is encrypted")
+        for name in ("schema", "references", "table-layout", "pictures")
+    )
+    ordered = sorted(findings, key=lambda finding: _RANK[finding.level])
     return CheckReport(findings=tuple(ordered), fail_on=fail_on, checks=(*runs, *_NEVER_RUN))
 
 

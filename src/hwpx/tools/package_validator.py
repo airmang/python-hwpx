@@ -1577,7 +1577,19 @@ def _declared_protection(
     if not encrypted:
         return frozenset(), None
     package_document = None
-    for name in (_DEFAULT_PACKAGE_DOCUMENT_PATH, *(n for n in names if n.endswith(".hpf"))):
+    preferred = _DEFAULT_PACKAGE_DOCUMENT_PATH
+    if CONTAINER_PATH in names and CONTAINER_PATH not in encrypted:
+        container = _safe_read(reader, CONTAINER_PATH, limit=MAX_ZIP_SMALL_PART_BYTES)
+        if container:
+            try:
+                root = parse_xml_stdlib(container, part_name=CONTAINER_PATH)
+                selected, _ = select_main_rootfile(parse_container_rootfiles(root))
+            except ValueError:
+                pass  # The ordinary XML check reports an unreadable container.
+            else:
+                if selected is not None and selected.media_type == MAIN_ROOTFILE_MEDIA_TYPE:
+                    preferred = selected.full_path
+    for name in (preferred, _DEFAULT_PACKAGE_DOCUMENT_PATH, *(n for n in names if n.endswith(".hpf"))):
         if name in names and name not in encrypted:
             package_document = _safe_read(reader, name, limit=MAX_ZIP_SMALL_PART_BYTES)
             break

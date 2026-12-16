@@ -247,7 +247,7 @@ def _decrypt_part(
     if not ciphertext or len(ciphertext) % _AES_BLOCK:
         raise _unsupported(
             f"암호화된 파트의 길이가 블록 크기의 배수가 아닙니다('{declaration.part}').",
-            part=declaration.part,
+            part=declaration.part, damaged=True,
         )
     key = hashlib.pbkdf2_hmac(
         "sha1", start_key, declaration.salt, declaration.iterations, declaration.key_size
@@ -257,6 +257,13 @@ def _decrypt_part(
         return None
     digest = hashlib.sha256(plain[:_CHECKSUM_SPAN]).digest()
     return plain if hmac.compare_digest(digest, declaration.checksum) else None
+
+
+def _unreadable_part(part: str) -> HwpxEncryptionError:
+    return _unsupported(
+        f"암호는 맞지만 파트를 풀지 못했습니다('{part}'): 파일이 손상됐을 수 있습니다.",
+        part=part, damaged=True,
+    )
 
 
 def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]:
@@ -297,11 +304,20 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
             opened = (start_key, plain)
             break
     if opened is None:
+        # Adjacent parts can both be damaged. Probe the second and last
+        # declarations, keeping the cost of a wrong password bounded.
+        probes = declarations[1:2]
+        if len(declarations) > 2:
+            probes.append(declarations[-1])
+        for other in probes:
+            for start_key in start_keys:
+                if _decrypt_part(other, files[other.part], start_key, limits.max_member_bytes) is not None:
+                    raise _unreadable_part(first.part)
         raise HwpxEncryptionError(
-            "암호가 맞지 않아 문서를 열 수 없습니다.",
+            "암호를 확인하지 못했습니다. 암호가 다르거나 암호화된 파트가 손상됐을 수 있습니다.",
             code="open-password-wrong",
             context={"part": first.part},
-            suggestion="문서 암호를 확인해 다시 여세요. 대소문자와 한/영 상태를 확인하세요.",
+            suggestion="암호를 확인하세요. 암호가 맞다면 손상되지 않은 원본으로 다시 시도하세요.",
         )
     start_key, result[first.part] = opened
     for declaration in declarations[1:]:
@@ -309,10 +325,7 @@ def decrypt_parts(files: Mapping[str, bytes], password: str) -> dict[str, bytes]
             declaration, files[declaration.part], start_key, limits.max_member_bytes
         )
         if plain is None:
-            raise _unsupported(
-                f"암호는 맞지만 파트를 풀지 못했습니다('{declaration.part}'): 파일이 손상됐을 수 있습니다.",
-                part=declaration.part,
-            )
+            raise _unreadable_part(declaration.part)
         result[declaration.part] = plain
     result[_ODF_MANIFEST_PATH] = PLAIN_ODF_MANIFEST
     return result
