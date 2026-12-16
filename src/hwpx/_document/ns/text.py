@@ -477,6 +477,11 @@ class TextNamespace(_Namespace):
             underline_color=underline_color,
             char_pr_id_ref=char_pr_id_ref,
         )
+        unfiltered = text_color is None and underline_type is None and underline_color is None and char_pr_id_ref is None
+        outside = 0
+        if unfiltered and (limit is None or limit > 0):
+            # The replacement itself may contain the search text. Compare the two scopes before editing.
+            outside = self._count_out_of_scope_paragraphs(pattern)
 
         for run in runs:
             remaining = None
@@ -497,33 +502,82 @@ class TextNamespace(_Namespace):
             replacements += replaced_here
             if limit is not None and replacements >= limit:
                 break
-        unfiltered = text_color is None and underline_type is None and underline_color is None and char_pr_id_ref is None
-        if not replacements and unfiltered and (limit is None or limit > 0):
-            self._warn_when_found_out_of_scope(pattern)
+        if outside and (limit is None or replacements < limit):
+            warnings.warn(
+                f"doc.text.replace가 {replacements}곳을 바꿨습니다. 기본 범위(본문 문단의 런 하나 안) 밖의 "
+                f"문단 {outside}곳에 찾는 글이 남아 있습니다. 표 칸·글상자·머리말이나 여러 런에 걸친 글까지 "
+                "바꾸려면 everywhere=True를 주세요.",
+                ReplaceScopeWarning,
+                stacklevel=2,
+            )
         return replacements
 
-    def _warn_when_found_out_of_scope(self, search: "str | re.Pattern[str]") -> None:
-        """Say so when the default scope changed nothing but ``everywhere=True`` has text to look at."""
+    def _count_out_of_scope_paragraphs(self, search: str | re.Pattern[str]) -> int:
+        """Count paragraphs with a match that only ``everywhere=True`` can reach."""
 
-        from ...oxml import HwpxOxmlParagraph
-        from ...oxml.run import regex_matches
+        from bisect import bisect_left, bisect_right
+        from itertools import accumulate
 
-        def holds(text: str) -> bool:
-            return bool(regex_matches(search, text)) if isinstance(search, re.Pattern) else search in text
+        from ...oxml.run import regex_matches, text_stretch_spans
 
-        found = 0
-        for section in self._doc.sections:
-            for element, role, _key in _paragraphs_everywhere(section.element):
-                if role != "mirror" and holds(HwpxOxmlParagraph(element, section).text):
-                    found += 1
-        if found:
-            warnings.warn(
-                f"doc.text.replace가 바꾼 곳이 없습니다. 찾는 글은 문단 {found}곳에 있지만 기본 범위(본문 문단의 "
-                "런 하나 안) 밖입니다: 표 칸·글상자·머리말 등이거나 서식이 다른 런에 걸쳐 있습니다. "
-                "everywhere=True를 주면 그곳도 바꿉니다.",
-                ReplaceScopeWarning,
-                stacklevel=3,
-            )
+        pattern = re.compile(re.escape(search)) if isinstance(search, str) else search
+
+        def crosses_run(boundaries: list[int], start: int, stop: int) -> bool:
+            # A boundary must lie strictly inside the match.
+            return bisect_right(boundaries, start) < bisect_left(boundaries, stop)
+
+        def untouched_spans(text: str, boundaries: list[int]) -> Iterator[tuple[int, int]]:
+            # Only the prefix and suffix of a run can join another run. Never join
+            # the two sides of a run-local replacement to make a new match.
+            start = left = 0
+            for right in [*boundaries, len(text)]:
+                matches = regex_matches(pattern, text[left:right])
+                if matches:
+                    yield start, left + matches[0].start()
+                    start = left + matches[-1].end()
+                left = right
+            yield start, len(text)
+
+        def survives(text: str, boundaries: list[int]) -> bool:
+            # Search afresh after each replacement: an overlapping match in the
+            # original stretch can hide a later one that survives.
+            for start, stop in untouched_spans(text, boundaries):
+                if not crosses_run(boundaries, start, stop):
+                    continue
+                for match in pattern.finditer(text, start, stop):
+                    if not crosses_run(boundaries, *match.span()):
+                        continue
+                    # The artificial end of a search window must not create a $ match.
+                    if match.end() == stop < len(text) and not pattern.match(text, match.start()):
+                        continue
+                    return True
+            return False
+
+        def outside(paragraph: HwpxOxmlParagraph, body: bool) -> bool:
+            runs = paragraph.runs
+            if body and len(runs) < 2:
+                return False
+            ends = list(accumulate(len(run.text) for run in runs)) if body else []
+            for offset, segments in text_stretch_spans([run.element for run in runs]):
+                text = "".join(segment.text for segment in segments)
+                if not body:
+                    if regex_matches(pattern, text):
+                        return True
+                    continue
+                first = bisect_right(ends, offset)
+                last = bisect_left(ends, offset + len(text))
+                if first < last and survives(text, [end - offset for end in ends[first:last]]):
+                    return True
+            return False
+
+        sections = self._doc.sections
+        body_paragraphs = {child for section in sections for child in section.element}
+        return sum(
+            outside(HwpxOxmlParagraph(element, cast(Any, part)), element in body_paragraphs)
+            for part in (*sections, *self._doc.oxml.master_pages)
+            for element, role, _key in _paragraphs_everywhere(part.element)
+            if role != "mirror"
+        )
 
     def _replace_everywhere(
         self,

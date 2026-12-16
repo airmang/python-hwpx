@@ -72,6 +72,9 @@
 - 저장 영수증(`MutationReport`)의 `verification`이 같은 영수증의 `editor_open_safety`와 어긋나지 않는다(#941, 제보와 수정
   kyu7002). 테두리 꼭짓점이 빠진 그림처럼 저장은 되지만 열기 안전 검사가 실패한 문서에서, 전에는 `package`와
   `openSafety`를 `passed`로 적었다. 이제 `failed`로 적는다. 저장을 거부하는 조건은 그대로다.
+- `doc.text.replace()`가 본문에서 일부만 바꿨을 때도 표 칸이나 여러 런에 걸친 글 등 기본 범위 밖에
+  일치가 남으면 `ReplaceScopeWarning`으로 바꾼 횟수와 남은 문단 수를 알리고 `everywhere=True`를 안내한다(#990).
+  돌려주는 횟수와 저장 결과는 그대로다.
 - 표에 행·열을 넣을 때 새 칸과 이웃 칸 사이의 선을 한/글 2024의 "줄/칸 추가하기"와 같게 긋는다(#980). `Table.insert_rows`·
   `insert_columns`(`doc.tables`의 것 포함)와 `apply_table_ops`의 `insert_row_by_clone`·`insert_column_by_clone`이 대상이고,
   `copy_content=True`도 같다. 전에는 기준 칸의 테두리를 그대로 복사해, 제목 행 아래 이중선을 윗선으로 가진 행 아래에 넣은
