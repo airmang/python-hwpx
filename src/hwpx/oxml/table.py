@@ -1619,7 +1619,16 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         target = self.cell(start_row, start_col)
         addr_row, addr_col = target.address
         if addr_row != start_row or addr_col != start_col:
-            raise ValueError("top-left cell must align with merge starting position")
+            from ..errors import HwpxValueError
+
+            raise HwpxValueError(
+                "top-left cell must align with merge starting position",
+                code="table-merge-range-invalid",
+                context={"start": [start_row, start_col], "end": [end_row, end_col],
+                         "merged_cell_at": [addr_row, addr_col]},
+                suggestion=f"시작 칸 ({start_row}, {start_col})은 ({addr_row}, {addr_col})에서 시작하는 병합 칸의 "
+                "일부입니다. 그 병합 칸의 왼쪽 위에서 시작하거나 먼저 split_merged_cell 로 나누세요.",
+            )
         return target
 
     def _build_element_to_row_map(self) -> dict[ET.Element, ET.Element]:
@@ -1657,7 +1666,16 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
                     or cell_row + span_row - 1 > end_row
                     or cell_col + span_col - 1 > end_col
                 ):
-                    raise ValueError("Cells to merge must be entirely inside the merge region")
+                    from ..errors import HwpxValueError
+
+                    raise HwpxValueError(
+                        "Cells to merge must be entirely inside the merge region",
+                        code="table-merge-range-invalid",
+                        context={"start": [start_row, start_col], "end": [end_row, end_col],
+                                 "merged_cell_at": [cell_row, cell_col], "merged_cell_span": [span_row, span_col]},
+                        suggestion=f"({cell_row}, {cell_col})의 병합 칸({span_row}행 x {span_col}열)이 범위 밖으로 "
+                        "걸칩니다. 그 칸을 다 담도록 범위를 넓히거나 먼저 split_merged_cell 로 나누세요.",
+                    )
                 if row_index == start_row and cell.element not in width_elements:
                     width_elements.add(cell.element)
                     total_width += cell.width
