@@ -212,3 +212,27 @@ def test_replace_across_runs_writes_a_line_break_where_the_match_ended() -> None
 
     _assert_no_raw_break(data)
     assert HwpxDocument.open(data).paragraphs[1].text == "앞 가\n나다 뒤"
+
+
+@pytest.mark.parametrize("replacement", ["", "새", "새 글", "둘\n줄", "탭\t글"])
+def test_set_text_preserving_runs_puts_the_new_text_where_the_old_text_was(replacement: str) -> None:
+    """A change in the middle of a stretch between two breaks went to the front of the ``hp:t``."""
+    before = "첫 줄\n둘째 줄\t끝\n"
+    for start in range(len(before) + 1):
+        for end in range(start, len(before) + 1):
+            doc = HwpxDocument.new(empty_first_line=True)
+            paragraph = doc.add_paragraph(before)
+            after = before[:start] + replacement + before[end:]
+            paragraph.set_text_preserving_runs(after)
+            assert paragraph.text == after, (start, end)
+    data = doc.to_bytes()
+    _assert_no_raw_break(data)
+    assert HwpxDocument.open(data).paragraphs[1].text == after
+
+
+def test_set_text_preserving_runs_keeps_the_breaks_around_a_change_in_the_middle() -> None:
+    doc = HwpxDocument.new(empty_first_line=True)
+    paragraph = doc.add_paragraph("가\n담당: 학생A 선생님\n나")
+    paragraph.set_text_preserving_runs("가\n담당: 정다은 선생님\n나")
+
+    assert "가<hp:lineBreak/>담당: 정다은 선생님<hp:lineBreak/>나" in _text_nodes(doc.to_bytes())
