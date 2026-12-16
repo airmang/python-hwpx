@@ -66,7 +66,7 @@ def test_every_layer_of_the_surface_is_in_the_lock(lock: dict[str, Any]) -> None
     assert all(lock["namespaces"].values()), "빈 묶음이 있다"
     assert set(lock["model"]) == set(model.__all__)
     assert set(lock["objects"]) == set(objects.__all__)
-    assert set(lock["module"]) == set(tool.MODULE_NAMES)
+    assert set(lock["module"]) == set(tool.MODULE_NAMES) | set(tool.MODULE_ALIASES)
 
 
 def test_lock_file_is_written_by_the_tool(lock: dict[str, Any]) -> None:

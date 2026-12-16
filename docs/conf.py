@@ -70,6 +70,12 @@ intersphinx_mapping = {
 }
 
 autosummary_generate = True
+# The reference names each class by its public path in the heading above it (docs/api_reference.md is
+# generated from the public surface lock); the implementation module in front of the name only misleads.
+add_module_names = False
+# A dataclass field named ``object`` (InlineItem.object, ObjectPlace.object) makes every ``object`` type
+# hint an ambiguous cross-reference.
+suppress_warnings = ["ref.python"]
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"
 

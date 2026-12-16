@@ -38,6 +38,12 @@
 
 ### 바뀜
 
+- `python-hwpx-automation`이 모듈 경로로 가져다 쓰는 core 이름 92개(29개 모듈: `hwpx.table_patch`,
+  `hwpx.tools.template_analyzer`, `hwpx.form_fit.measure`, `hwpx.mutation_report`, `hwpx.body_patch` 등)를 공개 표면
+  잠금의 `module` 층에 올렸다. 동작은 그대로이고, 이 이름들의 서명이 7.x 동안 바뀌지 않는다는 약속이 생겼다. 모듈 전체가
+  아니라 실제 쓰이는 이름만이다(`docs/stable-api.md` 「응용 계층이 모듈 경로로 쓰는 이름」). 공개 이름을 구현 모듈 경로로
+  가져오는 길 29개(`hwpx.document.HwpxDocument`, `hwpx.oxml.HwpxOxmlParagraph` 등)는 "공개 이름과 같은 객체"라는 약속으로
+  잠갔다.
 - 수식 상자 너비(`measure_equation`, `estimate_equation_size`, `add_equation`)가 한/글 2024가 스스로 저장하는 너비와 같다
   (#957, #952, #953). 글자 크기 10·11·12pt, 글꼴 `HancomEQN`·`HYhwpEQ`에서 글자·그리스 문자·연산자·함수 이름·괄호·
   `LEFT`…`RIGHT`·분수·제곱근·첨자(두 단계)·극한·합·적분·글자 장식으로 된 수식이 대상이고, 한/글 2024가 저장한 수식 1,805개를
@@ -49,6 +55,15 @@
 
 ### 고침
 
+- 편집 없이 저장해도 `settings.xml`이 바뀌던 경우를 고쳤다. 다른 프로그램이 만든 파일은 캐럿(`ha:CaretPosition`)이 없는 본문
+  문단을 가리키기도 하는데, 저장할 때마다 이를 본문 처음으로 고쳐 써서 "바꾸지 않고 저장하면 같은 파일"이라는 약속이 깨졌다.
+  이제 읽을 때 이미 그랬던 캐럿은 적힌 대로 둔다(한/글은 어차피 본문 처음에서 연다). 읽은 뒤 `set_caret`으로 둔 캐럿이 문단
+  삭제로 갈 곳을 잃은 경우는 전처럼 본문 처음으로 되돌린다.
+- 코드 없이 `ValueError`만 나던 공개 경로에 오류 코드를 붙였다(여전히 `ValueError`이기도 하다). 병합 칸의 일부에서 시작하거나
+  병합 칸에 걸치는 `table.merge_cells(...)`는 `table-merge-range-invalid`(걸린 병합 칸의 자리를 `context`에 싣는다),
+  `header.xml`이 없는 문서에서 글자 모양·번호·변경 추적을 만들 때는 `document-header-missing`.
+- `dir(hwpx)`가 `Literal`, `dataclass`, `TYPE_CHECKING`, `importlib`, `warnings`처럼 패키지가 내부에서 쓰려고 들여온 이름을
+  보여 주지 않는다. 속성 자체는 그대로다.
 - 문단·셀을 편집할 때 메모가 선택한 문구와 대체 문구를 따라간다. 셀 전체를 덮거나 선택을 지우면
   변경한 구간 또는 삭제 지점에 메모를 남기고 경고한다. 안전하게 대응시킬 수 없는 편집은
   `table-cell-memo-range-unsupported`로 거부한다. 문단 수를 유지하면 여러 문단에 걸친 메모와 서로 다른 글자 모양도 보존한다.
@@ -149,6 +164,15 @@
 
 ### 문서
 
+- `docs/stable-api.md`에 「7.x 버전 정책」을 적었다: 7.x는 더하기만 하고(이름 삭제·동작 변경은 8.0), minor는 묶어서 내며,
+  확신이 없는 기능은 `hwpx.experimental`에 먼저 둔다.
+- `docs/api_reference.md`를 공개 표면 락(`tests/data/public_surface.json`)에서 생성한다
+  (`scripts/generate_api_reference.py`). 손으로 쓰던 참조는 7.0에서 지운 이름(`get_table_map`, `add_line`,
+  `remove_paragraph` 등)과 밑줄 이름을 싣고 있었고, 락에 있는 모델 멤버 여럿이 빠져 있었다. 이제 락에 있는 이름만, 빠짐없이
+  실리고 설명은 docstring에서 온다. 락과 어긋나면 테스트가 실패한다.
+- 문서 사이트 차례에 `golden-api`, `error-codes`, `known-traps`, `text-extraction-rules`, `comparison-python-docx`를 넣었다.
+- `known-traps.md`에 두 가지를 적었다: `MutationReport.changed_parts`의 기준은 마지막 저장이고, 글에 넣은 제어 문자
+  (`\x0b`, `\x0c`, U+FFFE 등)는 알림 없이 빠진다.
 - `scripts/hancom_com_open_verify.ps1`이 보안 모듈을 `FilePathCheckDLL`로 등록하고 쪽 글을 0쪽부터 읽는다(#945, 제보와 수정
   kyu7002). 전에는 등록이 조용히 실패했고 첫 쪽을 건너뛰어 한 쪽 문서의 글이 비어 나왔다.
 - 지금 동작과 달라진 문서 네 곳을 고쳤다(#945): `.element`로 고친 문단의 줄 캐시를 저장이 지운다는 것

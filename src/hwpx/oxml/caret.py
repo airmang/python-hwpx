@@ -146,24 +146,46 @@ def set_caret(document: Any, paragraph: Any, offset: int) -> "CaretPosition":
     return _write(document, 0, index, position)
 
 
-def fix_caret_before_saving(document: Any) -> bool:
-    """Put a caret that points at a body paragraph the document no longer has at the body's start, as
-    Hangul opens it; anything else stays as written. Returns whether it changed."""
+def _dangling_body_caret(document: Any) -> dict[str, str] | None:
+    """The caret's attributes when it points at a body paragraph the document does not have, else ``None``
+    (in place, outside the body, absent, or a body without paragraphs)."""
 
     element = _caret_element(document)
     if element is None or element.get("listIDRef") != "0":
-        return False
+        return None
     try:
         paragraph = int(element.get("paraIDRef") or "0")
     except ValueError:
         paragraph = -1
     paragraphs = body_paragraphs(document)
     if not paragraphs or 0 <= paragraph < len(paragraphs):
-        return False  # in place, or a body without paragraphs: left as written
-    before = dict(element.attrib)
+        return None
+    return dict(element.attrib)
+
+
+def remember_caret_as_read(document: Any) -> None:
+    """Note a caret that already pointed at nothing when the document was read. Such a caret is the file's
+    own (other writers leave one; Hangul opens it at the body's start), so a save keeps it as written: a
+    document saved without an edit keeps its ``settings.xml`` byte for byte."""
+
+    try:
+        document._caret_dangling_as_read = _dangling_body_caret(document)
+    except Exception:  # a part too broken to read here is reported where it is used, not at open
+        document._caret_dangling_as_read = None
+
+
+def fix_caret_before_saving(document: Any) -> bool:
+    """Put a caret that an edit left pointing at a body paragraph the document no longer has at the body's
+    start, as Hangul opens it; anything else stays as written -- a caret that pointed at nothing when the
+    document was read included (:func:`remember_caret_as_read`). Returns whether it changed."""
+
+    before = _dangling_body_caret(document)
+    if before is None or before == getattr(document, "_caret_dangling_as_read", None):
+        return False
     reset_caret(document)
+    element = _caret_element(document)
     return dict(element.attrib) != before
 
 
 __all__ = ["body_paragraphs", "body_start", "fix_caret_before_saving", "hancom_position", "read_caret",
-           "reset_caret", "set_caret"]
+           "remember_caret_as_read", "reset_caret", "set_caret"]
