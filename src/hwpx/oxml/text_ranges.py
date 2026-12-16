@@ -1135,7 +1135,7 @@ def _replace_in_text(node: Any, low: int, high: int, replacement: str) -> None:
         return
     last = None
     for unit in _text_units(node):
-        if unit.end == low or (unit.start == low and unit.kind == "text" and last is None and low == 0):
+        if unit.start < low <= unit.end or (unit.start == low and unit.kind == "text" and last is None and low == 0):
             last = unit
         if unit.start >= low and unit.length:
             break
