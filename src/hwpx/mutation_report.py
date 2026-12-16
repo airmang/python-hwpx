@@ -233,6 +233,11 @@ class VerificationSummary:
 class MutationReport:
     """The ``hwpx.mutation-report/v1`` receipt for one save.
 
+    ``changed_parts`` lists the parts this save wrote differently from what the document last held on
+    disk or in bytes: the file as opened for the first save, and the previous save after that. A second
+    ``save()`` with no edit in between reports no changed part, also when it writes to another path. To
+    compare against the file first opened, compare the two archives (``hwpx.doc_diff``).
+
     ``quality`` is the :class:`~hwpx.quality.VisualCompleteReport` of the quality
     gate a ``doc.save(..., quality=policy)`` ran (``None`` when the save ran the
     transparent gate). ``to_dict()`` adds a ``quality`` key only when it is set,

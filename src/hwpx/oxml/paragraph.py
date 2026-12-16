@@ -410,7 +410,15 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
 
     @property
     def text(self) -> str:
-        """Return the concatenated textual content of this paragraph."""
+        """Return the concatenated textual content of this paragraph.
+
+        An inline equation contributes no characters to this string. For
+        example, text runs "Left" and "Right" around an equation read as
+        "LeftRight". Assigning a new string can put both words before the
+        equation. To append to the last text node in this example, use
+        ``p.set_text_preserving_runs(p.text + "!")``. The edit must fit in
+        one unambiguous text node.
+        """
         texts: list[str] = []
         for run in self._run_elements():
             for child in run:

@@ -21,6 +21,7 @@ from ._document_primitives import (
     _append_child,
     _char_height_from_points,
     _element_local_name,
+    _header_missing,
     _is_integer_literal,
     _lookup_keys,
     _normalize_color,
@@ -747,7 +748,7 @@ class HwpxOxmlDocument:
         """
 
         if not self._headers:
-            raise ValueError("document does not contain any headers")
+            raise _header_missing()
 
         normalized_underline_shape = _validated_line_shape(
             underline_shape, self._UNDERLINE_SHAPES, "underline_shape"
@@ -884,12 +885,7 @@ class HwpxOxmlDocument:
         subst_binary_item_id_ref: str | None = None,
     ) -> str:
         if not self._headers:
-            from ..errors import HwpxStateError
-
-            raise HwpxStateError(
-                "document does not contain any headers",
-                code="document-header-missing",
-            )
+            raise _header_missing(state=True)
         return self._headers[0].ensure_font(
             face,
             lang=lang,
@@ -1013,12 +1009,7 @@ class HwpxOxmlDocument:
         auto_tab_right: bool = False,
     ) -> str:
         if not self._headers:
-            from ..errors import HwpxStateError
-
-            raise HwpxStateError(
-                "document does not contain any headers",
-                code="document-header-missing",
-            )
+            raise _header_missing(state=True)
         return self._headers[0].ensure_tab_definition(
             tab_stops=tab_stops,
             auto_tab_left=auto_tab_left,
@@ -1032,7 +1023,7 @@ class HwpxOxmlDocument:
         levels: Sequence[dict[str, str]] | None = None,
     ) -> list[str]:
         if not self._headers:
-            raise ValueError("document does not contain any headers")
+            raise _header_missing()
         return self._headers[0].ensure_numbering(kind=kind, levels=levels)
 
     @property
@@ -1151,7 +1142,7 @@ class HwpxOxmlDocument:
         show: bool = True,
     ) -> int:
         if not self._headers:
-            raise ValueError("document does not contain any headers")
+            raise _header_missing()
         # A change's id is not given again while the document is open (_document/tracked.py says why).
         floor = getattr(self, "_track_change_id_floor", 0)
         change_id = self._headers[0].add_track_change(
@@ -1636,8 +1627,9 @@ class HwpxOxmlDocument:
         return updates
 
     def _serialize_simple_parts(self, updates: dict[str, bytes]) -> None:
-        """``version.xml`` and ``settings.xml`` when changed; a caret pointing at a body paragraph that is
-        gone first goes to the body's start, as Hangul opens it (:mod:`hwpx.oxml.caret`)."""
+        """``version.xml`` and ``settings.xml`` when changed; a caret an edit left pointing at a body
+        paragraph that is gone first goes to the body's start, as Hangul opens it; one that pointed at nothing
+        when the document was read stays as written (:mod:`hwpx.oxml.caret`)."""
 
         if self._settings is not None:
             from .caret import fix_caret_before_saving

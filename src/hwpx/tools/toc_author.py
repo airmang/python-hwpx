@@ -15,9 +15,8 @@ p0-native-toc-xml-contract.md``; gold pair vendored in
 * anchors that are plain paragraph ``id`` attributes; TOC-targeted headings
   therefore need document-unique ids (:func:`ensure_paragraph_anchor_id`).
 
-Honest semantics (measured): entry page numbers emitted here are ESTIMATES —
-Hancom only recomputes the TOC block on an explicit 차례 새로 고침, which the
-P3 oracle triggers and verifies. CROSSREF caches self-heal on edit/save.
+Cached heading pages from add_native_toc are estimates. A dirty TOC requests
+a refresh. For caption-only fields, see the evidence in docs/internals/toc-dirty.md.
 The parameter spelling ``Fiexde`` replicates Hancom's own output verbatim.
 """
 from __future__ import annotations
@@ -41,8 +40,9 @@ _NON_UNIQUE_PARA_ID = "2147483648"
 #: builds when it regenerates the TOC: Hangul 2024 rebuilt a dirty TOC with 31 as
 #: 제목·표·그림·수식 차례, with 17 as 제목 차례 only (entries, links and page
 #: numbers filled), and dropped the 표/그림/수식 list for 29/27/23 (bits 2/4/8);
-#: without 16 it made no title entries. A title TOC is 17; ``lists`` adds the
-#: measured 표/그림/수식 bits to it (17 to 31, the values Hangul was seen to build).
+#: without 16 it made no outline entries. In #961 Hancom saved 6 for tables
+#: and pictures alone, and a manual refresh with 2 collected table captions.
+#: Picture-only 4 is inferred from 31 -> 27, not a live picture-only refresh.
 #:
 #: 스타일로 모으기 (measured in the Hangul 2024 차례 만들기 dialog, saved as HWPX):
 #: bit 32 turns it on -- 33 with styles only, 49 with outline paragraphs too --
@@ -67,29 +67,25 @@ def toc_command(*, make: int, styles: str, level: int, leader: int, hyperlink: b
     )
     return f"TableOfContents:set:{len(items) - 1}:{items}"
 
-#: ``hh:tabItem/@leader`` names indexed by the leader code the TOC Command
-#: (``ContentsLeader``) and the inline ``hp:tab/@leader`` use. Hancom draws
-#: ``DASH`` (code 3, the default) as the fine dotted leader of its own TOC.
-#: The lists a TOC can collect and their ``ContentsMake`` bit. ``headings`` (16) is
-#: always on: a TOC without it was seen to make no title entries, and the values
-#: without it (1 to 15) were not measured.
 TOC_LISTS = {"headings": 16, "tables": 2, "pictures": 4, "equations": 8}
-_TOC_MAKE_BASE = 1
+_TOC_TITLE_BIT = 1  # Only the title block (outline or styles) includes bit 1.
 
 
 def toc_make_value(lists: Sequence[str], *, styles: bool = False) -> int:
     """The ``ContentsMake`` value for *lists* (names from :data:`TOC_LISTS`), collecting by style
-    too when *styles*; refuses anything unmeasured."""
+    too when *styles*; refuses unsupported combinations."""
 
     if isinstance(lists, str) or not all(isinstance(name, str) for name in lists):
         raise _toc_refuse(f"lists must be a sequence of list names; got {lists!r}", "toc-lists-value",
                           "Pass e.g. lists=(\"headings\", \"tables\").", requested=repr(lists))
-    unknown = sorted(set(lists) - set(TOC_LISTS))
+    names = set(lists)
+    unknown = sorted(names - set(TOC_LISTS))
     if unknown:
         raise _toc_refuse(f"unknown TOC list(s) {unknown}; known: {', '.join(TOC_LISTS)}", "toc-lists-value",
                           "Pass names from headings, tables, pictures, equations.", requested=repr(list(lists)))
+    bits = sum(TOC_LISTS[name] for name in names)
     if styles:
-        others = sorted(set(lists) - {"headings"})
+        others = sorted(names - {"headings"})
         if others:
             raise _toc_refuse(
                 f"a TOC collecting by style together with {others} was not measured in Hangul",
@@ -97,16 +93,17 @@ def toc_make_value(lists: Sequence[str], *, styles: bool = False) -> int:
                 "Collect by style with lists=(\"headings\",) or lists=() (styles only), or leave styles out.",
                 requested=repr(list(lists)),
             )
-        return _TOC_MAKE_BASE + _TOC_STYLES_BIT + (TOC_LISTS["headings"] if "headings" in lists else 0)
-    if "headings" not in lists:
-        raise _toc_refuse(
-            "a TOC without the headings list was not measured in Hangul (it made no title entries)",
-            "toc-lists-unmeasured",
-            "Include \"headings\"; tables, pictures and equations are added to it. "
-            "To collect paragraphs of chosen styles only, pass styles=[...] with lists=().",
-            requested=repr(list(lists)),
-        )
-    return _TOC_MAKE_BASE + sum(TOC_LISTS[name] for name in set(lists))
+        return _TOC_TITLE_BIT | _TOC_STYLES_BIT | bits
+    if "headings" in names:
+        return _TOC_TITLE_BIT | bits
+    if names and names <= {"tables", "pictures"}:
+        return bits
+    raise _toc_refuse(
+        "a TOC without headings or styles requires tables, pictures, or both",
+        "toc-lists-unmeasured",
+        'Include "headings" for equations, or pass styles=[...] with lists=() for styles only.',
+        requested=repr(list(lists)),
+    )
 
 
 def _para_style_named(doc: HwpxDocument, name: str) -> Any:
@@ -182,6 +179,9 @@ def toc_lists(make: int) -> tuple[str, ...]:
     return tuple(name for name, bit in TOC_LISTS.items() if make & bit)
 
 
+#: ``hh:tabItem/@leader`` names indexed by the leader code the TOC Command
+#: (``ContentsLeader``) and the inline ``hp:tab/@leader`` use. Hancom draws
+#: ``DASH`` (code 3, the default) as the fine dotted leader of its own TOC.
 _TAB_LEADER_NAMES = (
     "NONE", "SOLID", "DOT", "DASH", "DASH_DOT", "DASH_DOT_DOT", "LONG_DASH",
     "CIRCLE", "DOUBLE_SLIM", "SLIM_THICK", "THICK_SLIM", "SLIM_THICK_SLIM",
@@ -459,10 +459,8 @@ def ensure_body_styles_not_collected(doc: HwpxDocument) -> int:
 
 
 def mark_toc_dirty(doc: HwpxDocument) -> int:
-    """Set ``dirty="1"`` on every TABLEOFCONTENTS field — the measured
-    re-number trigger: Hancom regenerates a dirty TOC (entries, styles, page
-    numbers) when it next opens the document. Call after edits that shift
-    pagination. Returns the number of fields marked."""
+    """Request a refresh by setting ``dirty="1"`` on every TABLEOFCONTENTS field.
+    Call after edits that shift pagination. Return the number of fields marked."""
     count = 0
     for section in doc.oxml.sections:
         for begin in section.element.iter(f"{_HP}fieldBegin"):
@@ -490,18 +488,17 @@ def add_native_toc(
 ) -> dict[str, Any]:
     """Insert a Hancom-native TABLEOFCONTENTS field region at ``at_index`` of section *section*.
 
-    Entries are generated from ``headings`` (paragraph wrappers) or, when
-    omitted, auto-detected 개요/Outline-styled paragraphs. Emitted entry page
-    numbers are naive estimates; with ``dirty=True`` Hancom regenerates the
-    whole region — correct entries, styles, and page numbers — on its next
-    open, so the first thing a user sees is a TOC Hancom itself computed.
-    Hancom regenerates it from the paragraphs it collects (see below), so a
-    TOC built from explicit ``headings`` that are not outline paragraphs would
-    lose its entries and links. ``dirty`` therefore defaults to ``True`` for
-    auto-detected headings and to ``False`` when ``headings`` is given; pass
-    it explicitly to choose. Returns a summary dict.
+    For tables or pictures alone, or both together, the field starts empty.
+    Passing nonempty ``headings`` for these lists raises ``toc-lists-unmeasured``.
+    A title block uses ``headings`` (paragraph wrappers) or, when omitted,
+    auto-detected 개요/Outline-styled paragraphs. Its page numbers are estimates.
 
-    Collection note (measured): Hancom collects outline-styled paragraphs and
+    ``dirty=True`` requests a refresh. Automatic filling on open is unverified
+    for caption-only lists. Refreshing may discard entries and links for
+    explicit headings outside the collection rules, so ``dirty`` defaults to
+    ``True`` when ``headings`` is omitted and ``False`` otherwise. Returns a summary dict.
+
+    Title collection note (measured): Hancom collects outline-styled paragraphs and
     — via the ``ContentsStyles:wstring:0:`` command — style-0 (바탕글)
     paragraphs too; give body text a non-collected style (e.g. 본문, style 1)
     or it will appear as TOC entries after regeneration.
@@ -534,12 +531,21 @@ def add_native_toc(
             context={"requested": leader, "available": f"0-{len(_TAB_LEADER_NAMES) - 1}"},
             suggestion="0 은 채움 없음, 3 은 한컴 차례의 점선이다.",
         )
-    if headings is None:
-        detected = outline_heading_paragraphs(doc)
-    else:
-        detected = [(p, 1, (p.text or "").strip()) for p in headings]
-    if not detected:
-        raise ValueError("no outline headings found to build a TOC from")
+    detected = []
+    if make & _TOC_TITLE_BIT:
+        if headings is None:
+            detected = outline_heading_paragraphs(doc)
+        else:
+            detected = [(p, 1, (p.text or "").strip()) for p in headings]
+        if not detected:
+            raise ValueError("no outline headings found to build a TOC from")
+    elif headings:
+        raise _toc_refuse(
+            "a caption-only TOC cannot use explicit headings",
+            "toc-lists-unmeasured",
+            'Omit headings or include "headings" in lists.',
+            requested=repr(list(lists)),
+        )
     if dirty is None:
         dirty = headings is None
 
@@ -572,7 +578,7 @@ def add_native_toc(
     t = ET.SubElement(run, f"{_HP}t")
     t.text = title
 
-    entry_para_pr = _entry_para_pr(doc, leader)
+    entry_para_pr = _entry_para_pr(doc, leader) if anchors else "0"
     entry_elements = [
         _entry_paragraph(f"{i}. {text}", 1, anchor, doc=doc, para_pr=entry_para_pr, leader=leader)
         for i, (anchor, _lvl, text) in enumerate(anchors, start=1)
@@ -649,10 +655,8 @@ def add_page_crossref(
 # tab, then the page number in the tab's tail, wrapped in a HYPERLINK field to ``?#<heading id>``
 # (``ContentsHyperlink:1``) or plain (``ContentsHyperlink:0``, measured on a refreshed save); then,
 # for a TOC that collects tables, pictures and equations too, a 차례 제목 paragraph per kind
-# ("<표 차례>" …) with its own entries; the fieldEnd in the last paragraph. ``dirty="1"`` on the
-# fieldBegin makes Hancom build the whole region again -- entries, styles and page numbers -- the
-# next time it opens the document (docs/internals/toc-dirty.md): that is how a page number nobody
-# but Hancom can know gets filled in.
+# ("<표 차례>" …) with its own entries; the fieldEnd in the last paragraph. The fieldBegin's
+# ``dirty="1"`` requests a refresh (docs/internals/toc-dirty.md).
 
 _TOC_ENTRY_STYLE = re.compile(r"^(?:차례|TOC)\s*(\d+)$")
 _TOC_HEADING_STYLES = ("차례 제목", "TOC Heading")
@@ -960,8 +964,8 @@ def rebuild_toc(doc: HwpxDocument, begin: Any) -> None:
     level 1 to ``ContentsLevel`` + 1 (Hancom counts that from 0) and paragraphs of the styles in
     ``ContentsStyles`` when it collects by style (``ContentsMake`` bits 16 and 32), with the paragraph's number and text, its level's 차례 N style and the look of
     the entries it had; linked to the heading when the TOC links (``ContentsHyperlink``). Page numbers
-    are left empty and the field is marked ``dirty``: Hancom fills them in -- and builds the region
-    again by its own rules -- the next time it opens the document. Other blocks stay as they are.
+    are left empty and the field is marked ``dirty`` to request a refresh. Other blocks stay as
+    they are. For caption-only fields (2, 4, 6), preserve all entries and only request a refresh.
     """
 
     values = toc_command_values(_param_text(begin, "Command"))
@@ -981,6 +985,12 @@ def rebuild_toc(doc: HwpxDocument, begin: Any) -> None:
             "toc-region-unsupported",
             "Remove it (toc.remove()) and add a new one (doc.refs.add_table_of_contents()).",
         )
+    # In these caption-only fields the first tabbed block already holds captions.
+    # Replacing it with the (empty) set of collected headings would erase them.
+    if values.get("ContentsMake") in ("2", "4", "6"):
+        begin.set("dirty", "1")
+        paragraph.section.mark_dirty()
+        return
     block: list[Any] = []
     for element in middle:
         if _is_toc_heading(doc, element):
@@ -1047,18 +1057,18 @@ def add_table_of_contents(
     lists: Sequence[str] = ("headings",),
     styles: Sequence[str] = (),
 ) -> Any:
-    """Put a TOC of the document's outline paragraphs of level 1 to *levels* at paragraph *index* of
-    *section*, written as Hancom writes one, and return it (``refresh_on_open`` on, page numbers empty).
+    """Put a TOC at paragraph *index* of *section* and return it with ``refresh_on_open`` on.
 
-    *lists* says what Hancom collects when it builds the table: ``headings`` (the outline
-    paragraphs), plus any of ``tables``, ``pictures`` and ``equations`` (a 표/그림/수식 차례 block
-    each, built by Hancom when it opens the document; only the heading entries are written here).
+    *lists* can request ``headings`` (outline levels 1 to *levels*) plus any of ``tables``,
+    ``pictures`` and ``equations``. Tables, pictures or both can also stand alone without
+    headings or styles. Caption entries and page numbers start empty. The dirty flag requests
+    a refresh. Automatic filling on open is unverified for caption-only lists.
     *styles* names paragraph styles whose paragraphs are collected too (Hancom's 스타일로 모으기),
     as level-1 entries; with ``lists=()`` only those. A TOC with *styles* has no links: Hancom
     greys 하이퍼링크 out for it, so *hyperlink* defaults to ``True`` without *styles* and to
     ``False`` with them. *levels* defaults to Hancom's own 3."""
 
-    toc_make_value(lists, styles=bool(styles))  # refuse an unknown or unmeasured choice before anything is written
+    toc_make_value(lists, styles=bool(styles))  # refuse unsupported combinations before writing
 
     if isinstance(levels, bool) or not isinstance(levels, int) or not 1 <= levels <= 10:
         raise _toc_refuse(f"levels must be an int from 1 to 10; got {levels!r}", "toc-levels-value",
@@ -1098,8 +1108,9 @@ def add_table_of_contents(
                           "toc-place-value", "Pass where the table goes among the section's paragraphs (0: first).",
                           requested=repr(index), count=count)
     index = place
-    headings = toc_headings(doc, levels, outline=outline, styles=styles)
-    if not headings:
+    collect_paragraphs = outline or bool(styles)
+    headings = toc_headings(doc, levels, outline=outline, styles=styles) if collect_paragraphs else []
+    if collect_paragraphs and not headings:
         kinds = [f"outline paragraph of level 1 to {levels}"] if outline else []
         if styles:
             kinds.append(f"paragraph of the styles {', '.join(styles)}")
@@ -1115,5 +1126,6 @@ def add_table_of_contents(
                              headings=[heading for heading, _level, _text in headings], section=section,
                              lists=lists, styles=styles)
     toc = next(toc for toc in list_tables_of_contents(doc) if toc.element.get("id") == summary["tocFieldId"])
-    toc.rebuild()
+    if headings:
+        toc.rebuild()
     return toc

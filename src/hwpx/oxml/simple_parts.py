@@ -199,6 +199,14 @@ class HwpxOxmlSettings(_HwpxOxmlSimplePart):
     쓰기 경로는 열지 않는다.
     """
 
+    def attach_document(self, document: "HwpxOxmlDocument") -> None:
+        """Attach, and note a caret that already points at nothing: a save keeps that one as written."""
+
+        from .caret import remember_caret_as_read
+
+        super().attach_document(document)
+        remember_caret_as_read(document)
+
     def to_model(self) -> "ApplicationSettings":
         from .settings import parse_application_settings
 

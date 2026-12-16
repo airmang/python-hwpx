@@ -67,9 +67,9 @@ class RefsNamespace(_Namespace):
         """문서의 모든 차례(``fieldBegin type="TABLEOFCONTENTS"``)를 문서 순서로.
 
         ``toc.title``·``toc.entries``(항목 글·수준·쪽 번호 글·링크 대상)·``levels`` 를 적힌 그대로
-        읽는다. ``toc.rebuild()`` 는 개요가 바뀐 뒤 제목 항목을 다시 만든다 — 쪽 번호는 비워 두고
-        ``refresh_on_open`` 을 켜서 한/글이 다음에 열 때 채우게 한다(한/글은 dirty 차례를 열면서
-        항목·스타일·쪽 번호를 다시 만든다). ``toc.remove()`` 는 차례를 통째로 걷어 낸다.
+        읽는다. ``toc.rebuild()`` 는 제목 항목을 다시 만들고 쪽 번호를 비운다. 표나 그림만 모으는
+        차례에서는 기존 항목과 쪽 번호를 그대로 둔다. 두 경우 모두 ``refresh_on_open`` 을 켜서
+        한/글에 갱신을 요청한다. ``toc.remove()`` 는 차례를 통째로 걷어 낸다.
         """
 
         from ...tools import toc_author
@@ -88,18 +88,20 @@ class RefsNamespace(_Namespace):
         lists: Sequence[str] = ("headings",),
         styles: Sequence[str] = (),
     ) -> "TableOfContents":
-        """개요 1~*levels* 수준 문단의 차례를 *section* 의 *index* 번째 문단 자리에 한/글이 쓰는
-        모양으로 넣고 돌려준다(*section* 을 주지 않으면 첫 구역).
+        """*section* 의 *index* 번째 문단 자리에 차례를 넣고 돌려준다(*section* 을 주지 않으면 첫 구역).
 
-        항목은 개요 번호와 글, 수준의 '차례 N' 스타일로 쓰고 제목으로 링크한다(*hyperlink*). 쪽 번호는
-        비워 두고 ``refresh_on_open`` 을 켠다: 한/글이 문서를 열 때 차례를 다시 만들며 쪽 번호를
-        채운다. 개요 문단이 없으면 ``toc-no-headings``. *leader* 는 쪽 번호 앞 채움(``"DASH"`` 가
-        한/글 차례의 점선, ``"NONE"`` 은 없음).
+        기본값 ``lists=("headings",)`` 은 개요 1~*levels* 수준 문단을 모은다. 항목은 개요 번호와 글,
+        수준의 '차례 N' 스타일로 쓰고 제목으로 링크한다(*hyperlink*). 개요나 스타일로 모을 문단이
+        하나도 없으면 ``toc-no-headings``. 쪽 번호는 비워 두고 한/글에 갱신을 요청하도록
+        ``refresh_on_open`` 을 켠다. *leader* 는 쪽 번호 앞 채움(``"DASH"`` 가 한/글 차례의 점선,
+        ``"NONE"`` 은 없음).
 
-        *lists* 는 한/글이 차례를 만들 때 모을 것이다: ``"headings"``(제목, 늘 들어간다)에
-        ``"tables"``·``"pictures"``·``"equations"`` 를 더하면 표·그림·수식 차례 묶음이 붙는다(한/글이
-        열며 만든다. 여기서는 제목 항목만 쓴다). 모르는 이름은 ``toc-lists-value``, 제목 없이 다른 것만
-        모으는 조합은 한/글에서 재 보지 않아 ``toc-lists-unmeasured`` 로 거부한다.
+        ``"headings"`` 에 ``"tables"``·``"pictures"``·``"equations"`` 를 더하면 표·그림·수식 차례도
+        요청한다. 개요 문단 없이도 ``lists=("tables",)``, ``("pictures",)``, ``("tables", "pictures")``
+        로 표나 그림 차례를 만들 수 있다. 캡션 항목은 비워 두고 ``dirty="1"`` 로 갱신을 요청한다.
+        문서를 열 때 자동으로 채워지는지 확인되지 않았다. 필요하면 한/글에서 ‘차례 새로 고침’을 실행한다.
+        모르는 이름은 ``toc-lists-value``, 제목 차례 없이 수식을 요청하거나 *lists* 와 *styles* 를
+        모두 비우면 ``toc-lists-unmeasured`` 로 거부한다.
 
         *styles* 는 함께 모을 문단 스타일 이름이다(한/글 차례 만들기의 '스타일로 모으기'). 그
         스타일 문단이 1수준 항목으로 들어가고, ``lists=()`` 로 주면 개요 문단은 빼고 그 스타일만
