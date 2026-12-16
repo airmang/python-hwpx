@@ -280,8 +280,9 @@ class Hwp5Error(HwpxError, ValueError):
     holds content the HWP 5.0 writer cannot express), ``hwp5-overwrite-source``
     (a save, in either format, aimed at the ``.hwp`` file the document was opened
     from), ``hwp5-overwrite-existing`` (any write aimed at an ``.hwp`` file that is
-    already there) and ``hwp5-write-lossy-source`` (an ``.hwp`` save of a document
-    that opened with content left out).
+    already there), ``hwp5-write-lossy-source`` (an ``.hwp`` save of a document
+    that opened with content left out) and ``hwp5-conversion-loss`` (an open with
+    ``on_conversion_loss="error"`` of a file that does not convert whole).
     """
 
     default_code = "hwp5-damaged"

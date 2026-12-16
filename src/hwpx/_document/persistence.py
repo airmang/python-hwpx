@@ -613,7 +613,7 @@ def _compose_mutation_report(
         quality=quality,
         editor_open_safety=editor_open_safety,
         notices=notices + _conversion_notices(conversion),
-        conversion=conversion,
+        conversion_report=conversion,
     )
 
 
@@ -621,7 +621,7 @@ def _conversion_notices(conversion: "Hwp5ConversionReport | None") -> tuple[str,
     """The receipt notice for a document whose ``.hwp`` original was not carried over whole: the save
     compares its output with the converted document, so nothing else on the receipt says so."""
 
-    if conversion is None:
+    if conversion is None or not conversion.has_loss:
         return ()
     groups = [
         f"{label} " + ", ".join(f"{kind} x{count}" for kind, count in sorted(counts.items()))
@@ -632,12 +632,10 @@ def _conversion_notices(conversion: "Hwp5ConversionReport | None") -> tuple[str,
         )
         if counts
     ]
-    if not groups:
-        return ()
     return (
-        "hwp-conversion-incomplete: the .hwp file this document was opened from holds content that is "
+        "hwp-conversion-loss: the .hwp file this document was opened from holds content that is "
         "not in the document saved (" + "; ".join(groups) + "). The checks on this receipt compare the "
-        "output with the converted document, not with the .hwp file; see document.conversion_report.",
+        "output with the converted document, not with the .hwp file; see conversion_report.",
     )
 
 

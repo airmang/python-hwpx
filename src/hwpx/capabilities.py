@@ -697,11 +697,11 @@ def _mutation_report_json_schema() -> dict[str, Any]:
             "actualMode": {"enum": ["patch", "rebuild"]},
             "fallbackUsed": {"type": "boolean"},
             "notices": {"type": "array", "items": {"type": "string"}},
-            "conversion": {
+            "hasConversionLoss": {"type": "boolean"},
+            "conversionReport": {
                 "type": "object",
-                "required": ["complete", "unconverted", "dropped", "damaged"],
+                "required": ["unconverted", "dropped", "damaged"],
                 "properties": {
-                    "complete": {"type": "boolean"},
                     "unconverted": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
                     "dropped": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
                     "damaged": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
