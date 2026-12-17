@@ -16,8 +16,8 @@
   "fenceCount": 128,
   "sourceSha256": "f3409e2b90e5a6ad714902bd76efba873778dd6340b4a929260da532e433eb94",
   "manualSha256": {
-    "README.md": "661225481ea55b7a30b8ca0a236349cf7f8d67e7d75a7e2b47c0f0836a849195",
-    "README_EN.md": "eceda68fbb455d096f8c1aad5751dded10af6d30fa2ec309ac45f88fd29c9a66",
+    "README.md": "a1f476993ac9cd80122a75be1f22dd675f5f0e2a2426a182235214d92ce6db17",
+    "README_EN.md": "fed6a71e92cdb298a135623b79b3199c56944038cc260c58407218d38f10dcb4",
     "docs/quickstart.md": "2c7e292a511296e223a92715c73d7cc3d81ea019bc2605a4c217a7c3f2712b32",
     "docs/recipes-traversal.md": "ff39992ff94788eaf3351ee64611bd9c2519052bb63f1e38d7c0ba65f5fd1626",
     "docs/mutation-semantics.md": "56b92c0058d69497e28dec50ad0b40ed163430bc14ac63e98e31c98e8788fe8a",

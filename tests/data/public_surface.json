@@ -49,7 +49,7 @@
   "media": {"kind": "property", "settable": false, "returns": "MediaNamespace"},
   "new": {"kind": "classmethod", "params": [["inherit_style", "K", true], ["empty_first_line", "K", true], ["seed", "K", true], ["now", "K", true]], "returns": "HwpxDocument"},
   "notes": {"kind": "property", "settable": false, "returns": "NotesNamespace"},
-  "open": {"kind": "classmethod", "params": [["source", "P", false], ["seed", "K", true], ["now", "K", true], ["password", "K", true]], "returns": "HwpxDocument"},
+  "open": {"kind": "classmethod", "params": [["source", "P", false], ["seed", "K", true], ["now", "K", true], ["password", "K", true], ["on_conversion_loss", "K", true]], "returns": "HwpxDocument"},
   "oxml": {"kind": "property", "settable": false, "returns": "Document"},
   "package": {"kind": "property", "settable": false, "returns": "HwpxPackage"},
   "page": {"kind": "property", "settable": false, "returns": "PageNamespace"},
@@ -1500,6 +1500,7 @@
     ["damaged", "Mapping[str, int]"]
    ],
    "members": {
+    "has_loss": {"kind": "property", "settable": false, "returns": "bool"},
     "of": {"kind": "classmethod", "params": [["unconverted", "P", false], ["dropped", "P", false], ["damaged", "P", true]], "returns": "Hwp5ConversionReport"}
    }
   },

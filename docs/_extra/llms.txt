@@ -30,6 +30,18 @@ Use the API paths below rather than inferring names from python-docx.
   Auto selects the achievable grade; it does not promise patch preservation.
   `MutationReport` records the actual save and checks performed. Its `ok` does
   not prove the requested edit was applied or that visual verification ran.
+- Opening a `.hwp` (HWP 5.x binary) converts it to this document model, and
+  the patch save above is checked against the converted document, not the
+  `.hwp`. Before saving, read `document.conversion_report` (`None` for a
+  document opened from HWPX): if `unconverted`, `dropped` or `damaged` has any
+  count, part of the original is not in the document, and the save still
+  returns `ok`. Stop or tell the user; do not report the output as complete.
+  `dropped` gives no warning, so stderr does not show it. Releases newer than
+  7.3 also take `HwpxDocument.open(path, on_conversion_loss="error")`, which
+  raises `Hwp5Error` (`hwp5-conversion-loss`) instead of opening such a file,
+  and put the same report on the save receipt (`report.has_conversion_loss`,
+  `report.conversion_report`, `to_dict()["conversionReport"]`); the
+  `conversion_report` check works in every 7.x release.
 - Edit: `document.add_heading(text, level=1)`, `document.add_paragraph(text)`,
   `paragraph.remove()` (last paragraph in a section raises `ValueError`),
   `document.add_table(rows, cols)`
@@ -109,8 +121,12 @@ Use the API paths below rather than inferring names from python-docx.
   do exist; `document.text.iter_runs()` walks every run.)
 - `.hwp` (HWP 5.x binary) opens too: `HwpxDocument.open("file.hwp")` converts it
   into the same document model. `document.conversion_report` counts what the
-  conversion could not carry over (`None` for a document opened from HWPX), and
-  a `Hwp5ConversionWarning` is raised once when something was skipped.
+  conversion could not carry over (`None` for a document opened from HWPX). A
+  `Hwp5ConversionWarning` is given for `unconverted` and `damaged` only; a
+  successful save says nothing about it (see Core API).
+- After editing through the document, save with `document.save(...)` or
+  `document.to_bytes()`. `document.package.save()` writes the package without
+  the document's edits.
   Password-protected, distribution and DRM `.hwp` files raise `Hwp5Error`.
   Encrypted HWPX is rejected fail-closed.
 - All `add_*` calls append (not idempotent); check existence first by

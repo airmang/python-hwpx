@@ -781,7 +781,7 @@
 
 ```{eval-rst}
 .. autoclass:: hwpx.hwp5.errors.Hwp5ConversionReport
-   :members: unconverted, dropped, damaged, of
+   :members: unconverted, dropped, damaged, has_loss, of
    :undoc-members:
 ```
 

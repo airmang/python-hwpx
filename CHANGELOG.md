@@ -6,6 +6,15 @@
 
 ### 더함
 
+- `.hwp`를 열 때 변환이 빠뜨린 내용을, 반환값만 보는 코드도 알 수 있게 했다(#1016). `.hwp`는 열 때 HWPX로 변환되고
+  저장의 검사는 변환된 문서를 기준으로 하므로, 누락이 있어도 `save(mode="patch", fallback="error")`는 성공하고 `ok`가
+  참이다. 이제 `MutationReport`가 문서의 변환 보고서를 싣는다: `conversion_report`(`.hwp`로 열지 않은 문서는 `None`),
+  `has_conversion_loss`, `to_dict()`의 `conversionReport`·`hasConversionLoss`(`.hwp`로 연 문서에만 있다), 누락이 있으면
+  `notices`의 `hwp-conversion-loss: ...` 한 줄. `Hwp5ConversionReport.has_loss`도 생겼다. `ok`·`verified`의 뜻은 그대로다.
+- `HwpxDocument.open(source, on_conversion_loss="error")`: `.hwp`에 옮기지 못한 내용(`unconverted`·`dropped`)이나 손상
+  흔적(`damaged`)이 하나라도 있으면 문서를 열지 않고 `Hwp5Error`(`hwp5-conversion-loss`)를 낸다. 종류와 개수는 메시지와
+  `context`에 있다. 경고가 나지 않는 `dropped`도 잡는다. 기본값 `"report"`는 전과 같이 열고 보고서에 남긴다.
+  그 밖의 값은 `HwpxValueError`(`document-on-conversion-loss-invalid`).
 - 개요 문단이 없어도 `doc.refs.add_table_of_contents(lists=("tables",))`로 표 차례를 만들 수 있다.
   그림만 모으려면 `("pictures",)`, 둘 다 모으려면 `("tables", "pictures")`를 쓴다. 새 차례에는 항목을
   비워 두고 한/글에 갱신을 요청한다. 이 세 경우에 `toc.rebuild()`는 기존 항목과 쪽 번호를 보존하고
@@ -190,6 +199,12 @@
 
 ### 문서
 
+- 문서를 읽지 않고 쓴 코드가 마주치는 자리에 안내를 두었다(#1016). README(한·영) 첫 예제와 `llms.txt`의 열기·저장 항목에
+  `.hwp` 변환 누락 확인을 넣었다. 표와 칸의 클래스 docstring, 함정 사전(`known-traps`, 패키지 동봉)에 "찾고 있을 XML →
+  공개 이름" 표를 실었다(`numberingType` → `table.numbering_type`, `hasMargin`·`cellMargin` → `cell.set_margins`,
+  `horzAlign` → `table.alignment`/`set_position` 등). 표의 이름은 살아 있는 객체로 검사한다. `set_column_widths`가 너비가
+  아니라 비율을 받는다는 것, 없는 이름에 값을 넣으면(`table.numberingType = ...`) 오류 없이 무시된다는 것,
+  `text.replace(everywhere=True)`와 `tables.with_nested`도 적었다.
 - `docs/stable-api.md`에 「7.x 버전 정책」을 적었다: 7.x는 더하기만 하고(이름 삭제·동작 변경은 8.0), minor는 묶어서 내며,
   확신이 없는 기능은 `hwpx.experimental`에 먼저 둔다.
 - `docs/api_reference.md`를 공개 표면 락(`tests/data/public_surface.json`)에서 생성한다

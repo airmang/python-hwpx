@@ -146,7 +146,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | 묶음 11개(`doc.styles` …) | 멤버의 서명(꺼내기·세기 dunder 포함) | 205 |
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 427 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
-| `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 219 · enum 값 10 | 664 |
+| `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 220 · enum 값 10 | 665 |
 | 모듈 수준 stable 이름(49개 모듈) | 서명(클래스는 멤버까지) | 193 |
 <!-- public-surface-lock:end -->
 
@@ -450,7 +450,7 @@ MCP `analyze_form_fill`/`apply_form_fill`/`verify_form_fill`).
 | `hwpx.errors.SaveError` | `save-failed`(기본), `document-validation-failed`·`open-safety-failed`·`quality-gate-failed` | `HwpxError`, `ValueError` | 대표 저장 경로의 사전검증·open-safety·품질 게이트 실패 |
 | `hwpx.table_patch.TableStructureError` | `table-structure` | `HwpxError`, `ValueError` | 표 구조 편집 거부(fail-closed)·미지원 |
 | `hwpx.table_patch.RenderCheckRequired` | `render-check-required` | `HwpxError`, `RuntimeError` | `verify_fill(require=True)`인데 실한컴 오라클 미렌더 |
-| `Hwp5Error` | `hwp5-damaged`(기본)·`hwp5-password`·`hwp5-distribution`·`hwp5-drm`·`hwp5-not-hwp5`·`hwp5-version-unsupported`·`hwp5-limit-exceeded`·`hwp5-write-unsupported`·`hwp5-overwrite-source`·`hwp5-overwrite-existing`·`hwp5-write-lossy-source` | `HwpxError`, `ValueError` | `.hwp` 열기(`HwpxDocument.open`)와 HWP 5.0 쓰기(`save("x.hwp")`, `format="hwp"`) |
+| `Hwp5Error` | `hwp5-damaged`(기본)·`hwp5-password`·`hwp5-distribution`·`hwp5-drm`·`hwp5-not-hwp5`·`hwp5-version-unsupported`·`hwp5-limit-exceeded`·`hwp5-write-unsupported`·`hwp5-overwrite-source`·`hwp5-overwrite-existing`·`hwp5-write-lossy-source`·`hwp5-conversion-loss` | `HwpxError`, `ValueError` | `.hwp` 열기(`HwpxDocument.open`)와 HWP 5.0 쓰기(`save("x.hwp")`, `format="hwp"`) |
 | `hwpx.equation.EquationConversionError` | `equation-conversion` | `HwpxError`, `ValueError` | 한글 수식 스크립트 ↔ LaTeX 변환 실패 |
 | `hwpx.equation.authoring.UnsupportedLatexError` | `equation-latex-unsupported` | `EquationConversionError` | 검증된 집합 밖의 LaTeX 명령 |
 | `hwpx.tools.recover.RecoverError` | `recover-unsafe` | `HwpxError`, `ValueError` | 로컬 헤더 항목을 안전하게 복구할 수 없음 |
@@ -460,8 +460,10 @@ MCP `analyze_form_fill`/`apply_form_fill`/`verify_form_fill`).
 
 `HwpxDocument.open`은 `.hwp`(HWP 5.0)도 열어 같은 문서 모델로 바꿉니다. 옮기지 못한
 내용은 읽기 전용 `document.conversion_report`(`unconverted`·`dropped` 개수)에 남고,
-`unconverted`가 있으면 `Hwp5ConversionWarning`을 한 번 냅니다. `.hwpx`로 연 문서에서는
-`conversion_report`가 `None`입니다. `save("x.hwp")`, `save(stream, format="hwp")`,
+`unconverted`가 있으면 `Hwp5ConversionWarning`을 한 번 냅니다(`dropped`는 경고가 없습니다). `.hwpx`로 연 문서에서는
+`conversion_report`가 `None`입니다. 저장의 검사는 변환된 문서를 기준으로 하므로 `save(mode="patch")`가 성공해도 `.hwp`
+원본이 다 옮겨졌다는 뜻이 아닙니다: `conversion_report.has_loss`나 저장 결과의 `has_conversion_loss`를 보세요.
+`open(source, on_conversion_loss="error")`는 누락이나 손상 흔적이 있으면 열지 않고 `Hwp5Error`(`hwp5-conversion-loss`)를 냅니다. `save("x.hwp")`, `save(stream, format="hwp")`,
 `to_bytes(format="hwp")`는 HWP 5.0으로 씁니다(실험). 쓸 수 없는 내용이 있으면 아무것도 쓰기 전에
 `Hwp5Error`(`hwp5-write-unsupported`)로 거부합니다(메모 답글·참고 문헌의 출처·문서 이력처럼 `.hwp`에 쓰지 않는 부품도 여기에 들며, `context["unsupported"]`가 종류와 개수를 알려 줍니다). 문서를 연 원본 `.hwp` 경로에는 어느 형식으로도 쓰지 않고
 (`hwp5-overwrite-source`, `format="hwpx"`를 줘도 같습니다), `conversion_report`가 비어 있지 않은 문서도 `.hwp`로 쓰지
