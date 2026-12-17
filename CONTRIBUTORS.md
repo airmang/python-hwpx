@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Aleteria031 ([@Aleteria031](https://github.com/Aleteria031)) — `doc.text.plain(tracked_deletions="drop")`이 짝 없는 `hp:deleteBegin` 뒤 글을 섹션 끝까지 지우던 문제의 재현·수정과 회귀 테스트 (#1018, #1019).
 - Homer ([@kilomanyo](https://github.com/kilomanyo)) — EqEdit `triangle`/`TRIANGLE` 토큰 인식과 미리보기 MathML의 연산자 역할 보존, 식별자 분리 음성 테스트 (#93).
 - rolee74 ([@rolee74](https://github.com/rolee74)) — lxml 상한을 `<7`로 완화하여 lxml 6.x 지원 (#46).
 
