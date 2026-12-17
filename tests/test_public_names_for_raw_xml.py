@@ -108,3 +108,52 @@ def test_what_the_tables_say_the_names_do() -> None:
         table.numbering_type = "TABLE"
         table.numberingType = "NONE"  # type: ignore[attr-defined]
         assert table.numbering_type == "TABLE"
+
+
+# --- The complete index of public names (docs/api-index.md) -------------------------------------
+
+#: Public names whose docstring is still missing. The index prints them as "(설명 없음)". This number
+#: only goes down: document a name and lower it; a new public name comes with its docstring.
+UNDOCUMENTED_AT_MOST = 161
+
+
+def _index() -> str:
+    return (ROOT / "docs" / "api-index.md").read_text(encoding="utf-8")
+
+
+def test_the_api_index_is_what_the_generator_writes() -> None:
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "generate_api_index.py"), "--check"],
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_api_index_names_every_public_name_of_the_lock() -> None:
+    import json
+
+    lock = json.loads((ROOT / "tests" / "data" / "public_surface.json").read_text(encoding="utf-8"))
+    text = _index()
+    missing = [f"doc.{name}" for name in lock["root"]
+               if f"`doc.{name}" not in text and f"`HwpxDocument.{name}" not in text]
+    for space, members in lock["namespaces"].items():
+        missing += [f"doc.{space}.{name}" for name in members if f"`doc.{space}.{name}" not in text]
+    for cls, entry in lock["model"].items():
+        missing += [f"{cls}.{name}" for name in entry.get("members", {}) if f"`{cls}.{name}" not in text]
+    for name in lock["objects"]:
+        if f"hwpx.objects.{name}" not in text:
+            missing.append(f"hwpx.objects.{name}")
+    for module, names in lock["module"].items():
+        missing += [f"{module}.{name}" for name in names if f"{module}.{name}" not in text]
+    assert not missing, f"the index leaves out {len(missing)} public names: {missing[:10]}"
+
+
+def test_public_names_without_a_description_do_not_grow() -> None:
+    assert _index().count("(설명 없음)") <= UNDOCUMENTED_AT_MOST
+
+
+def test_the_api_index_ships_in_the_package() -> None:
+    assert contract_document("api-index") == _index()

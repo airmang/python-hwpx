@@ -297,6 +297,8 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
 
     @property
     def address(self) -> tuple[int, int]:
+        """``(row, column)`` of the cell as the file stores it (``hp:cellAddr``); ``(0, 0)`` when the cell has none."""
+
         addr = self._addr_element()
         if addr is None:
             return (0, 0)
@@ -304,6 +306,8 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
 
     @property
     def span(self) -> tuple[int, int]:
+        """``(row_span, col_span)`` of the cell (``hp:cellSpan``); ``(1, 1)`` when the cell has none."""
+
         # Reading never writes: a cell without ``hp:cellSpan`` spans one row and one column.
         span = self.element.find(f"{_HP}cellSpan")
         if span is None:
@@ -322,6 +326,9 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         self.table.mark_dirty()
 
     def set_span(self, row_span: int, col_span: int) -> None:
+        """Write the cell's ``hp:cellSpan`` (values below 1 become 1). This writes the span alone: to merge cells use
+        ``table.merge_cells(...)``, which also takes care of the cells that are covered."""
+
         # Both values are made before anything is written: a wrong type in col_span left row_span written.
         values = []
         for argument, value in (("row_span", row_span), ("col_span", col_span)):
@@ -339,16 +346,22 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
 
     @property
     def width(self) -> int:
+        """Width of the cell in HWPUNIT (``hp:cellSz``); 0 when the cell has none. Set it with :meth:`set_size`."""
+
         # Reading never writes: a cell without ``hp:cellSz`` reads as 0, as an empty one does.
         size = self.element.find(f"{_HP}cellSz")
         return int(size.get("width", "0")) if size is not None else 0
 
     @property
     def height(self) -> int:
+        """Height of the cell in HWPUNIT (``hp:cellSz``); 0 when the cell has none. Set it with :meth:`set_size`."""
+
         size = self.element.find(f"{_HP}cellSz")
         return int(size.get("height", "0")) if size is not None else 0
 
     def set_size(self, width: int | None = None, height: int | None = None) -> None:
+        """Set the cell's width and/or height in HWPUNIT (``hp:cellSz``); an argument left ``None`` is not changed."""
+
         for argument, value in (("width", width), ("height", height)):
             if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
                 from ..errors import argument_type_error
@@ -367,6 +380,9 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
 
     @property
     def text(self) -> str:
+        """The text of the cell: its paragraphs joined with ``"\n"``. Assigning replaces it (the same as
+        ``set_text(value)``)."""
+
         paragraphs = self.paragraphs
         if paragraphs:
             return "\n".join(paragraph.text or "" for paragraph in paragraphs)
@@ -465,6 +481,10 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         preserve_format: bool = True,
         split_paragraphs: bool = False,
     ) -> None:
+        """Replace the cell's text. The same text changes nothing. ``split_paragraphs=True`` makes each line (``"\n"``) a
+        paragraph of the cell; ``preserve_format=False`` puts the text in the default character shape. A table or
+        object inside the cell keeps its own text."""
+
         previous_text = self.text
         sanitized_value = sanitize_keeping_tabs(value)
         if sanitized_value == previous_text and preserve_format:
@@ -1015,6 +1035,8 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
 
     @property
     def row_count(self) -> int:
+        """Number of rows: the table's ``rowCnt``, or the number of ``hp:tr`` when it does not say."""
+
         value = self.element.get("rowCnt")
         if value is not None and value.isdigit():
             return _table_sizes.declared_count(value)
@@ -1022,6 +1044,8 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
 
     @property
     def column_count(self) -> int:
+        """Number of columns: the table's ``colCnt``, or the number of cells in the first row when it does not say."""
+
         value = self.element.get("colCnt")
         if value is not None and value.isdigit():
             return _table_sizes.declared_count(value)

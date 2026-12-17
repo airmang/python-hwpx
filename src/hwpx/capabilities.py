@@ -504,6 +504,7 @@ _CONTRACT_DOCS: dict[str, str] = {
     "recipes-traversal": "recipes-traversal.md",
     "mutation-semantics": "mutation-semantics.md",
     "known-traps": "known-traps.md",
+    "api-index": "api-index.md",
 }
 
 _CONTRACT_DOCS_DIR = Path(__file__).resolve().parent / "data" / "contract_docs"

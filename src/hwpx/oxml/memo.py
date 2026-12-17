@@ -174,6 +174,8 @@ class HwpxOxmlMemo(SameElement):
 
     @property
     def id(self) -> str | None:
+        """The memo's ``id`` attribute, or ``None``."""
+
         if self._follow():
             return self.id
         return self.element.get("id")
@@ -204,11 +206,15 @@ class HwpxOxmlMemo(SameElement):
 
     @property
     def attributes(self) -> dict[str, str]:
+        """A copy of the memo element's XML attributes."""
+
         if self._follow():
             return self.attributes
         return dict(self.element.attrib)
 
     def set_attribute(self, name: str, value: str | int | None) -> None:
+        """Set one XML attribute of the memo element; ``None`` removes it."""
+
         if self._folded():  # the field's parameter of that meaning
             self.set_attribute(_FIELD_PARAMS.get(name, name), value)
             return
@@ -295,6 +301,8 @@ class HwpxOxmlMemo(SameElement):
 
     @property
     def text(self) -> str:
+        """The memo's text: its paragraphs joined with ``"\n"``. Assigning replaces it (see :meth:`set_text`)."""
+
         parts: list[str] = []
         for paragraph in self.paragraphs:
             value = paragraph.text
@@ -308,6 +316,9 @@ class HwpxOxmlMemo(SameElement):
         *,
         char_pr_id_ref: str | int | None = None,
     ) -> None:
+        """Replace the memo's text; *char_pr_id_ref* names the character shape for it (the memo's present one when left
+        out)."""
+
         if value is not None:
             _require_text(value)  # not text: refused before anything is written
         if self._folded():
@@ -1036,6 +1047,8 @@ class HwpxOxmlNote(SameElement):
 
     @property
     def inst_id(self) -> str | None:
+        """The note's instance id (``instId``), which a cross reference points at; ``None`` when the note has none."""
+
         # 각주·미주의 속성명은 "instId"(스키마 NoteType·한/글). "instid"는
         # 6.6 이하 python-hwpx가 각주·미주에 쓰던 철자라 읽기만 한다.
         return self.element.get("instId") or self.element.get("instid")

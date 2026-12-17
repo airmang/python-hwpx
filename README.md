@@ -54,6 +54,11 @@ pip install -U python-hwpx      # Python 3.10+
 
 ## 빠른 시작
 
+> **코드를 쓰는 AI 에이전트라면 먼저 [공개 API 색인](https://github.com/airmang/python-hwpx/blob/main/docs/api-index.md)을 읽으세요.**
+> 공개 이름 전부가 한 줄씩(인자, 돌려주는 것, 하는 일) 적혀 있습니다. 아래 예제는 자주 쓰는 길일 뿐 전부가 아닙니다.
+> `.element`로 XML을 직접 고치거나 "지원하지 않는다"고 판단하기 전에 색인에서 찾아보고, 오류 없이 틀리는 실수는
+> [알려진 함정](https://github.com/airmang/python-hwpx/blob/main/docs/known-traps.md)에서 확인하세요.
+
 ### 양식에 값만 채우기
 
 기존 문서는 `HwpxDocument.open("보고서.hwpx")`로 엽니다. `.hwp` 파일도 똑같이 열리며, 고친 결과는 HWPX로 저장됩니다.

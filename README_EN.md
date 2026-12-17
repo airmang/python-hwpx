@@ -55,6 +55,12 @@ Install commands and use from AI tools are under [Companion packages](#companion
 
 ## Quick start
 
+> **If you are an AI agent writing code, read the [public API index](https://github.com/airmang/python-hwpx/blob/main/docs/api-index.md) first.**
+> It lists every public name on one line (arguments, what it returns, what it does; in Korean and English as the
+> docstrings are). The examples below are the common path, not the whole library. Before editing XML through
+> `.element`, or deciding something is unsupported, look it up there; mistakes that run without an error are in
+> [known traps](https://github.com/airmang/python-hwpx/blob/main/docs/known-traps.md) (Korean).
+
 ### Filling a form
 
 Open an existing document with `HwpxDocument.open("report.hwpx")`. A `.hwp` opens the same way and the result is saved

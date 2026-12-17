@@ -18,6 +18,15 @@
 
 Use the API paths below rather than inferring names from python-docx.
 
+The names below are the common path, not the whole library. Before writing
+XML through `.element`, or concluding that something is not supported, look
+the task up in the complete index of public names, one line each with its
+signature: https://airmang.github.io/python-hwpx/api-index.txt (releases
+newer than 7.3 ship the same text in the package:
+`from hwpx.capabilities import contract_document;
+print(contract_document("api-index"))`). `contract_document("known-traps")`
+lists the mistakes that run without an error.
+
 ## Core API (memorize these exact names)
 
 - `from hwpx import HwpxDocument` — the document facade.
@@ -164,6 +173,11 @@ Use the API paths below rather than inferring names from python-docx.
   https://airmang.github.io/python-hwpx/migration-6.0.html
 - [Corpus metrics](https://airmang.github.io/python-hwpx/corpus-metrics.html):
   measured open/render rates on real Hancom Office.
+- [API index](https://airmang.github.io/python-hwpx/api-index.txt): every
+  public name on one line (signature, what it returns, what it does).
+- [Known traps](https://airmang.github.io/python-hwpx/known-traps.html):
+  mistakes that run without an error, and the public name for each XML
+  attribute people edit by hand.
 - [API reference](https://airmang.github.io/python-hwpx/api_reference.html)
 - [GitHub](https://github.com/airmang/python-hwpx) ·
   [PyPI](https://pypi.org/project/python-hwpx/)
@@ -171,8 +185,9 @@ Use the API paths below rather than inferring names from python-docx.
 ## Optional
 
 - [llms-full.txt](https://airmang.github.io/python-hwpx/llms-full.txt):
-  this file plus the full quickstart, recipes, mutation semantics, and
-  support matrix inlined for larger context windows.
+  this file plus the full quickstart, recipes, mutation semantics, support
+  matrix, known traps and the complete API index inlined for larger context
+  windows.
 
 Existing floating shapes: `shape.set_position(horizontal_offset=..., vertical_offset=...)` edits HWPUNIT offsets only; inline/missing-position shapes refuse before mutation. Existing native header/footer controls: locate via section.properties.headers/footers and use set_simple_text_preserving; rich or ambiguous stories refuse. See docs/stable-api.md.
 

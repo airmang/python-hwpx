@@ -38,6 +38,8 @@ REQUIRED_FRAGMENTS = (
     "https://airmang.github.io/python-hwpx/support-matrix.html",
     "https://airmang.github.io/python-hwpx/migration-6.0.html",
     "https://airmang.github.io/python-hwpx/migration-7.0.html",
+    "https://airmang.github.io/python-hwpx/api-index.txt",
+    'contract_document("api-index")',
 )
 
 LLMS_FULL_SOURCES = (
@@ -46,6 +48,8 @@ LLMS_FULL_SOURCES = (
     Path("docs/recipes-traversal.md"),
     Path("docs/mutation-semantics.md"),
     Path("docs/support-matrix.md"),
+    Path("docs/known-traps.md"),
+    Path("docs/api-index.md"),
 )
 
 

@@ -240,6 +240,8 @@ class HwpxOxmlSection:
 
     @property
     def memo_group(self) -> HwpxOxmlMemoGroup | None:
+        """The section's memo group (``hp:memogroup``), or ``None`` when the section has no memos."""
+
         element = self._memo_group_element()
         if element is None:
             return None

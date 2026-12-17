@@ -94,7 +94,7 @@ nitpicky = False
 def _write_llms_full(app, exception):
     """빌드 산출물 루트에 llms-full.txt를 생성한다.
 
-    llms.txt와 ledger-게이트 매뉴얼(퀵스타트·레시피·의미론·지원 매트릭스)을
+    llms.txt와 매뉴얼(퀵스타트·레시피·의미론·지원 매트릭스·함정 사전·공개 API 색인)을
     이어붙인다 — 저장소에 사본을 두지 않으므로 드리프트가 없다.
     """
     if exception is not None or app.builder.name != "html":
@@ -108,6 +108,8 @@ def _write_llms_full(app, exception):
         docs / "recipes-traversal.md",
         docs / "mutation-semantics.md",
         docs / "support-matrix.md",
+        docs / "known-traps.md",
+        docs / "api-index.md",
     ]
     parts = []
     for source in sources:
@@ -115,6 +117,8 @@ def _write_llms_full(app, exception):
         parts.append(source.read_text(encoding="utf-8"))
     out = Path(app.outdir) / "llms-full.txt"
     out.write_text("".join(parts).lstrip(), encoding="utf-8")
+    # 공개 이름 전체의 색인을 글 그대로도 둔다(사이트를 렌더링하지 않는 독자용).
+    (Path(app.outdir) / "api-index.txt").write_text((docs / "api-index.md").read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def setup(app):

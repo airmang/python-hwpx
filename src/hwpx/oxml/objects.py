@@ -1419,6 +1419,9 @@ class Caption:
 
     @property
     def side(self) -> str:
+        """Where the caption sits relative to its object: ``"LEFT"``, ``"RIGHT"``, ``"TOP"`` or ``"BOTTOM"`` (``"LEFT"``
+        when the file does not say)."""
+
         return self.element.get("side", "LEFT")
 
     @property
@@ -1429,19 +1432,27 @@ class Caption:
 
     @property
     def width(self) -> int | None:
+        """The caption's width in HWPUNIT, or ``None`` when the file does not say."""
+
         value = self.element.get("width")
         return int(value) if value is not None else None
 
     @property
     def gap(self) -> int:
+        """Gap between the caption and its object in HWPUNIT."""
+
         return int(self.element.get("gap", _CAPTION_DEFAULT_GAP))
 
     @property
     def paragraphs(self) -> tuple["HwpxOxmlParagraph", ...]:
+        """The caption's paragraphs."""
+
         return _sublist_paragraphs(self.element, self.section)
 
     @property
     def text(self) -> str:
+        """The caption's text: its paragraphs joined with ``"\n"``."""
+
         return "\n".join(paragraph.text or "" for paragraph in self.paragraphs)
 
     def add_paragraph(
@@ -1483,10 +1494,15 @@ class DrawText:
 
     @property
     def editable(self) -> bool:
+        """Whether the text box's ``editable`` attribute is on."""
+
         return self.element.get("editable", "0") not in ("0", "false", "False")
 
     @property
     def text_margin(self) -> dict[str, int] | None:
+        """The text box's inner margins in HWPUNIT (``left``, ``right``, ``top``, ``bottom``), or ``None`` when it has no
+        ``hp:textMargin``."""
+
         margin = self.element.find(f"{_HP}textMargin")
         if margin is None:
             return None
@@ -1494,10 +1510,14 @@ class DrawText:
 
     @property
     def paragraphs(self) -> tuple["HwpxOxmlParagraph", ...]:
+        """The paragraphs inside the text box."""
+
         return _sublist_paragraphs(self.element, self.section)
 
     @property
     def text(self) -> str:
+        """The text inside the text box: its paragraphs joined with ``"\n"``."""
+
         return "\n".join(paragraph.text or "" for paragraph in self.paragraphs)
 
     def add_paragraph(
@@ -1671,10 +1691,14 @@ class HwpxOxmlShape(SameElement, ObjectPlacement):
 
     @property
     def inst_id(self) -> str | None:
+        """The shape's instance id (``instid``, or ``id`` when it has none)."""
+
         return self.element.get("instid") or self.element.get("id")
 
     @property
     def attributes(self) -> dict[str, str]:
+        """A copy of the shape element's XML attributes."""
+
         return dict(self.element.attrib)
 
     # --- size access -------------------------------------------------------
@@ -1812,6 +1836,8 @@ class HwpxOxmlShape(SameElement, ObjectPlacement):
 
     @property
     def line_style(self) -> str | None:
+        """The ``style`` of the shape's ``hp:lineShape``, or ``None`` when it has none."""
+
         ls = self.element.find(f"{_HP}lineShape")
         return ls.get("style") if ls is not None else None
 
