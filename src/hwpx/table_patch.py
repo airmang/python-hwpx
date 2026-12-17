@@ -2357,13 +2357,13 @@ _STRUCT_OPS = {
 }
 
 
-def _clone_row_op(t: Any, o: Any, ids: Any, joined: "BorderJoin | None" = None) -> str:
+def _clone_row_op(t: str, o: Any, ids: set[int], joined: BorderJoin | None = None) -> str:
     return _insert_row_by_clone(
         t, o["ref_row"], int(o.get("count", 1)), side=str(o.get("side", "below")),
         blank=bool(o.get("blank", False)), used_ids=ids, joined=joined)
 
 
-def _clone_column_op(t: Any, o: Any, ids: Any, joined: "BorderJoin | None" = None) -> str:
+def _clone_column_op(t: str, o: Any, ids: set[int], joined: BorderJoin | None = None) -> str:
     return _insert_column_by_clone(
         t, int(o["ref_col"]), int(o.get("count", 1)), side=str(o.get("side", "right")),
         blank=bool(o.get("blank", False)), used_ids=ids, joined=joined)
