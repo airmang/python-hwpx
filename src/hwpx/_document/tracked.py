@@ -637,8 +637,9 @@ def resolve_tracked_changes(
         # With no selector every end left goes, the ones that name no change too.
         everything = change is None and author is None
         strays = [
-            element for element in section.element.iter(f"{_HP}insertEnd", f"{_HP}deleteEnd")
-            if everything or (element.get("TcId") or "") in wanted
+            element for element in section.element.iter()
+            if element.tag in (f"{_HP}insertEnd", f"{_HP}deleteEnd")
+            and (everything or (element.get("TcId") or "") in wanted)
         ]
         if strays and not everything:
             paired = set()
