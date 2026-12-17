@@ -77,6 +77,51 @@
   `doc.shapes.remove_unused_charts()`를 부르라. 한/글 문서의 차트에는 OLE 대체본
   (`BinData`)도 딸려 있어 `doc.media.remove_unused_images()`도 함께 부른다.
 
+## XML을 직접 고치기 전에
+
+`table.element`, `cell.element`, `paragraph.element`는 lxml 요소라서 `.set()`으로 속성을 바로 바꿀 수 있고,
+`doc.save()`는 그렇게 바꾼 것도 저장한다. 그러나 공개 이름이 함께 하는 일(값 검사, 딸린 값 맞추기, 한/글이 옛 줄
+배치로 그리지 않게 줄 배치 캐시 지우기)은 빠진다. 아래 표에 있는 것은 공개 이름으로 한다.
+
+| 찾고 있을 XML | 하려는 일 | 공개 이름 |
+| --- | --- | --- |
+| `hp:tbl/@numberingType` | 표 번호에서 빼기(장식용 표) | `table.numbering_type = "NONE"` |
+| `hp:sz/@width` | 표 너비 | `table.set_width(width)` (열 너비가 따라간다), 한 열은 `table.set_column_width(col, width)` |
+| 열 너비 | 열 너비 비율 | `table.set_column_widths(weights)` — **너비가 아니라 비율**이다. 표 너비는 그대로다 |
+| `hp:sz/@height` | 표·행 높이 | `table.set_row_heights([...])`, `table.set_row_height(row, height)` (HWPUNIT). `table.height`는 읽기 전용 |
+| `hp:pos/@treatAsChar` | 글자처럼 취급 | `table.treat_as_char = False` |
+| `hp:pos/@horzAlign` | 표 가운데 놓기 | 글자처럼 취급한 표(새 표의 기본)는 `table.alignment = "CENTER"`. 그렇지 않은 표는 `table.set_position(horizontal_alignment="CENTER")` |
+| `hp:tbl/@pageBreak` | 쪽에서 나누기 | `table.page_split = "CELL"` |
+| `hp:tbl/@repeatHeader` | 제목 행 반복 | `table.repeat_header = True`, `table.set_header_rows(n)` |
+| `hp:inMargin`, `hp:outMargin` | 표의 칸 여백, 바깥 여백 | `table.set_in_margins(...)`, `table.set_out_margins(...)` |
+| `hp:tc/@hasMargin`, `hp:cellMargin` | 한 칸의 여백 | `cell.set_margins(left=..., right=..., top=..., bottom=...)` (`hasMargin`도 켠다) |
+| `hp:cellSz` | 칸 크기 | `cell.set_size(width=..., height=...)` |
+| `hp:tc/@borderFillIDRef` | 칸 테두리·바탕 | `table.set_cell_borders(row, col, ...)`, `table.set_cell_shading(row, col, color)` |
+| `hp:subList/@vertAlign` | 칸 안 세로 정렬 | `cell.vertical_alignment = "CENTER"` |
+| `hp:p/@paraPrIDRef`, `@styleIDRef` | 문단 모양·스타일 | `paragraph.para_pr_id_ref`, `paragraph.style_id_ref`, `paragraph.alignment`, `paragraph.line_spacing` |
+| `hp:p/@pageBreak` | 문단 앞에서 쪽 나누기 | `paragraph.page_break = True` |
+| `hp:run/@charPrIDRef` | 글자 모양 | `run.char_pr_id_ref`, `run.bold`, `run.size`, `run.set_format(...)` |
+| `hh:charPr` 복제·수정 | 기준 글자 모양에 굵게·첨자·장평·자간만 더하기 | `document.styles.ensure_run(base_char_pr_id_ref=..., bold=True, script="sup", ratio=95, letter_spacing=-3)` (같은 것이 있으면 그 id를 돌려준다) |
+| `hh:paraPr` 복제·수정 | 기준 문단 모양에 정렬·여백·줄 간격만 바꾸기 | `document.styles.ensure_paragraph_format(base_para_pr_id_ref=..., alignment=..., margins=..., line_spacing=...)` |
+| `hh:bullet`, `hh:tabPr`, `hh:borderFill` | 글머리표, 탭(채움선), 변마다 다른 테두리 | `document.styles.ensure_bullet(char, char_pr_id_ref=...)`, `document.styles.ensure_tab_definition(tab_stops=[...])`, `document.styles.ensure_border_fill(sides={...})` |
+| 문단 요소를 다른 구역으로 옮기기 | 앞 구역에 문단 넣기 | `document.add_paragraph(text, section=0)` (`add_table`도 `section=`을 받는다) |
+| `hp:ctrl/hp:bookmark` | 책갈피 | `paragraph.add_bookmark(name, offset=0)` |
+| `hp:footNote` 안의 `hp:run` | 각주 글에 서식 넣기 | `note = document.notes.add_footnote("", paragraph=p)` 뒤 `note.add_run(text, char_pr_id_ref=...)` |
+| `hp:ctrl/hp:pageNum` | 쪽 번호 | `document.page.set_page_number(position="BOTTOM_CENTER", prefix="- ", suffix=" -")` |
+| `hp:header`, `hp:footer` | 머리말·꼬리말 | `document.page.set_header(text=...)`, `document.page.set_footer(text=...)`, `document.page.remove_header()` |
+| `hp:startNum/@page` | 구역의 시작 쪽 번호 | `document.page.set_start_numbers(page=1, section=1)` |
+
+- **없는 이름에 값을 넣으면 오류 없이 무시된다.** `table.numberingType = "NONE"`이나 `cell.hasMargin = "1"`은
+  파이썬 속성만 하나 만들 뿐 파일은 바뀌지 않는다. 다시 읽어도 넣은 값이 나오므로 된 것처럼 보인다. 공개 이름은
+  `numbering_type`처럼 밑줄로 쓴다. 7.3 다음 판부터는 이때 `UnknownNameWarning`이 비슷한 공개 이름과 함께 난다.
+  이 경고는 오류로 다룬다(`warnings.simplefilter("error", UnknownNameWarning)`). 이름은
+  `hwpx.capabilities.find_names("numberingType")`이나 `python -m hwpx.capabilities --find "표 번호"`로 찾는다.
+- **XML을 고쳤으면 `doc.save()`나 `doc.to_bytes()`로 저장한다.** `doc.package.save()`는 문서 모델에서 고친 것을
+  쓰지 않는다. 공개 이름으로 고친 것은 경고로 알려 주지만 `.element`로 고친 것은 경고도 없다.
+- **아직 공개 이름이 없는 것:** 각주 번호를 가리키는 상호 참조(`document.refs.add_cross_reference`는 개요 문단·책갈피·표만
+  받는다), 캡션의 표·그림 자동 번호(`hp:autoNum`). 이런 것은 XML로 쓰고 이슈로 알려 달라.
+- 표에 없는 것을 XML로 고쳐야 한다면 고친 뒤 `paragraph.clear_layout_cache()`로 그 문단의 줄 배치 캐시를 지운다.
+
 ## 검증·오라클
 
 - **렌더 검증 없이 "렌더된다"고 주장하지 말 것.** core는 렌더 백엔드를 동봉하지

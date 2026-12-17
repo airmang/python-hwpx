@@ -14,6 +14,7 @@ import re
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence, cast
 
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ..objects.results import Alignment, BorderFillInfo, CellZone
 from ._document_primitives import (
     _HP,
@@ -471,6 +472,10 @@ class TableRowFormat:
 class HwpxOxmlTableColumn:
     """A column of a table's grid. Hancom stores no column element: a column is the cells starting
     at it and its width is read from their ``hp:cellSz``."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(self, table: "HwpxOxmlTable", index: int) -> None:
         self.table = table

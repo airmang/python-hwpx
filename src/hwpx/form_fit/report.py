@@ -39,9 +39,13 @@ class FitResult:
 
     @property
     def style_changed(self) -> bool:
+        """Whether fitting changed any character or paragraph style (``applied_style_changes`` is not empty)."""
+
         return bool(self.applied_style_changes)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "ok": self.ok,
             "fieldId": self.field_id,

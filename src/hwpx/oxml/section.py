@@ -8,6 +8,7 @@ import warnings
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
 import xml.etree.ElementTree as ET
 
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     keep_ids_clear_of,
@@ -68,6 +69,10 @@ _CLEAR_BODY_CONTENT_NAMES = frozenset(
 
 class HwpxOxmlSection:
     """Represents the contents of a section XML part."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(
         self,
@@ -240,6 +245,8 @@ class HwpxOxmlSection:
 
     @property
     def memo_group(self) -> HwpxOxmlMemoGroup | None:
+        """The section's memo group (``hp:memogroup``), or ``None`` when the section has no memos."""
+
         element = self._memo_group_element()
         if element is None:
             return None
@@ -270,6 +277,10 @@ class HwpxOxmlSection:
         char_pr_id_ref: str | int | None = None,
         attributes: Optional[dict[str, str]] = None,
     ) -> HwpxOxmlMemo:
+        """Add a memo with *text* to this section's memo group (made when there is none) and return it. This adds the
+        memo alone; ``doc.notes.add_memo(text, paragraph=...)`` also puts its mark in a paragraph, which is what
+        Hancom shows."""
+
         if text is not None:
             _require_text(text)  # not text: refused before anything is written
         from .memo import checked_memo_attributes

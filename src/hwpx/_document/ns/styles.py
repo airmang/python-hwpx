@@ -341,6 +341,9 @@ class StylesNamespace(_Namespace, Mapping[str, "Style"]):
         return self._doc.oxml.char_properties
 
     def char_property(self, char_pr_id_ref: "int | str | None") -> "RunStyle | None":
+        """The character shape (``hh:charPr``) with the id given as a :class:`RunStyle`, or ``None`` when there is none.
+        The value is a copy: changing it does not change the document (use ``ensure_run``)."""
+
         from ...oxml.run import detached_style
 
         style = self._doc.oxml.char_property(char_pr_id_ref)
@@ -348,11 +351,16 @@ class StylesNamespace(_Namespace, Mapping[str, "Style"]):
 
     @property
     def paragraph_properties(self) -> dict[str, "ParagraphProperty"]:
+        """The document's paragraph shapes (``hh:paraPr``), keyed by id."""
+
         return self._doc.oxml.paragraph_properties
 
     def paragraph_property(
         self, para_pr_id_ref: "int | str | None"
     ) -> "ParagraphProperty | None":
+        """The paragraph shape (``hh:paraPr``) whose id is the one given, or ``None`` when there is none (also for
+        ``None`` or an empty id)."""
+
         return self._doc.oxml.paragraph_property(para_pr_id_ref)
 
     @property
@@ -366,6 +374,9 @@ class StylesNamespace(_Namespace, Mapping[str, "Style"]):
         return self._doc.oxml.tab_properties
 
     def tab_property(self, tab_pr_id_ref: "int | str | None") -> "TabDefinition | None":
+        """The tab definition (``hh:tabPr``) whose id is the one given, or ``None`` when there is none (also for ``None``
+        or an empty id)."""
+
         return self._doc.oxml.tab_property(tab_pr_id_ref)
 
     @property
@@ -503,16 +514,26 @@ class StylesNamespace(_Namespace, Mapping[str, "Style"]):
 
     @property
     def bullets(self) -> dict[str, "Bullet"]:
+        """The document's bullet definitions (``hh:bullet``), keyed by id."""
+
         return self._doc.oxml.bullets
 
     def bullet(self, bullet_id_ref: "int | str | None") -> "Bullet | None":
+        """The bullet definition (``hh:bullet``) whose id is the one given, or ``None`` when there is none (also for
+        ``None`` or an empty id)."""
+
         return self._doc.oxml.bullet(bullet_id_ref)
 
     @property
     def memo_shapes(self) -> dict[str, "MemoShape"]:
+        """The document's memo shapes (``hh:memoPr``), keyed by id."""
+
         return self._doc.oxml.memo_shapes
 
     def memo_shape(self, memo_shape_id_ref: "int | str | None") -> "MemoShape | None":
+        """The memo shape (``hh:memoPr``) whose id is the one given, or ``None`` when there is none (also for ``None`` or
+        an empty id)."""
+
         return self._doc.oxml.memo_shape(memo_shape_id_ref)
 
     @property

@@ -7,6 +7,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Iterator, Mapping, Sequence, cast
 import xml.etree.ElementTree as ET
 
+from ._document_primitives import guarded_setattr
 from ._document_primitives import (
     SameElement,
     paragraph_attributes,
@@ -432,7 +433,7 @@ class HwpxOxmlSectionHeaderFooter(SameElement):
             error = removed_name_error("HeaderFooter", name)
             if error is not None:
                 raise error
-        object.__setattr__(self, name, value)
+        guarded_setattr(self, name, value)
 
     @property
     def _properties(self) -> "HwpxOxmlSectionProperties":

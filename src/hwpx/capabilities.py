@@ -504,6 +504,7 @@ _CONTRACT_DOCS: dict[str, str] = {
     "recipes-traversal": "recipes-traversal.md",
     "mutation-semantics": "mutation-semantics.md",
     "known-traps": "known-traps.md",
+    "api-index": "api-index.md",
 }
 
 _CONTRACT_DOCS_DIR = Path(__file__).resolve().parent / "data" / "contract_docs"
@@ -655,6 +656,47 @@ def contract_document(name: str) -> str:
         ) from exc
 
 
+def find_names(query: str, *, limit: int = 20) -> list[str]:
+    """Search the public names for *query* and return the matching lines, best first.
+
+    It looks in the bundled API index (every public name with its signature and
+    one-line description) and in the "XML → public name" tables of the trap
+    list, so a query may be a word (``"footnote"``), part of a name
+    (``"column width"``), an XML attribute (``"numberingType"``) or Korean
+    (``"표 번호"``). Words are matched without regard to case, and ``camelCase``
+    also as ``snake_case``. Lines that hold every word come first; when none
+    does, lines that hold the most words. An empty list means nothing matched:
+    the feature may not exist as a public name.
+    """
+
+    import re
+
+    words = [word.lower() for word in query.split()]
+    if not words:
+        return []
+    forms = [
+        {word, re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", original).lower()}
+        for word, original in zip(words, query.split())
+    ]
+    lines: list[str] = []
+    for line in contract_document("known-traps").splitlines():
+        if line.startswith("| ") and "`" in line and not line.startswith("| ---"):
+            lines.append(" | ".join(cell.strip() for cell in line.strip("|").split("|")))
+    for line in contract_document("api-index").splitlines():
+        if line.startswith("- `"):
+            lines.append(line[2:])
+    scored: list[tuple[int, int, str]] = []
+    for position, line in enumerate(lines):
+        low = line.lower()
+        hits = sum(1 for alternatives in forms if any(form in low for form in alternatives))
+        if hits:
+            scored.append((-hits, position, line))
+    scored.sort()
+    if scored and scored[0][0] == -len(forms):
+        scored = [row for row in scored if row[0] == -len(forms)]
+    return [line for _, _, line in scored[: max(0, limit)]]
+
+
 def _mutation_report_json_schema() -> dict[str, Any]:
     """``hwpx.mutation-report/v1``의 JSON Schema.
 
@@ -697,6 +739,16 @@ def _mutation_report_json_schema() -> dict[str, Any]:
             "actualMode": {"enum": ["patch", "rebuild"]},
             "fallbackUsed": {"type": "boolean"},
             "notices": {"type": "array", "items": {"type": "string"}},
+            "hasConversionLoss": {"type": "boolean"},
+            "conversionReport": {
+                "type": "object",
+                "required": ["unconverted", "dropped", "damaged"],
+                "properties": {
+                    "unconverted": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+                    "dropped": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+                    "damaged": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+                },
+            },
             "changedParts": {
                 "type": "array",
                 "items": {
@@ -998,7 +1050,20 @@ def _verify_main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="check the self-description against the installed surface",
     )
+    parser.add_argument(
+        "--find",
+        metavar="WORDS",
+        help='search the public names, e.g. --find "column width" or --find numberingType',
+    )
     args = parser.parse_args(argv)
+
+    if args.find is not None:
+        found = find_names(args.find)
+        for line in found:
+            print(line)
+        if not found:
+            print(f"no public name matches {args.find!r}", file=sys.stderr)
+        return 0 if found else 1
 
     if not args.verify:
         print(_json.dumps(describe_capabilities(), ensure_ascii=False, indent=2))
@@ -1026,6 +1091,7 @@ __all__ = [
     "describe_capabilities",
     "contract_document",
     "contract_json_schema",
+    "find_names",
     "verify_self_description",
 ]
 

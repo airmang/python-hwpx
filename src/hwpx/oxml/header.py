@@ -315,6 +315,9 @@ class MemoShape:
         return float(LINE_WIDTHS[index].split()[0])
 
     def matches_id(self, memo_shape_id_ref: int | str | None) -> bool:
+        """Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so
+        ``"3"`` and ``3`` both match."""
+
         if memo_shape_id_ref is None:
             return False
 
@@ -400,6 +403,9 @@ class Bullet:
     other_children: Dict[str, List[GenericElement]] = field(default_factory=dict)
 
     def matches_id(self, bullet_id_ref: int | str | None) -> bool:
+        """Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so
+        ``"3"`` and ``3`` both match."""
+
         if bullet_id_ref is None:
             return False
 
@@ -580,6 +586,9 @@ class ParagraphProperty:
     other_children: Dict[str, List[GenericElement]] = field(default_factory=dict)
 
     def matches_id(self, para_pr_id_ref: int | str | None) -> bool:
+        """Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so
+        ``"3"`` and ``3`` both match."""
+
         if para_pr_id_ref is None:
             return False
 
@@ -652,6 +661,9 @@ class Style:
     attributes: Dict[str, str] = field(default_factory=dict)
 
     def matches_id(self, style_id_ref: int | str | None) -> bool:
+        """Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so
+        ``"3"`` and ``3`` both match."""
+
         if style_id_ref is None:
             return False
 
@@ -720,6 +732,9 @@ class TrackChange:
     attributes: Dict[str, str] = field(default_factory=dict)
 
     def matches_id(self, change_id_ref: int | str | None) -> bool:
+        """Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so
+        ``"3"`` and ``3`` both match."""
+
         if change_id_ref is None:
             return False
 
@@ -785,6 +800,9 @@ class TrackChangeAuthor:
     attributes: Dict[str, str] = field(default_factory=dict)
 
     def matches_id(self, author_id_ref: int | str | None) -> bool:
+        """Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so
+        ``"3"`` and ``3`` both match."""
+
         if author_id_ref is None:
             return False
 

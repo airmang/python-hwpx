@@ -34,6 +34,7 @@ SaveFormat = Literal["hwpx", "hwp"]
 
 if TYPE_CHECKING:
     from hwpx.document import HwpxDocument
+    from ..hwp5.errors import Hwp5ConversionReport
     from ..quality import VisualCompleteReport
     from ..tools.package_validator import EditorOpenSafetyReport
     from ..tools.validator import ValidationReport
@@ -599,6 +600,7 @@ def _compose_mutation_report(
     editor_open_safety: "EditorOpenSafetyReport | None" = None,
     hwp5: bool = False,
     notices: tuple[str, ...] = (),
+    conversion: "Hwp5ConversionReport | None" = None,
 ) -> MutationReport:
     return MutationReport(
         requested_mode=requested_mode,
@@ -610,7 +612,30 @@ def _compose_mutation_report(
         path=path,
         quality=quality,
         editor_open_safety=editor_open_safety,
-        notices=notices,
+        notices=notices + _conversion_notices(conversion),
+        conversion_report=conversion,
+    )
+
+
+def _conversion_notices(conversion: "Hwp5ConversionReport | None") -> tuple[str, ...]:
+    """The receipt notice for a document whose ``.hwp`` original was not carried over whole: the save
+    compares its output with the converted document, so nothing else on the receipt says so."""
+
+    if conversion is None or not conversion.has_loss:
+        return ()
+    groups = [
+        f"{label} " + ", ".join(f"{kind} x{count}" for kind, count in sorted(counts.items()))
+        for label, counts in (
+            ("not converted:", conversion.unconverted),
+            ("no HWPX form:", conversion.dropped),
+            ("damage read past:", conversion.damaged),
+        )
+        if counts
+    ]
+    return (
+        "hwp-conversion-loss: the .hwp file this document was opened from holds content that is "
+        "not in the document saved (" + "; ".join(groups) + "). The checks on this receipt compare the "
+        "output with the converted document, not with the .hwp file; see conversion_report.",
     )
 
 
@@ -796,6 +821,7 @@ def save(
         editor_open_safety=open_safety,
         hwp5=hwp5 is not None,
         notices=_later_section_settings_notices(doc) + table_notices,
+        conversion=getattr(doc, "_hwp5_report", None),
     )
 
 

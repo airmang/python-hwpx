@@ -2440,6 +2440,8 @@ class SlotMetrics:
 
     @property
     def capacity(self) -> float:
+        """``available_width * max_lines``: the total line width the slot offers."""
+
         return self.available_width * self.max_lines
 
     def _line_ratio(self) -> float:
@@ -2642,9 +2644,13 @@ class Measurement:
 
     @property
     def overflow(self) -> bool:
+        """The opposite of ``fits``."""
+
         return not self.fits
 
     def to_dict(self) -> dict[str, object]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "width": round(self.width),
             "lines": self.lines,

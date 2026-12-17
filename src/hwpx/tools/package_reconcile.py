@@ -30,11 +30,15 @@ class PackageReconcileReport:
     problems: tuple[str, ...] = ()
 
     def summary(self) -> str:
+        """One line: the number of section parts that match the model, or the problems found."""
+
         if self.ok:
             return f"reconciled: {self.produced_sections} section part(s) == model"
         return "; ".join(self.problems)
 
     def to_dict(self) -> dict[str, object]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "ok": self.ok,
             "expected_sections": self.expected_sections,

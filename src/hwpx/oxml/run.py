@@ -1166,6 +1166,9 @@ class HwpxOxmlRun(SameElement):
 
     @property
     def style(self) -> RunStyle | None:
+        """The character shape the run points at (``charPrIDRef``) as a :class:`RunStyle`; ``None`` when the run names
+        none or is not in a document."""
+
         document = self.paragraph.section.document
         if document is None:
             return None
@@ -1313,6 +1316,9 @@ class HwpxOxmlRun(SameElement):
 
     @property
     def bold(self) -> bool | None:
+        """Whether the run's character shape is bold; ``None`` when the run has no character shape to read. Setting it
+        gives the run a character shape that differs in this alone."""
+
         flags = self._current_format_flags()
         if flags is None:
             return None
@@ -1324,6 +1330,9 @@ class HwpxOxmlRun(SameElement):
 
     @property
     def italic(self) -> bool | None:
+        """Whether the run's character shape is italic; ``None`` when the run has no character shape to read. Setting it
+        gives the run a character shape that differs in this alone."""
+
         flags = self._current_format_flags()
         if flags is None:
             return None
@@ -1335,6 +1344,9 @@ class HwpxOxmlRun(SameElement):
 
     @property
     def underline(self) -> bool | None:
+        """Whether the run's character shape is underlined; ``None`` when the run has no character shape to read. Setting
+        it gives the run a character shape that differs in this alone."""
+
         flags = self._current_format_flags()
         if flags is None:
             return None

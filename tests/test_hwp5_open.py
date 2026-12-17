@@ -684,6 +684,81 @@ def test_unconverted_controls_are_reported_not_dropped_silently() -> None:
     assert document.conversion_report.unconverted["control-gso"] == 1
 
 
+def test_save_receipt_carries_what_the_hwp_conversion_left_out(tmp_path: Path) -> None:
+    """A patch save of a document opened from ``.hwp`` succeeds against the *converted* document, so the
+    receipt is the place a caller that reads only the return value learns the conversion was not whole."""
+
+    shape = rec.Record(rec.CTRL_HEADER, 1, struct.pack("<I", bt.ctrl_word("gso ")) + b"\0" * 44)
+    with pytest.warns(Hwp5ConversionWarning):
+        document = HwpxDocument.open(make_hwp(extra_controls=[shape]))
+    assert document.conversion_report.has_loss
+    receipt = document.save(tmp_path / "out.hwpx", mode="patch", fallback="error")
+
+    assert receipt.conversion_report is document.conversion_report
+    assert receipt.has_conversion_loss
+    assert receipt.ok  # the meaning of ok is as it was: no check failed
+    (notice,) = [line for line in receipt.notices if line.startswith("hwp-conversion-loss: ")]
+    assert "control-gso x1" in notice
+    data = receipt.to_dict()
+    assert data["hasConversionLoss"] is True
+    assert data["conversionReport"] == {"unconverted": {"control-gso": 1}, "dropped": {}, "damaged": {}}
+    assert notice in data["notices"]
+    jsonschema = pytest.importorskip("jsonschema")
+    from hwpx.capabilities import contract_json_schema
+
+    jsonschema.validate(data, contract_json_schema("hwpx.mutation-report/v1"))
+
+
+def test_save_receipt_of_a_whole_hwp_conversion_and_of_an_hwpx_document(tmp_path: Path) -> None:
+    document = HwpxDocument.open(make_hwp())
+    assert not document.conversion_report.has_loss
+    receipt = document.save(tmp_path / "whole.hwpx")
+    assert receipt.conversion_report is not None and not receipt.has_conversion_loss
+    assert not [line for line in receipt.notices if line.startswith("hwp-conversion-loss")]
+    data = receipt.to_dict()
+    assert data["hasConversionLoss"] is False
+    assert data["conversionReport"] == {"unconverted": {}, "dropped": {}, "damaged": {}}
+
+    with HwpxDocument.new() as fresh:
+        plain = fresh.save(tmp_path / "fresh.hwpx")
+    assert plain.conversion_report is None and not plain.has_conversion_loss
+    assert "conversionReport" not in plain.to_dict() and "hasConversionLoss" not in plain.to_dict()
+
+
+def test_open_refuses_a_lossy_conversion_when_asked() -> None:
+    shape = rec.Record(rec.CTRL_HEADER, 1, struct.pack("<I", bt.ctrl_word("gso ")) + b"\0" * 44)
+    with pytest.raises(Hwp5Error) as caught:
+        HwpxDocument.open(make_hwp(extra_controls=[shape]), on_conversion_loss="error")
+    assert caught.value.code == "hwp5-conversion-loss"
+    assert caught.value.context["unconverted"] == {"control-gso": 1}
+    assert "control-gso x1" in str(caught.value) and "on_conversion_loss='report'" in str(caught.value)
+
+
+def test_open_refuses_content_dropped_without_a_warning_when_asked() -> None:
+    """``dropped`` gives no warning, so turning warnings into errors does not catch it; the option does."""
+
+    memos = rec.serialize_records([rec.Record(rec.MEMO_EXTENDED, 0, struct.pack("<III", 2, 1001, 1000))])
+    data = _compound(_section(), streams=[("MemoExtended", memos)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        document = HwpxDocument.open(data)
+    assert dict(document.conversion_report.dropped) == {"memo-replies": 1} and document.conversion_report.has_loss
+
+    with pytest.raises(Hwp5Error) as caught:
+        HwpxDocument.open(data, on_conversion_loss="error")
+    assert caught.value.code == "hwp5-conversion-loss" and caught.value.context["dropped"] == {"memo-replies": 1}
+
+
+def test_on_conversion_loss_leaves_whole_conversions_and_hwpx_alone() -> None:
+    assert HwpxDocument.open(make_hwp(), on_conversion_loss="error").paragraphs
+    with HwpxDocument.new() as fresh:
+        data = fresh.to_bytes()
+    assert HwpxDocument.open(data, on_conversion_loss="error").conversion_report is None
+    with pytest.raises(ValueError) as caught:
+        HwpxDocument.open(data, on_conversion_loss="raise")  # type: ignore[arg-type]
+    assert caught.value.code == "document-on-conversion-loss-invalid"
+
+
 def _tracked_hwp() -> bytes:
     """A document that tracks changes: Hancom keeps its body, with the change
     marks, in ViewText, and a stand-in without the text in BodyText."""

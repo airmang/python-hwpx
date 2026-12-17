@@ -100,10 +100,14 @@ class CheckBox:
 
     @property
     def name(self) -> str:
+        """The control's ``name`` attribute (``""`` when it has none)."""
+
         return self._element.get("name", "")
 
     @property
     def caption(self) -> str:
+        """The control's caption text (``""`` when it has none)."""
+
         return self._element.get("caption", "")
 
     @property
@@ -114,6 +118,8 @@ class CheckBox:
 
     @property
     def checked(self) -> bool:
+        """Whether the box is checked (its ``value`` is ``CHECKED``)."""
+
         return self._element.get("value", "").upper() == "CHECKED"
 
     @checked.setter
@@ -149,6 +155,8 @@ class RadioButton(CheckBox):
 
     @property
     def checked(self) -> bool:
+        """Whether the button is selected (its ``value`` is ``CHECKED``)."""
+
         return self._element.get("value", "").upper() == "CHECKED"
 
     @checked.setter
@@ -240,6 +248,8 @@ class _FormControl:
 
     @property
     def name(self) -> str:
+        """The control's ``name`` attribute (``""`` when it has none)."""
+
         return self._element.get("name", "")
 
 
@@ -258,6 +268,8 @@ class ComboBox(_FormControl):
 
     @property
     def items(self) -> tuple[tuple[str, str], ...]:
+        """The list items as ``(display_text, value)`` pairs, in order."""
+
         return tuple(
             (item.get("displayText", ""), item.get("value", ""))
             for item in self._element
@@ -266,6 +278,8 @@ class ComboBox(_FormControl):
 
     @property
     def editable_text(self) -> bool:
+        """Whether the user may type a value that is not in the list (``editEnable``)."""
+
         return self._element.get("editEnable", "0") in ("1", "true")
 
     @property
@@ -301,6 +315,8 @@ class ComboBox(_FormControl):
 
     @property
     def value(self) -> str:
+        """The selected value (``selectedValue``; ``""`` when none is selected)."""
+
         return self._element.get("selectedValue", "")
 
     @value.setter
@@ -342,6 +358,8 @@ class EditBox(_FormControl):
 
     @property
     def text(self) -> str:
+        """The text in the box (``""`` when it has none)."""
+
         element = self._text_element()
         return (element.text or "") if element is not None else ""
 
@@ -361,10 +379,14 @@ class EditBox(_FormControl):
 
     @property
     def multi_line(self) -> bool:
+        """Whether the box takes more than one line (``multiLine``)."""
+
         return self._element.get("multiLine", "0") in ("1", "true")
 
     @property
     def read_only(self) -> bool:
+        """Whether the box is read-only (``readOnly``)."""
+
         return self._element.get("readOnly", "0") in ("1", "true")
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
@@ -383,6 +405,8 @@ class Button(_FormControl):
 
     @property
     def caption(self) -> str:
+        """The control's caption text (``""`` when it has none)."""
+
         return self._element.get("caption", "")
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid

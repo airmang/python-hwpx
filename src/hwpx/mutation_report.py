@@ -26,6 +26,7 @@ from zipfile import ZipInfo
 from .errors import HwpxError
 
 if TYPE_CHECKING:
+    from .hwp5.errors import Hwp5ConversionReport
     from .opc.zip_records import ZipRecords
     from .quality.report import VisualCompleteReport
     from .tools.package_validator import EditorOpenSafetyReport
@@ -143,6 +144,8 @@ class ChangedPart:
     ranges: tuple[ByteRange, ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "path": self.path,
             "reason": self.reason,
@@ -160,6 +163,8 @@ class PreservationCounts:
     changed: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"verified": self.verified, "changed": self.changed}
 
 
@@ -189,6 +194,8 @@ class PreservationSummary:
     output_read_back: bool = True
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         data: dict[str, Any] = {
             "untouchedPartPayloads": self.untouched_part_payloads.to_dict(),
             "untouchedLocalZipRecords": self.untouched_local_zip_records.to_dict(),
@@ -267,6 +274,14 @@ class MutationReport:
     #: which Hancom reads as a new section; the save leaves it as it is). Empty for most saves;
     #: ``to_dict()`` has ``notices`` only when there are some.
     notices: tuple[str, ...] = ()
+    #: For a document opened from an ``.hwp`` file, what that opening could not carry into the document
+    #: model -- the same object as ``document.conversion_report`` (``unconverted``, ``dropped``,
+    #: ``damaged``: counts by kind). ``None`` for a document that was not opened from ``.hwp``. A save
+    #: compares its output with the *converted* document, so ``ok``, ``verified`` and ``preservation``
+    #: say nothing about content the conversion left out: read :attr:`has_conversion_loss`. When
+    #: something was left out, ``notices`` has a ``hwp-conversion-loss: ...`` line too. ``to_dict()``
+    #: has ``conversionReport`` and ``hasConversionLoss`` only for a document opened from ``.hwp``.
+    conversion_report: "Hwp5ConversionReport | None" = field(default=None, compare=False)
     schema_version: str = field(default=MUTATION_REPORT_SCHEMA, init=False)
 
     @property
@@ -300,6 +315,16 @@ class MutationReport:
 
         return self.ok and not self.unverified
 
+    @property
+    def has_conversion_loss(self) -> bool:
+        """True when the document was opened from an ``.hwp`` file and that opening left some of the
+        file out or read past damage (:attr:`conversion_report` has an ``unconverted``, ``dropped`` or
+        ``damaged`` count). False otherwise, also for a document that was not opened from ``.hwp``.
+        ``ok`` and ``verified`` do not look at this: a patch save of such a document is ``ok``."""
+
+        report = self.conversion_report
+        return report is not None and report.has_loss
+
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
             "schemaVersion": self.schema_version,
@@ -316,6 +341,13 @@ class MutationReport:
             data["quality"] = self.quality.to_dict()
         if self.notices:
             data["notices"] = list(self.notices)
+        if self.conversion_report is not None:
+            data["hasConversionLoss"] = self.has_conversion_loss
+            data["conversionReport"] = {
+                "unconverted": dict(self.conversion_report.unconverted),
+                "dropped": dict(self.conversion_report.dropped),
+                "damaged": dict(self.conversion_report.damaged),
+            }
         return data
 
 

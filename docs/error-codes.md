@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 419 | 11 |
+| 개수 | 421 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -97,6 +97,7 @@ except HwpxError as exc:
 | `document-merge-unsupported-reference` | 가져올 문단이 아직 지원 안 하는 참조 요소를 담고 있다(예: 메모 필드). |
 | `document-name-moved` | 7.0에서 python-hwpx-automation으로 옮긴 문서 메서드(doc.text.markdown 등 묶음 메서드 8개, export_markdown 등 루트 옛 이름 5개)를 불렀다(새 자리는 context.replacement, 설치는 context.install). |
 | `document-name-removed` | 7.0에서 없어지거나 바뀐 6.x 이름(루트 HwpxDocument·묶음·모델·값 형식·모듈의 이름)을 불렀다(새 자리는 context.replacement). |
+| `document-on-conversion-loss-invalid` | open() 의 on_conversion_loss 가 'report'·'error' 가 아니다. |
 | `document-seed-invalid` | new()/open() 의 seed 가 정수가 아니다. |
 | `document-settings-root-invalid` | settings.xml 루트가 ha:HWPApplicationSetting이 아니다. |
 | `document-validation-failed` | 저장 전 문서 검증이 실패했다. |
@@ -162,6 +163,7 @@ except HwpxError as exc:
 
 | 코드 | 뜻 |
 |---|---|
+| `hwp5-conversion-loss` | open(on_conversion_loss='error') 로 연 .hwp 에 옮기지 못한 내용이나 손상 흔적이 있다(context 에 unconverted·dropped·damaged). 문서를 열지 않는다. |
 | `hwp5-damaged` | HWP 5.0 문서의 컨테이너나 레코드가 깨졌다(잘림·범위 밖 섹터·순환·레코드 길이·압축). |
 | `hwp5-distribution` | 배포용 HWP 5.0 문서라 본문이 암호화돼 있다. |
 | `hwp5-drm` | DRM·인증서로 암호화된 HWP 5.0 문서다. |

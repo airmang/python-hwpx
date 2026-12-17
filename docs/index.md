@@ -32,6 +32,7 @@ stable-api
 golden-api
 error-codes
 known-traps
+api-index
 text-extraction-rules
 comparison-python-docx
 migration-7.0

@@ -286,6 +286,9 @@ def repair_repack(
     max_entry_size: int = 64 * 1024 * 1024,
     max_total_size: int = 512 * 1024 * 1024,
 ) -> RepairResult:
+    """Write a copy of a damaged HWPX package at *output_path* by reading every member that can be read and packing them
+    again; returns a :class:`RepairResult`. The source is not changed."""
+
     source_path = Path(source)
     if not source_path.is_file():
         raise FileNotFoundError(f"input file not found: {source_path}")
@@ -454,6 +457,10 @@ def repair_from_recovered(
     max_total_size: int = 512 * 1024 * 1024,
     max_source_size: int = 512 * 1024 * 1024,
 ) -> RepairResult:
+    """Write a copy of a damaged HWPX at *output_path* from the members recovered by scanning the file's local ZIP
+    records, for an archive whose directory cannot be read; returns a :class:`RepairResult`. The source is not
+    changed."""
+
     destination = Path(output_path)
     _prepare_output_path(destination, overwrite=overwrite)
 

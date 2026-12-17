@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 import xml.etree.ElementTree as ET
 
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     paragraph_attributes,
@@ -403,6 +404,10 @@ def _check_page_size(width: object, height: object, gutter_type: object) -> None
 class HwpxOxmlSectionProperties:
     """Provides convenient access to ``<hp:secPr>`` configuration."""
 
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
+
     def __init__(self, element: ET.Element, section: "HwpxOxmlSection"):
         self.element = element
         self.section = section
@@ -523,6 +528,9 @@ class HwpxOxmlSectionProperties:
         footer: int | None = None,
         gutter: int | None = None,
     ) -> None:
+        """Set page margins in HWPUNIT (``left``, ``right``, ``top``, ``bottom``, ``header``, ``footer``, ``gutter``); an
+        argument left ``None`` is not changed."""
+
         margins = (("left", left), ("right", right), ("top", top), ("bottom", bottom), ("header", header),
                    ("footer", footer), ("gutter", gutter))
         for name, value in margins:
@@ -1675,10 +1683,16 @@ class HwpxOxmlSectionProperties:
     # section (a second header for the same pages goes), and a refused text or content used to leave
     # the section tidied -- a header gone -- with nothing written.
     def set_header_text(self, text: str, page_type: str = "BOTH") -> HwpxOxmlSectionHeaderFooter:
+        """Set the header of *page_type* (``"BOTH"``, ``"EVEN"`` or ``"ODD"``) to plain *text*, making the header when
+        there is none. ``doc.page.set_header(text=...)`` does this for a section by number."""
+
         _require_text(text)
         return self._write_story("header", page_type, lambda story: setattr(story, "text", text))
 
     def set_footer_text(self, text: str, page_type: str = "BOTH") -> HwpxOxmlSectionHeaderFooter:
+        """Set the footer of *page_type* (``"BOTH"``, ``"EVEN"`` or ``"ODD"``) to plain *text*, making the footer when
+        there is none. ``doc.page.set_footer(text=...)`` does this for a section by number."""
+
         _require_text(text)
         return self._write_story("footer", page_type, lambda story: setattr(story, "text", text))
 
@@ -1687,6 +1701,9 @@ class HwpxOxmlSectionProperties:
         content: Sequence[Mapping[str, Any]],
         page_type: str = "BOTH",
     ) -> HwpxOxmlSectionHeaderFooter:
+        """Set the header of *page_type* from *content*, a sequence of mappings describing its parts (see
+        ``doc.page.set_header(content=...)``)."""
+
         HwpxOxmlSectionHeaderFooter._check_content(content)
         return self._write_story("header", page_type, lambda story: story.set_content(content))
 
@@ -1695,10 +1712,15 @@ class HwpxOxmlSectionProperties:
         content: Sequence[Mapping[str, Any]],
         page_type: str = "BOTH",
     ) -> HwpxOxmlSectionHeaderFooter:
+        """Set the footer of *page_type* from *content*, a sequence of mappings describing its parts (see
+        ``doc.page.set_footer(content=...)``)."""
+
         HwpxOxmlSectionHeaderFooter._check_content(content)
         return self._write_story("footer", page_type, lambda story: story.set_content(content))
 
     def remove_header(self, page_type: str = "BOTH") -> None:
+        """Remove the header of *page_type*; notes after the ones it held are numbered again."""
+
         from .note_authoring import note_kinds_in, renumber_note_kinds
 
         element = self._find_header_footer("header", page_type)
@@ -1720,6 +1742,8 @@ class HwpxOxmlSectionProperties:
             renumber_note_kinds(self.section, note_kinds)
 
     def remove_footer(self, page_type: str = "BOTH") -> None:
+        """Remove the footer of *page_type*; notes after the ones it held are numbered again."""
+
         from .note_authoring import note_kinds_in, renumber_note_kinds
 
         element = self._find_header_footer("footer", page_type)

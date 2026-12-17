@@ -49,7 +49,7 @@
   "media": {"kind": "property", "settable": false, "returns": "MediaNamespace"},
   "new": {"kind": "classmethod", "params": [["inherit_style", "K", true], ["empty_first_line", "K", true], ["seed", "K", true], ["now", "K", true]], "returns": "HwpxDocument"},
   "notes": {"kind": "property", "settable": false, "returns": "NotesNamespace"},
-  "open": {"kind": "classmethod", "params": [["source", "P", false], ["seed", "K", true], ["now", "K", true], ["password", "K", true]], "returns": "HwpxDocument"},
+  "open": {"kind": "classmethod", "params": [["source", "P", false], ["seed", "K", true], ["now", "K", true], ["password", "K", true], ["on_conversion_loss", "K", true]], "returns": "HwpxDocument"},
   "oxml": {"kind": "property", "settable": false, "returns": "Document"},
   "package": {"kind": "property", "settable": false, "returns": "HwpxPackage"},
   "page": {"kind": "property", "settable": false, "returns": "PageNamespace"},
@@ -1500,6 +1500,7 @@
     ["damaged", "Mapping[str, int]"]
    ],
    "members": {
+    "has_loss": {"kind": "property", "settable": false, "returns": "bool"},
     "of": {"kind": "classmethod", "params": [["unconverted", "P", false], ["dropped", "P", false], ["damaged", "P", true]], "returns": "Hwp5ConversionReport"}
    }
   },
@@ -2670,6 +2671,16 @@
      "default_code": {"kind": "attribute", "returns": "str"},
      "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
     }
+   },
+   "UnknownNameWarning": {
+    "kind": "class",
+    "bases": [
+     "UserWarning",
+     "Warning",
+     "Exception",
+     "BaseException"
+    ],
+    "members": {}
    }
   },
   "hwpx.body_patch": {
@@ -2680,7 +2691,8 @@
   },
   "hwpx.capabilities": {
    "contract_document": {"kind": "function", "params": [["name", "P", false]], "returns": "str"},
-   "contract_json_schema": {"kind": "function", "params": [["name", "P", false]], "returns": "dict[str, Any]"}
+   "contract_json_schema": {"kind": "function", "params": [["name", "P", false]], "returns": "dict[str, Any]"},
+   "find_names": {"kind": "function", "params": [["query", "P", false], ["limit", "K", true]], "returns": "list[str]"}
   },
   "hwpx.form_fit.apply": {
    "fit_cell_text": {"kind": "function", "params": [["cell", "P", false], ["value", "P", false], ["policy", "P", false], ["document", "K", true], ["ledger", "K", true], ["part_name", "K", true], ["field_id", "K", true], ["preserve_format", "K", true]], "returns": "FitResult"}

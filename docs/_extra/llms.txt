@@ -18,6 +18,20 @@
 
 Use the API paths below rather than inferring names from python-docx.
 
+The names below are the common path, not the whole library. Before writing
+XML through `.element`, or concluding that something is not supported, look
+the task up in the complete index of public names, one line each with its
+signature: https://airmang.github.io/python-hwpx/api-index.txt (releases
+newer than 7.3 ship the same text in the package:
+`from hwpx.capabilities import contract_document;
+print(contract_document("api-index"))`). `contract_document("known-traps")`
+lists the mistakes that run without an error. To look one thing up instead
+of reading the index: `python -m hwpx.capabilities --find "column width"` or
+`hwpx.capabilities.find_names("numberingType")` (a word, part of a name, an
+XML attribute name or Korean). Assigning to a name an object does not have
+(`table.numberingType = "NONE"`) changes nothing in the file and gives an
+`UnknownNameWarning` naming the public name: treat that warning as an error.
+
 ## Core API (memorize these exact names)
 
 - `from hwpx import HwpxDocument` — the document facade.
@@ -30,6 +44,18 @@ Use the API paths below rather than inferring names from python-docx.
   Auto selects the achievable grade; it does not promise patch preservation.
   `MutationReport` records the actual save and checks performed. Its `ok` does
   not prove the requested edit was applied or that visual verification ran.
+- Opening a `.hwp` (HWP 5.x binary) converts it to this document model, and
+  the patch save above is checked against the converted document, not the
+  `.hwp`. Before saving, read `document.conversion_report` (`None` for a
+  document opened from HWPX): if `unconverted`, `dropped` or `damaged` has any
+  count, part of the original is not in the document, and the save still
+  returns `ok`. Stop or tell the user; do not report the output as complete.
+  `dropped` gives no warning, so stderr does not show it. Releases newer than
+  7.3 also take `HwpxDocument.open(path, on_conversion_loss="error")`, which
+  raises `Hwp5Error` (`hwp5-conversion-loss`) instead of opening such a file,
+  and put the same report on the save receipt (`report.has_conversion_loss`,
+  `report.conversion_report`, `to_dict()["conversionReport"]`); the
+  `conversion_report` check works in every 7.x release.
 - Edit: `document.add_heading(text, level=1)`, `document.add_paragraph(text)`,
   `paragraph.remove()` (last paragraph in a section raises `ValueError`),
   `document.add_table(rows, cols)`
@@ -40,15 +66,33 @@ Use the API paths below rather than inferring names from python-docx.
   Memo with `paragraph` and `field_id` attributes, not a tuple),
   `document.text.replace(search, replacement)` (returns count; empty search
   raises `ValueError`). Replacement is within individual body runs, not across
-  run boundaries or nested table paragraphs. Check the expected replacement
-  count before saving; zero replacements are not task completion.
+  run boundaries or nested table paragraphs: pass `everywhere=True` to replace
+  in table cells and other nested text too. Check the expected replacement
+  count before saving; zero replacements are not task completion, and a count
+  above zero does not mean every occurrence was replaced.
 - Read: `document.paragraphs`, `paragraph.text`, `document.sections`,
   `document.text.iter_runs()`, `document.text.plain()`, `document.notes.memos`,
   `document.fields.all` (a property, not a call).
 - Tables: `document.tables.map()` reports every table in document order with
   each cell's row, column and text as the file stores them;
   `document.tables[0].cell(row, col).text = value` writes a cell. Reopen the
-  output and check the intended values.
+  output and check the intended values. The `table_index` in `map()` counts
+  tables nested in cells too: pick the table with
+  `document.tables.with_nested[table_index]`, not `document.tables[table_index]`.
+- Table and cell settings have public names; do not write the XML through
+  `.element`. `table.numbering_type = "NONE"` (keep a decorative table out of
+  the table numbering), `table.set_width(w)`, `table.set_row_heights([...])`,
+  `table.set_column_widths(weights)` (relative weights, not widths),
+  `table.alignment = "CENTER"` (a new table is treated as a character, so its
+  place is the paragraph's alignment; `table.set_position(...)` is for a table
+  that is not), `table.page_split`, `table.repeat_header`,
+  `cell.set_margins(left=..., right=...)`, `cell.set_size(...)`,
+  `cell.vertical_alignment`, `table.set_cell_borders(...)`,
+  `table.set_cell_shading(row, col, color)`. Names are snake_case: assigning
+  `table.numberingType = "NONE"` raises nothing and changes nothing in the
+  file. The full "XML attribute to public name" table is in
+  [Known traps](https://airmang.github.io/python-hwpx/known-traps.html) and in
+  `help(type(table))`.
 - Forms: `document.fields.add(name, prompt=...)` creates a native
   click-here field (real-Hancom CLICKHERE contract; experimental tier);
   `document.fields.fill(value, name=...)` returns a FieldFillResult with
@@ -91,8 +135,12 @@ Use the API paths below rather than inferring names from python-docx.
   do exist; `document.text.iter_runs()` walks every run.)
 - `.hwp` (HWP 5.x binary) opens too: `HwpxDocument.open("file.hwp")` converts it
   into the same document model. `document.conversion_report` counts what the
-  conversion could not carry over (`None` for a document opened from HWPX), and
-  a `Hwp5ConversionWarning` is raised once when something was skipped.
+  conversion could not carry over (`None` for a document opened from HWPX). A
+  `Hwp5ConversionWarning` is given for `unconverted` and `damaged` only; a
+  successful save says nothing about it (see Core API).
+- After editing through the document, save with `document.save(...)` or
+  `document.to_bytes()`. `document.package.save()` writes the package without
+  the document's edits.
   Password-protected, distribution and DRM `.hwp` files raise `Hwp5Error`.
   Encrypted HWPX is rejected fail-closed.
 - All `add_*` calls append (not idempotent); check existence first by
@@ -130,6 +178,11 @@ Use the API paths below rather than inferring names from python-docx.
   https://airmang.github.io/python-hwpx/migration-6.0.html
 - [Corpus metrics](https://airmang.github.io/python-hwpx/corpus-metrics.html):
   measured open/render rates on real Hancom Office.
+- [API index](https://airmang.github.io/python-hwpx/api-index.txt): every
+  public name on one line (signature, what it returns, what it does).
+- [Known traps](https://airmang.github.io/python-hwpx/known-traps.html):
+  mistakes that run without an error, and the public name for each XML
+  attribute people edit by hand.
 - [API reference](https://airmang.github.io/python-hwpx/api_reference.html)
 - [GitHub](https://github.com/airmang/python-hwpx) ·
   [PyPI](https://pypi.org/project/python-hwpx/)
@@ -137,8 +190,9 @@ Use the API paths below rather than inferring names from python-docx.
 ## Optional
 
 - [llms-full.txt](https://airmang.github.io/python-hwpx/llms-full.txt):
-  this file plus the full quickstart, recipes, mutation semantics, and
-  support matrix inlined for larger context windows.
+  this file plus the full quickstart, recipes, mutation semantics, support
+  matrix, known traps and the complete API index inlined for larger context
+  windows.
 
 Existing floating shapes: `shape.set_position(horizontal_offset=..., vertical_offset=...)` edits HWPUNIT offsets only; inline/missing-position shapes refuse before mutation. Existing native header/footer controls: locate via section.properties.headers/footers and use set_simple_text_preserving; rich or ambiguous stories refuse. See docs/stable-api.md.
 

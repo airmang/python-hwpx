@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
+from ._document_primitives import guarded_setattr, unknown_getattr
 from .paragraph_heading import paragraph_heading, set_paragraph_heading
 from ._document_primitives import (
     require_writable_face,
@@ -146,6 +147,10 @@ def _track_change_marks_shown(flags: int | None) -> bool:
 
 class HwpxOxmlHeader:
     """Represents a header XML part."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(self, part_name: str, element: ET.Element, document: "HwpxOxmlDocument" | None = None):  # type: ignore[reportGeneralTypeIssues]  # frozen public annotation
         self.part_name = part_name
@@ -1543,6 +1548,8 @@ class HwpxOxmlHeader:
 
     @property
     def memo_shapes(self) -> dict[str, MemoShape]:
+        """The header's memo shapes (``hh:memoPr``), keyed by id; empty when the header has none."""
+
         memo_props_element = self._memo_properties_element()
         if memo_props_element is None:
             return {}
@@ -1563,6 +1570,9 @@ class HwpxOxmlHeader:
         return memo_properties.as_dict()
 
     def memo_shape(self, memo_shape_id_ref: int | str | None) -> MemoShape | None:
+        """The memo shape (``hh:memoPr``) whose id is the one given, or ``None`` when there is none (also for ``None`` or
+        an empty id)."""
+
         if memo_shape_id_ref is None:
             return None
 
@@ -1619,6 +1629,8 @@ class HwpxOxmlHeader:
 
     @property
     def bullets(self) -> dict[str, Bullet]:
+        """The header's bullet definitions (``hh:bullet``), keyed by id; empty when the header has none."""
+
         bullets_element = self._bullets_element()
         if bullets_element is None:
             return {}
@@ -1627,10 +1639,15 @@ class HwpxOxmlHeader:
         return bullet_list.as_dict()
 
     def bullet(self, bullet_id_ref: int | str | None) -> Bullet | None:
+        """The bullet definition (``hh:bullet``) whose id is the one given, or ``None`` when there is none (also for
+        ``None`` or an empty id)."""
+
         return self._definition_by_id(self._bullets_element(), "bullet", bullet_id_ref, parse_bullet)
 
     @property
     def paragraph_properties(self) -> dict[str, ParagraphProperty]:
+        """The header's paragraph shapes (``hh:paraPr``), keyed by id; empty when the header has none."""
+
         para_props_element = self._para_properties_element()
         if para_props_element is None:
             return {}
@@ -1641,6 +1658,9 @@ class HwpxOxmlHeader:
     def paragraph_property(
         self, para_pr_id_ref: int | str | None
     ) -> ParagraphProperty | None:
+        """The paragraph shape (``hh:paraPr``) whose id is the one given, or ``None`` when there is none (also for
+        ``None`` or an empty id)."""
+
         # Parse only the hh:paraPr asked for, under the keys paragraph_properties gives it; parsing
         # them all on each lookup cost most of a second in a header of many paragraph shapes.
         return self._definition_by_id(
@@ -1659,6 +1679,8 @@ class HwpxOxmlHeader:
 
     @property
     def styles(self) -> dict[str, Style]:
+        """The header's styles (``hh:style``), keyed by id; empty when the header has none."""
+
         styles_element = self._styles_element()
         if styles_element is None:
             return {}
@@ -1667,10 +1689,15 @@ class HwpxOxmlHeader:
         return style_list.as_dict()
 
     def style(self, style_id_ref: int | str | None) -> Style | None:
+        """The style (``hh:style``) whose id is the one given, or ``None`` when there is none (also for ``None`` or an
+        empty id)."""
+
         return self._definition_by_id(self._styles_element(), "style", style_id_ref, parse_style)
 
     @property
     def track_changes(self) -> dict[str, TrackChange]:
+        """The header's tracked change records (``hh:trackChange``), keyed by id; empty when the header has none."""
+
         changes_element = self._track_changes_element()
         if changes_element is None:
             return {}
@@ -1679,10 +1706,15 @@ class HwpxOxmlHeader:
         return change_list.as_dict()
 
     def track_change(self, change_id_ref: int | str | None) -> TrackChange | None:
+        """The tracked change record (``hh:trackChange``) whose id is the one given, or ``None`` when there is none (also
+        for ``None`` or an empty id)."""
+
         return self._definition_by_id(self._track_changes_element(), "trackChange", change_id_ref, parse_track_change)
 
     @property
     def track_change_authors(self) -> dict[str, TrackChangeAuthor]:
+        """The header's tracked change authors (``hh:trackChangeAuthor``), keyed by id; empty when the header has none."""
+
         authors_element = self._track_change_authors_element()
         if authors_element is None:
             return {}
@@ -1693,6 +1725,9 @@ class HwpxOxmlHeader:
     def track_change_author(
         self, author_id_ref: int | str | None
     ) -> TrackChangeAuthor | None:
+        """The tracked change author (``hh:trackChangeAuthor``) whose id is the one given, or ``None`` when there is none
+        (also for ``None`` or an empty id)."""
+
         return self._definition_by_id(
             self._track_change_authors_element(), "trackChangeAuthor", author_id_ref, parse_track_change_author
         )

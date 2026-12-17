@@ -641,6 +641,8 @@ class HwpxOxmlDocument:
 
     @property
     def version(self) -> HwpxOxmlVersion | None:
+        """The package's ``version.xml`` part, or ``None`` when it has none."""
+
         return self._version
 
     @property

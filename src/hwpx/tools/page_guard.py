@@ -81,6 +81,9 @@ def _iter_section_roots(source: str | Path | bytes | BinaryIO) -> Iterable[ET.El
 
 
 def collect_metrics(source: str | Path | bytes | BinaryIO) -> DocumentMetrics:
+    """Count what a document holds (sections, paragraphs, tables and their shapes, text length and the like) as a
+    :class:`DocumentMetrics`, for :func:`compare_metrics`."""
+
     section_roots = list(_iter_section_roots(source))
 
     paragraphs: list[ET.Element] = []
@@ -171,6 +174,10 @@ def compare_metrics(
     max_text_delta_ratio: float = 0.15,
     max_paragraph_delta_ratio: float = 0.25,
 ) -> list[str]:
+    """Compare the metrics of an output with those of its reference and return the differences as messages (empty when
+    none): a different number of sections or tables, or text and paragraph counts further apart than the two ratios
+    allow. A rough check that an edit did not change the layout; it does not lay pages out."""
+
     errors: list[str] = []
 
     if reference.section_count != output.section_count:
@@ -232,6 +239,9 @@ def compare_metrics(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """The ``hwpx-page-guard`` command: compare an output file with a reference (``--reference``, ``--output``) and exit
+    non-zero when they differ."""
+
     from .archive_cli import _printable_stdout
     _printable_stdout()
     parser = argparse.ArgumentParser(

@@ -781,7 +781,7 @@
 
 ```{eval-rst}
 .. autoclass:: hwpx.hwp5.errors.Hwp5ConversionReport
-   :members: unconverted, dropped, damaged, of
+   :members: unconverted, dropped, damaged, has_loss, of
    :undoc-members:
 ```
 
@@ -1695,6 +1695,12 @@
    :undoc-members:
 ```
 
+#### `hwpx.errors.UnknownNameWarning`
+
+```{eval-rst}
+.. autoclass:: hwpx.errors.UnknownNameWarning
+```
+
 ### 모듈 `hwpx.body_patch`
 
 #### `hwpx.body_patch.apply_body_ops`
@@ -1733,6 +1739,12 @@
 
 ```{eval-rst}
 .. autofunction:: hwpx.capabilities.contract_json_schema
+```
+
+#### `hwpx.capabilities.find_names`
+
+```{eval-rst}
+.. autofunction:: hwpx.capabilities.find_names
 ```
 
 ### 모듈 `hwpx.form_fit.apply`

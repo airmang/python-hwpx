@@ -6,6 +6,23 @@
 
 ### 더함
 
+- `.hwp`를 열 때 변환이 빠뜨린 내용을, 반환값만 보는 코드도 알 수 있게 했다(#1016). `.hwp`는 열 때 HWPX로 변환되고
+  저장의 검사는 변환된 문서를 기준으로 하므로, 누락이 있어도 `save(mode="patch", fallback="error")`는 성공하고 `ok`가
+  참이다. 이제 `MutationReport`가 문서의 변환 보고서를 싣는다: `conversion_report`(`.hwp`로 열지 않은 문서는 `None`),
+  `has_conversion_loss`, `to_dict()`의 `conversionReport`·`hasConversionLoss`(`.hwp`로 연 문서에만 있다), 누락이 있으면
+  `notices`의 `hwp-conversion-loss: ...` 한 줄. `Hwp5ConversionReport.has_loss`도 생겼다. `ok`·`verified`의 뜻은 그대로다.
+- `HwpxDocument.open(source, on_conversion_loss="error")`: `.hwp`에 옮기지 못한 내용(`unconverted`·`dropped`)이나 손상
+  흔적(`damaged`)이 하나라도 있으면 문서를 열지 않고 `Hwp5Error`(`hwp5-conversion-loss`)를 낸다. 종류와 개수는 메시지와
+  `context`에 있다. 경고가 나지 않는 `dropped`도 잡는다. 기본값 `"report"`는 전과 같이 열고 보고서에 남긴다.
+  그 밖의 값은 `HwpxValueError`(`document-on-conversion-loss-invalid`).
+- 문단·런·표·칸·개체·구역에 없는 이름을 쓰면 알려 준다(#1016). XML 속성 이름으로 쓴 `table.numberingType = "NONE"`은
+  파이썬 속성만 만들고 파일은 바꾸지 않는데, 지금까지 아무 말이 없었다. 이제 없는 이름에 값을 넣으면
+  `UnknownNameWarning`(`hwpx.errors`)이 "문서는 바뀌지 않습니다"와 비슷한 공개 이름(`numbering_type`)을 알린다. 대입 자체는
+  전과 같이 된다(동작은 그대로다. 경고만 끄려면 `warnings.filterwarnings("ignore", category=UnknownNameWarning)`).
+  없는 이름을 읽을 때의 `AttributeError` 메시지에도 비슷한 공개 이름이 붙는다. `_`로 시작하는 이름은 알리지 않는다.
+- `hwpx.capabilities.find_names(query, limit=20)`과 `python -m hwpx.capabilities --find "낱말"`: 공개 이름 색인과
+  함정 사전의 "XML → 공개 이름" 표에서 낱말, 이름의 일부, XML 속성 이름(`numberingType`), 한글(`표 번호`)로 공개 이름을
+  찾는다(#1016).
 - 개요 문단이 없어도 `doc.refs.add_table_of_contents(lists=("tables",))`로 표 차례를 만들 수 있다.
   그림만 모으려면 `("pictures",)`, 둘 다 모으려면 `("tables", "pictures")`를 쓴다. 새 차례에는 항목을
   비워 두고 한/글에 갱신을 요청한다. 이 세 경우에 `toc.rebuild()`는 기존 항목과 쪽 번호를 보존하고
@@ -192,6 +209,18 @@
 
 ### 문서
 
+- 공개 이름 전부를 한 줄씩(인자, 돌려주는 것, docstring 첫 문장) 적은 **공개 API 색인** `docs/api-index.md`(#1016).
+  공개 표면 락에서 만들므로(`scripts/generate_api_index.py`) 락의 이름이 빠짐없이 실리고, 시험이 그것을 확인한다.
+  `docs/api_reference.md`는 Sphinx 지시문뿐이라 사이트로 빌드해야 읽혔다. 색인은 글 그대로 읽힌다: 저장소, 사이트의
+  `api-index.txt`와 `llms-full.txt`, 패키지 동봉본(`hwpx.capabilities.contract_document("api-index")`). README와 `llms.txt`
+  맨 앞에서 가리킨다. 설명이 없던 공개 이름 202개 전부에 docstring을 적었고,
+  시험이 설명 없는 공개 이름이 다시 생기지 않게 막는다.
+- 문서를 읽지 않고 쓴 코드가 마주치는 자리에 안내를 두었다(#1016). README(한·영) 첫 예제와 `llms.txt`의 열기·저장 항목에
+  `.hwp` 변환 누락 확인을 넣었다. 표와 칸의 클래스 docstring, 함정 사전(`known-traps`, 패키지 동봉)에 "찾고 있을 XML →
+  공개 이름" 표를 실었다(`numberingType` → `table.numbering_type`, `hasMargin`·`cellMargin` → `cell.set_margins`,
+  `horzAlign` → `table.alignment`/`set_position` 등). 표의 이름은 살아 있는 객체로 검사한다. `set_column_widths`가 너비가
+  아니라 비율을 받는다는 것, 없는 이름에 값을 넣으면(`table.numberingType = ...`) 오류 없이 무시된다는 것,
+  `text.replace(everywhere=True)`와 `tables.with_nested`도 적었다.
 - `docs/stable-api.md`에 「7.x 버전 정책」을 적었다: 7.x는 더하기만 하고(이름 삭제·동작 변경은 8.0), minor는 묶어서 내며,
   확신이 없는 기능은 `hwpx.experimental`에 먼저 둔다.
 - `docs/api_reference.md`를 공개 표면 락(`tests/data/public_surface.json`)에서 생성한다

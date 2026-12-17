@@ -45,6 +45,9 @@ class IdempotenceReport:
     removed_parts: tuple[str, ...] = ()
 
     def summary(self) -> str:
+        """One line saying whether saving again gave the same parts, and which parts changed, were added or were removed
+        when it did not."""
+
         if self.ok:
             return "idempotent: re-save reproduced identical part contents"
         bits: list[str] = []
@@ -57,6 +60,8 @@ class IdempotenceReport:
         return "non-idempotent: " + "; ".join(bits)
 
     def to_dict(self) -> dict[str, object]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "ok": self.ok,
             "changed_parts": list(self.changed_parts),

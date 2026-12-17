@@ -54,6 +54,11 @@ pip install -U python-hwpx      # Python 3.10+
 
 ## 빠른 시작
 
+> **코드를 쓰는 AI 에이전트라면 먼저 [공개 API 색인](https://github.com/airmang/python-hwpx/blob/main/docs/api-index.md)을 읽으세요.**
+> 공개 이름 전부가 한 줄씩(인자, 돌려주는 것, 하는 일) 적혀 있습니다. 아래 예제는 자주 쓰는 길일 뿐 전부가 아닙니다.
+> `.element`로 XML을 직접 고치거나 "지원하지 않는다"고 판단하기 전에 색인에서 찾아보고, 오류 없이 틀리는 실수는
+> [알려진 함정](https://github.com/airmang/python-hwpx/blob/main/docs/known-traps.md)에서 확인하세요.
+
 ### 양식에 값만 채우기
 
 기존 문서는 `HwpxDocument.open("보고서.hwpx")`로 엽니다. `.hwp` 파일도 똑같이 열리며, 고친 결과는 HWPX로 저장됩니다.
@@ -71,6 +76,17 @@ report = doc.save("신청서-작성완료.hwpx", mode="patch", fallback="error")
 ```
 
 무엇이 바뀌었는지는 `save()`가 돌려주는 보고서(`MutationReport`)에서 확인할 수 있습니다.
+
+> **`.hwp`를 열 때는 변환 누락을 먼저 확인하세요.** `.hwp`는 열 때 HWPX로 **변환**됩니다. `mode="patch"`는 변환된
+> 문서를 기준으로 보존을 검사하므로, 저장이 성공해도 `.hwp` 원본의 내용이 모두 옮겨졌다는 뜻은 아닙니다. 옮기지 못한
+> 내용은 `doc.conversion_report`에 남고, 일부(`dropped`)는 경고도 내지 않습니다.
+>
+> ```python
+> doc = HwpxDocument.open("신청서.hwp")
+> lost = doc.conversion_report                    # .hwpx로 연 문서에서는 None
+> if lost.unconverted or lost.dropped or lost.damaged:
+>     raise RuntimeError(f"원본에서 옮기지 못한 내용이 있습니다: {lost}")   # 또는 사용자에게 그대로 알립니다
+> ```
 
 > **중첩 표 주의:** 칸 안에 표가 들어 있는 양식에서는 `doc.tables.map()`의 표 번호(`table_index`)가 안쪽 표까지 함께 셉니다.
 > 표를 고를 때는 `doc.tables.with_nested[table_index]`를 쓰세요. 이름표 글자로 칸을 찾아 채우는 기능은

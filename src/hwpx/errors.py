@@ -280,8 +280,9 @@ class Hwp5Error(HwpxError, ValueError):
     holds content the HWP 5.0 writer cannot express), ``hwp5-overwrite-source``
     (a save, in either format, aimed at the ``.hwp`` file the document was opened
     from), ``hwp5-overwrite-existing`` (any write aimed at an ``.hwp`` file that is
-    already there) and ``hwp5-write-lossy-source`` (an ``.hwp`` save of a document
-    that opened with content left out).
+    already there), ``hwp5-write-lossy-source`` (an ``.hwp`` save of a document
+    that opened with content left out) and ``hwp5-conversion-loss`` (an open with
+    ``on_conversion_loss="error"`` of a file that does not convert whole).
     """
 
     default_code = "hwp5-damaged"
@@ -303,6 +304,15 @@ class Hwp5ConversionWarning(UserWarning):
     """Opening an ``.hwp`` left content out of the document model.
 
     The message names each kind that was not converted and how often.
+    """
+
+
+class UnknownNameWarning(UserWarning):
+    """A value was assigned to a name a paragraph, run, table, cell or object does not have.
+
+    ``table.numberingType = "NONE"`` only makes a Python attribute: the file is
+    not changed. The message names the public name that was most likely meant
+    (``numbering_type``). 7.x keeps the assignment and warns; 8.0 may refuse it.
     """
 
 
@@ -407,6 +417,7 @@ ERROR_CODES: dict[str, str] = {
     "document-name-removed": "7.0에서 없어지거나 바뀐 6.x 이름(루트 HwpxDocument·묶음·모델·값 형식·모듈의 이름)을 불렀다(새 자리는 context.replacement).",
     "document-name-moved": "7.0에서 python-hwpx-automation으로 옮긴 문서 메서드(doc.text.markdown 등 묶음 메서드 8개, export_markdown 등 루트 옛 이름 5개)를 불렀다(새 자리는 context.replacement, 설치는 context.install).",
     "document-seed-invalid": "new()/open() 의 seed 가 정수가 아니다.",
+    "document-on-conversion-loss-invalid": "open() 의 on_conversion_loss 가 'report'·'error' 가 아니다.",
     "document-clock-invalid": "new()/open() 의 now 가 datetime 이 아니다.",
     "section-missing": "문서에 섹션이 하나도 없다.",
     "section-not-found": "섹션 인덱스가 범위를 벗어났다.",
@@ -818,6 +829,7 @@ ERROR_CODES: dict[str, str] = {
     "hwp5-overwrite-source": "문서를 연 원본 .hwp 경로에 저장하려 했다(쓰는 형식과 상관없이 거부한다).",
     "hwp5-overwrite-existing": "이미 있는 .hwp 파일에 쓰려 했다. 형식·길(저장, 바이트 패치, 편집 계획과 그 저널, hwpx-repair·hwpx-pack의 --force, 명령줄 도구의 글·JSON·XML 출력)과 상관없이 거부하고 그 파일은 그대로다. 새 .hwp 이름이나 .hwpx로 쓴다.",
     "hwp5-write-lossy-source": "열 때 옮기지 못한 내용이 있는 문서를 .hwp로 쓰려 했다.",
+    "hwp5-conversion-loss": "open(on_conversion_loss='error') 로 연 .hwp 에 옮기지 못한 내용이나 손상 흔적이 있다(context 에 unconverted·dropped·damaged). 문서를 열지 않는다.",
     # -- 수식·복구·차례 (기존 builtin 부모를 유지한 채 편입) ---------------
     # 7.0: equation-mathml-unavailable·ingest-failed·ingest-format-unsupported·
     # text-markdown-style-invalid·table-path-invalid-type 는 그 기능과 함께
@@ -841,6 +853,7 @@ __all__ = [
     "ERROR_CODE_DOMAINS",
     "Hwp5ConversionWarning",
     "ReplaceScopeWarning",
+    "UnknownNameWarning",
     "Hwp5Error",
     "HwpxAttributeError",
     "HwpxEncryptionError",

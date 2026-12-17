@@ -1930,6 +1930,11 @@ def _verify_zip_crc_bounded(zf: ZipFile) -> str | None:
 
 
 def validate_package(source: str | Path | bytes | BinaryIO) -> PackageValidationReport:
+    """Check an HWPX file as a package, without opening it as a document: the ZIP archive itself (integrity, safety
+    limits) and the parts a package must have. Returns a :class:`PackageValidationReport` (``ok``, ``issues``,
+    ``errors``, ``warnings``, ``checked_parts``); a file that is not a ZIP gives a report with an error, not an
+    exception. *source* is a path, bytes or a binary stream."""
+
     checked_parts: list[str] = []
     issues: list[PackageValidationIssue] = []
 

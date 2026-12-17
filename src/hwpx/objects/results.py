@@ -57,6 +57,8 @@ class FieldFillResult:
     fit: "FitResult | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "field": self.field.field_id,
             "before": self.before,
@@ -83,6 +85,8 @@ class PictureReplacement:
     removed_orphans: tuple[str, ...]
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "itemId": self.item_id,
             "previousItemId": self.previous_item_id,
@@ -125,6 +129,8 @@ class ObjectPosition:
     treat_as_char_written: bool = True
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "treatAsChar": self.treat_as_char,
             "textWrap": self.text_wrap,
@@ -159,6 +165,8 @@ class Units:
     columns_gap: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             key: value
             for key, value in (
@@ -184,6 +192,9 @@ class MisplacedDefinitions:
 
     @property
     def sortable(self) -> bool:
+        """Whether the ids are whole numbers that run on from ``first`` with no gap, so that putting them in order would
+        fix the list."""
+
         try:
             numbers = sorted(int(value) for value in self.ids)
         except ValueError:
@@ -207,6 +218,8 @@ class ListFormatResult:
     para_pr_id_ref: str
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "formatted": self.formatted,
             "paragraphs": list(self.paragraphs),
@@ -225,6 +238,8 @@ class ParagraphFormatResult:
     units: Units
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "formatted": self.formatted,
             "paragraphs": list(self.paragraphs),
@@ -251,6 +266,8 @@ class PageSize:
     orientation: str | None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "widthMm": self.width_mm,
             "heightMm": self.height_mm,
@@ -275,6 +292,8 @@ class PageMargins:
     gutter: float | None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "left": self.left,
             "right": self.right,
@@ -300,6 +319,8 @@ class CellMargins:
     bottom: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"left": self.left, "right": self.right, "top": self.top, "bottom": self.bottom}
 
 
@@ -316,6 +337,8 @@ class CellZone:
     border_fill_id_ref: str | None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"row": self.row, "col": self.col, "endRow": self.end_row, "endCol": self.end_col,
                 "borderFillIDRef": self.border_fill_id_ref}
 
@@ -350,6 +373,8 @@ class LineSegment:
     flags: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "textPosition": self.text_position,
             "verticalPosition": self.vertical_position,
@@ -371,6 +396,8 @@ class ColumnLayout:
     gap_mm: float
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"count": self.count, "gapMm": self.gap_mm}
 
 
@@ -384,6 +411,8 @@ class PageSetup:
     units: Units
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "pageSize": self.page_size.to_dict(),
             "margins": self.margins.to_dict(),
@@ -419,6 +448,8 @@ class ClearBodyReport:
     kept_column_paragraphs: int = 0
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         data: dict[str, Any] = {
             "removedParagraphs": self.removed_paragraphs,
             "removedRuns": self.removed_runs,
@@ -445,6 +476,8 @@ class BorderLine:
     color: str
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"type": self.type, "widthMm": self.width_mm, "color": self.color}
 
 
@@ -472,6 +505,8 @@ class BorderFillInfo:
     fill_kinds: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "id": self.id,
             "left": self.left.to_dict(),
@@ -501,6 +536,8 @@ class FontReplaceReport:
     declared: tuple[str, ...]
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "srcFace": self.src_face,
             "dstFace": self.dst_face,
@@ -555,6 +592,8 @@ class LineSpacing:
         object.__setattr__(self, "value", int(self.value))
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"type": self.type.value, "value": self.value}
 
 
@@ -593,6 +632,8 @@ class NumberingLevel:
     use_instance_width: bool
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "level": self.level,
             "start": self.start,
@@ -624,6 +665,8 @@ class NumberingInfo:
         return next((item for item in self.levels if item.level == level), None)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"id": self.id, "start": self.start, "levels": [item.to_dict() for item in self.levels]}
 
 
@@ -658,6 +701,8 @@ class ColumnDefinition:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "count": self.count,
             "type": self.type,
@@ -684,6 +729,8 @@ class PageNumberControl:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"position": self.position, "formatType": self.format_type, "sideChar": self.side_char}
 
 
@@ -696,6 +743,8 @@ class NumberRestart:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"kind": self.kind, "number": self.number}
 
 
@@ -712,6 +761,8 @@ class PageHiding:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "header": self.header,
             "footer": self.footer,
@@ -739,6 +790,8 @@ class AutoNumber:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "kind": self.kind,
             "number": self.number,
@@ -764,6 +817,8 @@ class StartNumbers:
     equation: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "pageStartsOn": self.page_starts_on,
             "page": self.page,
@@ -785,6 +840,8 @@ class BeginNumbers:
     equation: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "page": self.page,
             "footnote": self.footnote,
@@ -827,6 +884,8 @@ class NoteShapeInfo:
     above_line: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "numberFormat": self.number_format,
             "userChar": self.user_char,
@@ -868,6 +927,8 @@ class PageBorder:
     offset_bottom: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "pageType": self.page_type,
             "borderFillIDRef": self.border_fill_id_ref,
@@ -906,6 +967,8 @@ class DocumentOptions:
     license_lang: int | None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "targetProgram": self.target_program,
             "layoutCompatibility": list(self.layout_compatibility),
@@ -945,6 +1008,8 @@ class ParagraphPlace:
     depth: int = 0
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "where": self.where,
             "section": _section_number(self.section),
@@ -987,6 +1052,8 @@ class ObjectPlace:
         return getattr(self.object, "offset", None)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "kind": self.kind,
             "where": self.where,
@@ -1013,6 +1080,8 @@ class SwitchChoice:
     element: Any = _field(default=None, compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "requiredNamespace": self.required_namespace,
             "case": [type(item).__name__ for item in self.case],
@@ -1088,6 +1157,8 @@ class InlineItem:
         return default
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "kind": self.kind,
             "name": self.name,
@@ -1123,6 +1194,8 @@ class TextMatch:
     depth: int = 0
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "start": self.start,
             "end": self.end,
@@ -1155,6 +1228,8 @@ class LanguageFonts:
     user: str | None = None
 
     def to_dict(self) -> dict[str, str | None]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "hangul": self.hangul,
             "latin": self.latin,

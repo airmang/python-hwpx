@@ -426,6 +426,8 @@ def _is_bindata_path(path: str) -> bool:
 
 
 def analyze_template(source: str | Path) -> TemplateAnalysis:
+    """Read an HWPX file as a template and return a :class:`TemplateAnalysis` of its parts, relationships and styles."""
+
     source_path = Path(source)
     package = HwpxPackage.open(source_path)
     relationships = parse_manifest_relationships(
@@ -489,6 +491,9 @@ def extract_template_parts(
     extract_section: str | Path | None = None,
     extract_section_dir: str | Path | None = None,
 ) -> tuple[Path, ...]:
+    """Write parts of an HWPX file out as files (the whole package to *extract_dir*, the header to *extract_header*,
+    sections to *extract_section* or *extract_section_dir*) and return the paths written."""
+
     source_path = Path(source)
     package = HwpxPackage.open(source_path)
     written: list[Path] = []
@@ -567,6 +572,8 @@ def _print_summary(analysis: TemplateAnalysis) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """The ``hwpx-analyze-template`` command."""
+
     from .archive_cli import _printable_stdout
     _printable_stdout()
     parser = argparse.ArgumentParser(

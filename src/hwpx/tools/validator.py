@@ -222,10 +222,14 @@ class ValidationReport:
 
     @property
     def errors(self) -> tuple[ValidationIssue, ...]:
+        """The issues whose severity is ``"error"``."""
+
         return tuple(issue for issue in self.issues if issue.severity == "error")
 
     @property
     def warnings(self) -> tuple[ValidationIssue, ...]:
+        """The issues whose severity is ``"warning"``."""
+
         return tuple(issue for issue in self.issues if issue.severity == "warning")
 
     @property

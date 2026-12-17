@@ -7,7 +7,7 @@ import re as _re
 from copy import deepcopy
 from datetime import datetime, timezone
 from random import Random
-from typing import Any, Callable, Iterable, Mapping, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, TypeVar, cast
 from uuid import uuid4
 import xml.etree.ElementTree as ET
 
@@ -29,6 +29,7 @@ from .namespaces import (
     tag_namespace,
 )
 from .color import normalize_color
+from .utils import guarded_setattr as guarded_setattr, unknown_getattr as unknown_getattr
 from .utils import (
     hancom_text_length, holding_paragraphs, holds_tracked_deletion_mark, line_seg_past_text, normalize_line_width, tab_elements_in,
     tabs_as_elements, without_markup_nodes,
@@ -374,6 +375,12 @@ class SameElement:
 
     __slots__ = ()
     element: Any
+
+    # A name the object does not have: reading it names the public one it most likely meant, and
+    # assigning to it warns that the file is not changed (the functions above).
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr
+        __setattr__ = guarded_setattr
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, SameElement):

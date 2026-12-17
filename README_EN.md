@@ -55,6 +55,12 @@ Install commands and use from AI tools are under [Companion packages](#companion
 
 ## Quick start
 
+> **If you are an AI agent writing code, read the [public API index](https://github.com/airmang/python-hwpx/blob/main/docs/api-index.md) first.**
+> It lists every public name on one line (arguments, what it returns, what it does; in Korean and English as the
+> docstrings are). The examples below are the common path, not the whole library. Before editing XML through
+> `.element`, or deciding something is unsupported, look it up there; mistakes that run without an error are in
+> [known traps](https://github.com/airmang/python-hwpx/blob/main/docs/known-traps.md) (Korean).
+
 ### Filling a form
 
 Open an existing document with `HwpxDocument.open("report.hwpx")`. A `.hwp` opens the same way and the result is saved
@@ -70,6 +76,17 @@ doc.tables[0].cell(0, 1).text = "Hong Gildong"
 doc.tables[0].cell(1, 1).text = "Platform team"
 report = doc.save("application-filled.hwpx", mode="patch", fallback="error")
 ```
+
+> **Opening a `.hwp`? Check what the conversion left out first.** A `.hwp` is **converted** to HWPX when it is opened.
+> `mode="patch"` checks preservation against the converted document, so a save that succeeds does not mean all of the
+> `.hwp` came across. What did not is in `doc.conversion_report`, and part of it (`dropped`) gives no warning.
+>
+> ```python
+> doc = HwpxDocument.open("application.hwp")
+> lost = doc.conversion_report                    # None for a document opened from .hwpx
+> if lost.unconverted or lost.dropped or lost.damaged:
+>     raise RuntimeError(f"content of the original was not converted: {lost}")   # or pass it on to the user
+> ```
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/airmang/python-hwpx/main/docs/assets/hancom-7.0-form-fill.png" width="760" alt="A blank after-school class application form, and the same form with only its cells filled by python-hwpx, as Hancom Office draws them">

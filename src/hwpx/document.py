@@ -15,6 +15,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     BinaryIO,
+    Literal,
     Mapping,
     cast,
 )
@@ -171,6 +172,7 @@ class HwpxDocument(metaclass=_DocumentType):
         seed: int | None = None,
         now: datetime | None = None,
         password: str | None = None,
+        on_conversion_loss: Literal["report", "error"] = "report",
     ) -> "HwpxDocument":
         """Open *source* and return a :class:`HwpxDocument` instance.
 
@@ -189,6 +191,14 @@ class HwpxDocument(metaclass=_DocumentType):
         보통 문서와 같다. 이 문서를 저장한 파일에는 **암호가 걸리지 않는다**: 저장할 때 그렇게
         경고하고, 암호가 걸린 원본 경로에는 쓰지 않는다(``save-over-password-source``). 암호가
         걸리지 않은 문서에서는 무시한다. 배포용 문서와 ``.hwp`` 는 암호로 열지 못한다.
+
+        ``.hwp`` 는 열 때 HWPX 문서 모델로 **변환**된다. 옮기지 못한 내용은
+        :attr:`conversion_report` (``unconverted``·``dropped``·``damaged``)에 남고, 그 뒤의
+        ``save(mode="patch", fallback="error")`` 는 변환된 문서를 기준으로 검사하므로 성공해도
+        ``.hwp`` 원본이 다 보존됐다는 뜻이 아니다. ``dropped`` 는 경고도 내지 않는다.
+        ``on_conversion_loss="error"`` 를 주면 옮기지 못한 내용이나 손상 흔적이 하나라도 있을 때
+        문서를 열지 않고 ``Hwp5Error`` (``hwp5-conversion-loss``)를 낸다. 기본값 ``"report"`` 는
+        열고 보고서에 남긴다. ``.hwp`` 가 아닌 입력에서는 이 인자가 아무 일도 하지 않는다.
 
         Raises:
             FileNotFoundError: 경로에 파일이 없다. 그 밖의 ``OSError``(권한 등)도
@@ -211,7 +221,14 @@ class HwpxDocument(metaclass=_DocumentType):
                 ``open-crypto-missing``, 읽지 못하는 암호화 방식이면
                 ``open-encryption-unsupported``.
             Hwp5Error: ``.hwp`` 입력이 손상됐거나 암호·배포용·DRM 문서다.
+                ``on_conversion_loss="error"`` 일 때 변환이 빠뜨린 내용이 있으면
+                ``hwp5-conversion-loss`` (``context`` 에 ``unconverted``·``dropped``·``damaged``).
         """
+        if on_conversion_loss not in ("report", "error"):
+            raise HwpxValueError(
+                f"on_conversion_loss 는 'report' 나 'error' 여야 합니다 — {on_conversion_loss!r}.",
+                code="document-on-conversion-loss-invalid",
+            )
         id_source = cls._id_source_for(seed, now, "open")
         if isinstance(source, HwpxPackage):
             with structure_errors():
@@ -226,7 +243,7 @@ class HwpxDocument(metaclass=_DocumentType):
             open_source = stream
             internal_resources.append(stream)
         if HwpxPackage._leading_bytes(cast(Any, open_source), 8) == HwpxPackage.OLE2_MAGIC:
-            converted = cls._open_hwp5(open_source)
+            converted = cls._open_hwp5(open_source, on_conversion_loss=on_conversion_loss)
             converted._install_id_source(id_source, opened=True)
             return converted
         # HwpxPackage/ZipFile accepts os.PathLike at runtime; its narrower
@@ -239,12 +256,12 @@ class HwpxDocument(metaclass=_DocumentType):
         return document
 
     @classmethod
-    def _open_hwp5(cls, source: Any) -> "HwpxDocument":
+    def _open_hwp5(cls, source: Any, *, on_conversion_loss: str = "report") -> "HwpxDocument":
         """Convert an HWP 5.0 (``.hwp``) file into the HWPX document model."""
 
         import warnings
 
-        from .hwp5.errors import Hwp5ConversionReport, Hwp5ConversionWarning
+        from .hwp5.errors import Hwp5ConversionReport, Hwp5ConversionWarning, conversion_loss
         from .hwp5.package import MAX_FILE_BYTES, convert, to_hwpx_bytes
 
         # One byte past the limit is enough for convert() to refuse the file.
@@ -255,6 +272,12 @@ class HwpxDocument(metaclass=_DocumentType):
             source.seek(0)
             data = source.read(MAX_FILE_BYTES + 1)
         converted = convert(data)
+        if on_conversion_loss == "error":
+            found = Hwp5ConversionReport.of(
+                converted.report.unconverted, converted.report.dropped, converted.report.damaged
+            )
+            if found.has_loss:
+                raise conversion_loss(found)
         package = HwpxPackage.open(to_hwpx_bytes(converted.files))
         package._source_archive = None  # converted, not opened from an HWPX file: no records to keep
         root = HwpxOxmlDocument.from_package(package)
