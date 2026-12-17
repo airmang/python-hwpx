@@ -43,13 +43,18 @@ def test_every_name_in_the_tables_is_on_the_live_object(source: str) -> None:
     with HwpxDocument.new() as doc:
         paragraph = doc.add_paragraph("글")
         table = doc.add_table(2, 2)
-        owners = {"table": table, "cell": table.cell(0, 0), "paragraph": paragraph, "run": paragraph.runs[0]}
-        found = re.findall(r"\b(table|cell|paragraph|run)\.([A-Za-z_]\w*)", text)
+        note = doc.notes.add_footnote("주", paragraph=paragraph)
+        owners = {"table": table, "cell": table.cell(0, 0), "paragraph": paragraph, "run": paragraph.runs[0],
+                  "note": note, "document": doc}
+        found = re.findall(r"\b(table|cell|paragraph|run|note|document)((?:\.[A-Za-z_]\w*)+)", text)
         assert len(found) >= 8, f"{source}: the table lost its rows"
-        for owner, name in found:
-            if name in NOT_PUBLIC or name == "element":
-                continue
-            assert hasattr(owners[owner], name), f"{source} names {owner}.{name}, which does not exist"
+        for owner, path in found:
+            value = owners[owner]
+            for name in path.lstrip(".").split("."):
+                if name in NOT_PUBLIC or name == "element":
+                    break
+                assert hasattr(value, name), f"{source} names {owner}{path}, which does not exist"
+                value = getattr(value, name)
         for name in NOT_PUBLIC:
             assert not hasattr(type(table), name) and not hasattr(type(table.cell(0, 0)), name)
 
@@ -83,6 +88,21 @@ def test_what_the_tables_say_the_names_do() -> None:
         assert table.alignment == "LEFT"
         table.alignment = "CENTER"
         assert table.alignment == "CENTER"
+
+        # Rows about the header parts, notes and the page.
+        paragraph = doc.add_paragraph("앞 구역", section=0)
+        base = doc.styles.ensure_run(ratio=95, letter_spacing=-3)
+        raised = doc.styles.ensure_run(base_char_pr_id_ref=base, bold=True, script="sup")
+        assert raised != base and doc.styles.ensure_run(base_char_pr_id_ref=base, bold=True, script="sup") == raised
+        paragraph.add_bookmark("자리", offset=0)
+        note = doc.notes.add_footnote("", paragraph=paragraph)
+        note.add_run("굵게", char_pr_id_ref=raised)
+        assert note.text == "굵게"
+        doc.page.set_page_number(position="BOTTOM_CENTER", prefix="- ", suffix=" -")
+        doc.page.set_start_numbers(page=1, section=0)
+        # What the page says has no public name yet is still refused.
+        with pytest.raises(ValueError):
+            doc.refs.add_cross_reference(note, paragraph=paragraph)  # type: ignore[arg-type]
 
         # A name that is not public makes a Python attribute and leaves the file alone.
         table.numbering_type = "TABLE"

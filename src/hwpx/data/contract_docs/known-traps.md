@@ -101,12 +101,23 @@
 | `hp:p/@paraPrIDRef`, `@styleIDRef` | 문단 모양·스타일 | `paragraph.para_pr_id_ref`, `paragraph.style_id_ref`, `paragraph.alignment`, `paragraph.line_spacing` |
 | `hp:p/@pageBreak` | 문단 앞에서 쪽 나누기 | `paragraph.page_break = True` |
 | `hp:run/@charPrIDRef` | 글자 모양 | `run.char_pr_id_ref`, `run.bold`, `run.size`, `run.set_format(...)` |
+| `hh:charPr` 복제·수정 | 기준 글자 모양에 굵게·첨자·장평·자간만 더하기 | `document.styles.ensure_run(base_char_pr_id_ref=..., bold=True, script="sup", ratio=95, letter_spacing=-3)` (같은 것이 있으면 그 id를 돌려준다) |
+| `hh:paraPr` 복제·수정 | 기준 문단 모양에 정렬·여백·줄 간격만 바꾸기 | `document.styles.ensure_paragraph_format(base_para_pr_id_ref=..., alignment=..., margins=..., line_spacing=...)` |
+| `hh:bullet`, `hh:tabPr`, `hh:borderFill` | 글머리표, 탭(채움선), 변마다 다른 테두리 | `document.styles.ensure_bullet(char, char_pr_id_ref=...)`, `document.styles.ensure_tab_definition(tab_stops=[...])`, `document.styles.ensure_border_fill(sides={...})` |
+| 문단 요소를 다른 구역으로 옮기기 | 앞 구역에 문단 넣기 | `document.add_paragraph(text, section=0)` (`add_table`도 `section=`을 받는다) |
+| `hp:ctrl/hp:bookmark` | 책갈피 | `paragraph.add_bookmark(name, offset=0)` |
+| `hp:footNote` 안의 `hp:run` | 각주 글에 서식 넣기 | `note = document.notes.add_footnote("", paragraph=p)` 뒤 `note.add_run(text, char_pr_id_ref=...)` |
+| `hp:ctrl/hp:pageNum` | 쪽 번호 | `document.page.set_page_number(position="BOTTOM_CENTER", prefix="- ", suffix=" -")` |
+| `hp:header`, `hp:footer` | 머리말·꼬리말 | `document.page.set_header(text=...)`, `document.page.set_footer(text=...)`, `document.page.remove_header()` |
+| `hp:startNum/@page` | 구역의 시작 쪽 번호 | `document.page.set_start_numbers(page=1, section=1)` |
 
 - **없는 이름에 값을 넣으면 오류 없이 무시된다.** `table.numberingType = "NONE"`이나 `cell.hasMargin = "1"`은
   파이썬 속성만 하나 만들 뿐 파일은 바뀌지 않는다. 다시 읽어도 넣은 값이 나오므로 된 것처럼 보인다. 공개 이름은
   `numbering_type`처럼 밑줄로 쓴다.
 - **XML을 고쳤으면 `doc.save()`나 `doc.to_bytes()`로 저장한다.** `doc.package.save()`는 문서 모델에서 고친 것을
   쓰지 않는다. 공개 이름으로 고친 것은 경고로 알려 주지만 `.element`로 고친 것은 경고도 없다.
+- **아직 공개 이름이 없는 것:** 각주 번호를 가리키는 상호 참조(`document.refs.add_cross_reference`는 개요 문단·책갈피·표만
+  받는다), 캡션의 표·그림 자동 번호(`hp:autoNum`). 이런 것은 XML로 쓰고 이슈로 알려 달라.
 - 표에 없는 것을 XML로 고쳐야 한다면 고친 뒤 `paragraph.clear_layout_cache()`로 그 문단의 줄 배치 캐시를 지운다.
 
 ## 검증·오라클
