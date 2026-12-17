@@ -99,6 +99,29 @@ def test_text_deleted_with_change_tracking_can_be_left_out() -> None:
     assert "drop that" in document.text.plain()  # the document itself is untouched
 
 
+def test_an_unpaired_delete_begin_does_not_drop_the_rest_of_the_section() -> None:
+    # A deleteBegin with no deleteEnd after it: accept() removes only the mark, so drop must keep the text after it.
+    document = HwpxDocument.new()
+    first = document.add_paragraph("head")
+    document.add_paragraph("next paragraph")
+    paired = document.add_paragraph("left[deleted]right")
+    document.tracking.delete(paired, match="[deleted]")
+    hp = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+    text = first.element.find(f".//{hp}t")
+    assert text is not None
+    begin = text.makeelement(f"{hp}deleteBegin", {"Id": "172", "TcId": "42"})
+    begin.tail = "tail"
+    text.append(begin)
+    data = document.to_bytes()
+
+    dropped = HwpxDocument.open(data).text.plain(tracked_deletions="drop")
+    assert "headtail" in dropped and "next paragraph" in dropped
+    assert "[deleted]" not in dropped and "leftright" in dropped  # a paired deletion still goes
+    accepted = HwpxDocument.open(data)
+    accepted.tracking.accept()
+    assert dropped == accepted.text.plain()
+
+
 def test_tracked_deletions_takes_only_keep_or_drop() -> None:
     from hwpx.errors import HwpxValueError
 

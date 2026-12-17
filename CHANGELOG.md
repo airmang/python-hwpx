@@ -69,6 +69,8 @@
 
 ### 고침
 
+- `doc.text.plain(tracked_deletions="drop")`: 짝이 되는 `hp:deleteEnd`가 뒤에 없는 `hp:deleteBegin`이 섹션 끝까지 글을 지우던
+  것을 고친다. 짝 없는 Begin은 아무것도 지우지 않아 `doc.tracking.accept()` 뒤 `plain()`과 결과가 같다.
 - 문단·셀을 편집할 때 메모가 선택한 문구와 대체 문구를 따라간다. 셀 전체를 덮거나 선택을 지우면
   변경한 구간 또는 삭제 지점에 메모를 남기고 경고한다. 안전하게 대응시킬 수 없는 편집은
   `table-cell-memo-range-unsupported`로 거부한다. 문단 수를 유지하면 여러 문단에 걸친 메모와 서로 다른 글자 모양도 보존한다.

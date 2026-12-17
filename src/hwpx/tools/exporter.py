@@ -864,22 +864,35 @@ _INLINE_ATOMS = frozenset({"tab", "lineBreak", "nbSpace", "fwSpace", "hyphen"})
 def _without_tracked_deletions(section: ET.Element) -> ET.Element:
     """A copy of *section* without the text deleted with change tracking: what lies between a
     ``hp:deleteBegin`` and its ``hp:deleteEnd`` (in one run, across runs or across paragraphs). Tables and
-    other objects in a deleted stretch stay, their text goes with it; the section itself is not touched."""
+    other objects in a deleted stretch stay, their text goes with it; the section itself is not touched.
+    A ``hp:deleteBegin`` with no ``hp:deleteEnd`` of its key after it deletes nothing, as ``doc.tracking.accept()``
+    treats it."""
 
     import copy
+    from collections import Counter
 
     root = copy.deepcopy(section)
     open_changes: set[str] = set()
+
+    def local_name(element: ET.Element) -> str:
+        return element.tag.rsplit("}", 1)[-1] if isinstance(element.tag, str) else ""
+
+    def change_key(element: ET.Element) -> str:
+        return element.get("TcId") or element.get("Id") or ""
+
+    remaining_ends = Counter(change_key(e) for e in root.iter() if local_name(e) == "deleteEnd")
 
     def walk(element: ET.Element) -> None:
         if open_changes:
             element.text = None
         for child in list(element):
-            name = child.tag.rsplit("}", 1)[-1] if isinstance(child.tag, str) else ""
-            key = child.get("TcId") or child.get("Id") or ""
+            name = local_name(child)
+            key = change_key(child)
             if name == "deleteBegin":
-                open_changes.add(key)
+                if remaining_ends[key] or remaining_ends[""]:
+                    open_changes.add(key)
             elif name == "deleteEnd":
+                remaining_ends[key] -= 1
                 open_changes.discard(key)
                 if not key:
                     open_changes.clear()
