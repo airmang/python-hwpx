@@ -74,10 +74,10 @@
 - `doc.styles.apply_paragraph_format(*, paragraph=..., paragraphs=..., alignment=..., line_spacing=..., indent_left_mm=..., indent_right_mm=..., first_line_indent_mm=..., spacing_before_pt=..., spacing_after_pt=..., outline_level=..., keep_with_next=..., keep_lines=..., page_break_before=..., column_break=..., bottom_border=..., border_color=..., border_width_mm=..., tab_stops=..., auto_tab_left=..., auto_tab_right=..., border=...)` → `ParagraphFormatResult` — 문단 서식을 사람 단위(mm·pt·%)로 적용한다.
 - `doc.styles.border_fill(border_fill_id_ref)` → `BorderFillInfo | None` — `hh:borderFill` 하나를 값으로 읽는다(없는 id면 `None`).
 - `doc.styles.border_fills` (읽기) → `dict[str, BorderFillInfo]` — 테두리/배경 정의(`hh:borderFill`) 전체(id 문자열 → `BorderFillInfo`).
-- `doc.styles.bullet(bullet_id_ref)` → `Bullet | None` — (설명 없음)
-- `doc.styles.bullets` (읽기) → `dict[str, Bullet]` — (설명 없음)
+- `doc.styles.bullet(bullet_id_ref)` → `Bullet | None` — The bullet definition (`hh:bullet`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `doc.styles.bullets` (읽기) → `dict[str, Bullet]` — The document's bullet definitions (`hh:bullet`), keyed by id.
 - `doc.styles.char_properties` (읽기) → `Mapping[str, RunStyle]` — 글자 모양(`hh:charPr`) 전체, id(적힌 대로와 숫자로) → `RunStyle`. 읽을 때마다 머리를 그때 모습으로 읽는 읽기 전용 보기다(`.element`로 고친 것도 보인다). id 하나 찾기는 글자 모양 수와 상관없이 그 하나만 견주고, `len`·차례로 훑기는 모두를 견준다.
-- `doc.styles.char_property(char_pr_id_ref)` → `RunStyle | None` — (설명 없음)
+- `doc.styles.char_property(char_pr_id_ref)` → `RunStyle | None` — The character shape (`hh:charPr`) with the id given as a `RunStyle`, or `None` when there is none.
 - `doc.styles.ensure_border_fill(*, border_color=..., border_width_mm=..., fill_color=..., fill_image=..., fill_gradient=..., active_borders=..., border_type=..., sides=..., base_border_fill_id_ref=...)` → `str` — 요청한 테두리/채우기의 `borderFill` id 를 보장하고 돌려준다.
 - `doc.styles.ensure_bullet(char=..., *, char_pr_id_ref=..., auto_indent=..., use_instance_width=..., text_offset=..., text_offset_type=...)` → `str` — 글머리표 *char* 의 정의(`hh:bullet`) id 를 보장하고 돌려준다(같은 정의가 있으면 그 id).
 - `doc.styles.ensure_font(face, *, lang=..., font_type=..., is_embedded=..., item_id=..., subst_face=..., subst_type=..., subst_is_embedded=..., subst_item_id=...)` → `str` — `hh:fontfaces` 에 *face* 를 선언하고(dedupe) 그 `hh:font` id 를 돌려준다.
@@ -93,16 +93,16 @@
 - `doc.styles.get(key, default=...)` → `Style | None` — id 또는 이름으로 스타일을 찾고, 없으면 *default* 를 돌려준다.
 - `doc.styles.items()` — D.items() -> a set-like object providing a view on D's items
 - `doc.styles.keys()` — D.keys() -> a set-like object providing a view on D's keys
-- `doc.styles.memo_shape(memo_shape_id_ref)` → `MemoShape | None` — (설명 없음)
-- `doc.styles.memo_shapes` (읽기) → `dict[str, MemoShape]` — (설명 없음)
+- `doc.styles.memo_shape(memo_shape_id_ref)` → `MemoShape | None` — The memo shape (`hh:memoPr`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `doc.styles.memo_shapes` (읽기) → `dict[str, MemoShape]` — The document's memo shapes (`hh:memoPr`), keyed by id.
 - `doc.styles.misplaced_definitions()` → `tuple[MisplacedDefinitions, ...]` — id 가 목록 자리와 다른 머리 정의 목록(`charPr`·`paraPr`·`borderFill`·`tabPr`·`numbering`· `bullet`·`style`, 언어별 글꼴 목록 `font`)을 돌려준다. 없으면 빈 튜플.
 - `doc.styles.names` (읽기) → `tuple[str, ...]` — 이 문서가 정의한 스타일 이름(한글 `name` 우선, 중복 제거)을 정의 순서로.
 - `doc.styles.numbering(numbering_id_ref)` → `NumberingInfo | None` — 번호 정의 하나를 값으로 읽는다(없는 id면 `None`, 정수와 문자열을 모두 받는다).
 - `doc.styles.numberings` (읽기) → `dict[str, NumberingInfo]` — 번호 정의(`hh:numbering`) 전체(id 문자열 → `NumberingInfo`).
 - `doc.styles.outline_level(style)` → `int | None` — *style* 이 개요 스타일이면 그 수준(1~10), 아니면 `None`.
 - `doc.styles.outline_style(level)` → `Style | None` — 개요 *level* 수준(1~10)의 스타일. 이 문서에 없으면 `None`.
-- `doc.styles.paragraph_properties` (읽기) → `dict[str, ParagraphProperty]` — (설명 없음)
-- `doc.styles.paragraph_property(para_pr_id_ref)` → `ParagraphProperty | None` — (설명 없음)
+- `doc.styles.paragraph_properties` (읽기) → `dict[str, ParagraphProperty]` — The document's paragraph shapes (`hh:paraPr`), keyed by id.
+- `doc.styles.paragraph_property(para_pr_id_ref)` → `ParagraphProperty | None` — The paragraph shape (`hh:paraPr`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
 - `doc.styles.put_definitions_in_id_order()` → `tuple[str, ...]` — id 가 목록 자리와 다른 정의 목록을 id 순으로 다시 놓고, 다시 놓은 목록 이름(`"charPr"` 등)을 돌려준다.
 - `doc.styles.remove_style(style, *, replacement=...)` — 스타일 하나를 지운다.
 - `doc.styles.remove_unused_definitions(kinds=...)` → `dict[str, tuple[str, ...]]` — 목록 **끝에** 붙은, 아무도 가리키지 않는 서식 정의를 지우고 지운 id 를 돌려준다.
@@ -112,7 +112,7 @@
 - `doc.styles.set_numbering_level(numbering, level, *, text=..., number_format=..., start=..., auto_indent=..., use_instance_width=..., text_offset=..., text_offset_type=...)` — 번호 정의 *numbering* (`NumberingInfo` 나 id)의 *level* 수준(1~10)을 고친다.
 - `doc.styles.set_style_format(style, *, size=..., font=..., font_by_lang=..., color=..., highlight=..., bold=..., italic=..., underline=..., strike=..., superscript=..., subscript=..., letter_spacing=..., ratio=..., alignment=..., line_spacing=..., indent_left_mm=..., indent_right_mm=..., first_line_indent_mm=..., spacing_before_pt=..., spacing_after_pt=...)` — 있는 스타일(이름·영문 이름·id)의 글자 모양·문단 모양을 고친다. 한/글의 스타일 고치기와 같다.
 - `doc.styles.tab_properties` (읽기) → `dict[str, TabDefinition]` — `hh:tabPr` 정의 전체(id → `TabDefinition`, `tab_stops`에 각 `hh:tabItem`을 담는다). 문단의 탭 정의는 `doc.styles.paragraph_property(p.para_pr_id_ref).tab_pr_id_ref`로 참조 id를 얻은 뒤 이 매핑(또는 `…
-- `doc.styles.tab_property(tab_pr_id_ref)` → `TabDefinition | None` — (설명 없음)
+- `doc.styles.tab_property(tab_pr_id_ref)` → `TabDefinition | None` — The tab definition (`hh:tabPr`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
 - `doc.styles.values()` — D.values() -> an object providing a view on D's values
 
 ### `doc.tables`
@@ -409,18 +409,18 @@ Represents a header XML part.
 
 - `HeaderPart.border_fill(border_fill_id_ref)` → `BorderFillInfo | None` — One `hh:borderFill` read as a value (`hwpx.objects.BorderFillInfo`: its four sides, diagonal and solid fill), `doc.styles.border_fill`'s; `None` for an unknown id.
 - `HeaderPart.border_fills` (읽기) → `dict[str, BorderFillInfo]` — Every `hh:borderFill`, by id (as written and as a plain number), as the `hwpx.objects.BorderFillInfo` `border_fill` reads.
-- `HeaderPart.bullet(bullet_id_ref)` → `Bullet | None` — (설명 없음)
-- `HeaderPart.bullets` (읽기) → `dict[str, Bullet]` — (설명 없음)
-- `HeaderPart.memo_shape(memo_shape_id_ref)` → `MemoShape | None` — (설명 없음)
-- `HeaderPart.memo_shapes` (읽기) → `dict[str, MemoShape]` — (설명 없음)
-- `HeaderPart.paragraph_properties` (읽기) → `dict[str, ParagraphProperty]` — (설명 없음)
-- `HeaderPart.paragraph_property(para_pr_id_ref)` → `ParagraphProperty | None` — (설명 없음)
-- `HeaderPart.style(style_id_ref)` → `Style | None` — (설명 없음)
-- `HeaderPart.styles` (읽기) → `dict[str, Style]` — (설명 없음)
-- `HeaderPart.track_change(change_id_ref)` → `TrackChange | None` — (설명 없음)
-- `HeaderPart.track_change_author(author_id_ref)` → `TrackChangeAuthor | None` — (설명 없음)
-- `HeaderPart.track_change_authors` (읽기) → `dict[str, TrackChangeAuthor]` — (설명 없음)
-- `HeaderPart.track_changes` (읽기) → `dict[str, TrackChange]` — (설명 없음)
+- `HeaderPart.bullet(bullet_id_ref)` → `Bullet | None` — The bullet definition (`hh:bullet`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `HeaderPart.bullets` (읽기) → `dict[str, Bullet]` — The header's bullet definitions (`hh:bullet`), keyed by id; empty when the header has none.
+- `HeaderPart.memo_shape(memo_shape_id_ref)` → `MemoShape | None` — The memo shape (`hh:memoPr`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `HeaderPart.memo_shapes` (읽기) → `dict[str, MemoShape]` — The header's memo shapes (`hh:memoPr`), keyed by id; empty when the header has none.
+- `HeaderPart.paragraph_properties` (읽기) → `dict[str, ParagraphProperty]` — The header's paragraph shapes (`hh:paraPr`), keyed by id; empty when the header has none.
+- `HeaderPart.paragraph_property(para_pr_id_ref)` → `ParagraphProperty | None` — The paragraph shape (`hh:paraPr`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `HeaderPart.style(style_id_ref)` → `Style | None` — The style (`hh:style`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `HeaderPart.styles` (읽기) → `dict[str, Style]` — The header's styles (`hh:style`), keyed by id; empty when the header has none.
+- `HeaderPart.track_change(change_id_ref)` → `TrackChange | None` — The tracked change record (`hh:trackChange`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `HeaderPart.track_change_author(author_id_ref)` → `TrackChangeAuthor | None` — The tracked change author (`hh:trackChangeAuthor`) whose id is the one given, or `None` when there is none (also for `None` or an empty id).
+- `HeaderPart.track_change_authors` (읽기) → `dict[str, TrackChangeAuthor]` — The header's tracked change authors (`hh:trackChangeAuthor`), keyed by id; empty when the header has none.
+- `HeaderPart.track_changes` (읽기) → `dict[str, TrackChange]` — The header's tracked change records (`hh:trackChange`), keyed by id; empty when the header has none.
 
 ### `hwpx.model.History`
 
@@ -661,7 +661,7 @@ Lightweight wrapper around an `<hp:run>` element.
 
 Represents the contents of a section XML part.
 
-- `Section.add_memo(text=..., *, memo_id=..., char_pr_id_ref=..., attributes=...)` → `Memo` — (설명 없음)
+- `Section.add_memo(text=..., *, memo_id=..., char_pr_id_ref=..., attributes=...)` → `Memo` — Add a memo with *text* to this section's memo group (made when there is none) and return it. This adds the memo alone;
 - `Section.add_paragraph(text=..., *, para_pr_id_ref=..., style=..., char_pr_id_ref=..., include_run=..., inherit_style=...)` → `Paragraph` — Append a paragraph to this section and return it.
 - `Section.blocks` (읽기) → `tuple[Paragraph | Table, ...]` — The section's paragraphs and the tables placed right in the section, in file order.
 - `Section.clear_body(*, on_control_content=..., keep_headers=..., keep_column_changes=...)` → `ClearBodyReport` — Blank this section down to a template: keep its page setup, drop the body.
@@ -877,7 +877,7 @@ An automatic number in the text (`hp:autoNum`): a page, footnote, picture, table
 
 필드: `kind`, `number`, `format_type`, `prefix`, `suffix`, `superscript`, `paragraph`
 
-- `AutoNumber.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `AutoNumber.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.BeginNumbers`
 
@@ -885,7 +885,7 @@ Where the document's counts start (`hh:beginNum` in header.xml).
 
 필드: `page`, `footnote`, `endnote`, `picture`, `table`, `equation`
 
-- `BeginNumbers.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `BeginNumbers.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.BinaryItem`
 
@@ -902,7 +902,7 @@ A bookmark and where it starts.
 - `Bookmark.offset` (읽기) → `int | None` — Where it stands in its paragraph's text: the number of characters before it, counted as `paragraph.text` counts (`None` when it is in no run of a paragraph).
 - `Bookmark.remove()` — Remove the bookmark. A bookmark spanning text (`kind="field"`) loses its two marks and its text stays. The paragraph is laid out again.
 - `Bookmark.rename(name)` → `Bookmark` — Give the bookmark the name *name* and return it so named.
-- `Bookmark.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `Bookmark.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.BorderFillInfo`
 
@@ -910,7 +910,7 @@ A typed read of one `hh:borderFill` (`doc.styles.border_fill`).
 
 필드: `id`, `left`, `right`, `top`, `bottom`, `diagonal`, `fill`, `fill_kinds`
 
-- `BorderFillInfo.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `BorderFillInfo.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.BorderLine`
 
@@ -918,7 +918,7 @@ One side of an `hh:borderFill` (`doc.styles.border_fill`).
 
 필드: `type`, `width_mm`, `color`
 
-- `BorderLine.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `BorderLine.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.Bullet`
 
@@ -926,16 +926,16 @@ Bullet(id: 'Optional[int]', raw_id: 'Optional[str]', char: 'str', checked_char: 
 
 필드: `id`, `raw_id`, `char`, `checked_char`, `use_image`, `para_head`, `image`, `attributes`, `other_children`
 
-- `Bullet.matches_id(bullet_id_ref)` → `bool` — (설명 없음)
+- `Bullet.matches_id(bullet_id_ref)` → `bool` — Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so `"3"` and `3` both match.
 
 ### `hwpx.objects.Button`
 
 A live view over one `<hp:btn>` (명령 단추) element.
 
-- `Button.caption` (읽기) → `str` — (설명 없음)
+- `Button.caption` (읽기) → `str` — The control's caption text (`""` when it has none).
 - `Button.element` (읽기) → `Element` — The wrapped form object element — the escape hatch.
 - `Button.index` (읽기) → `int` — This object's position among the document's objects of its kind.
-- `Button.name` (읽기) → `str` — (설명 없음)
+- `Button.name` (읽기) → `str` — The control's `name` attribute (`""` when it has none).
 - `Button.paragraph` (읽기) → `Paragraph | None` — The paragraph hosting this object, when it could be located.
 - `Button.section` (읽기) → `Section` — The section this object lives in (its number: `doc.sections.index(obj.section)`).
 
@@ -955,10 +955,10 @@ Live view of an object's `hp:caption` — table/figure caption text.
 
 A live view over one named table cell -- Hancom's cell field (`hp:tc@name`).
 
-- `CellField.cell` (읽기) → `Any` — (설명 없음)
-- `CellField.name` (읽기) → `str` — (설명 없음)
-- `CellField.text` (읽기·쓰기) → `str` — (설명 없음)
-- `CellField.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `CellField.cell` (읽기) → `Any` — The table cell that carries the field name.
+- `CellField.name` (읽기) → `str` — The cell's field name (`hp:tc/@name`).
+- `CellField.text` (읽기·쓰기) → `str` — The text of the cell.
+- `CellField.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.CellMargins`
 
@@ -966,7 +966,7 @@ A table cell's inner margins in HWPUNIT, as `cell.margins` reads them.
 
 필드: `left`, `right`, `top`, `bottom`
 
-- `CellMargins.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `CellMargins.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.CellZone`
 
@@ -974,17 +974,17 @@ One cell zone of a table (`hp:cellzone`, `table.cell_zones`): the rectangle of c
 
 필드: `row`, `col`, `end_row`, `end_col`, `border_fill_id_ref`
 
-- `CellZone.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `CellZone.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.CheckBox`
 
 A live view over one `<hp:checkBtn>` element.
 
-- `CheckBox.caption` (읽기) → `str` — (설명 없음)
-- `CheckBox.checked` (읽기·쓰기) → `bool` — (설명 없음)
+- `CheckBox.caption` (읽기) → `str` — The control's caption text (`""` when it has none).
+- `CheckBox.checked` (읽기·쓰기) → `bool` — Whether the box is checked (its `value` is `CHECKED`).
 - `CheckBox.element` (읽기) → `Element` — The wrapped `<hp:checkBtn>` element — the escape hatch.
 - `CheckBox.index` (읽기) → `int` — This check box's position among every check box in the document.
-- `CheckBox.name` (읽기) → `str` — (설명 없음)
+- `CheckBox.name` (읽기) → `str` — The control's `name` attribute (`""` when it has none).
 - `CheckBox.offset` (읽기) → `int | None` — Where it stands in its paragraph's text: the number of characters before it, counted as `paragraph.text` counts (`None` when it is in no run of a paragraph).
 - `CheckBox.paragraph` (읽기) → `Paragraph | None` — The paragraph hosting this check box, when it could be located.
 - `CheckBox.section` (읽기) → `Section` — The section this check box lives in (its number: `doc.sections.index(cb.section)`).
@@ -996,7 +996,7 @@ The outcome of blanking a section down to a template (`Section.clear_body`).
 
 필드: `removed_paragraphs`, `removed_runs`, `stripped_run_children`, `control_content`, `stripped_controls`, `stripped_section_stories`, `kept_column_paragraphs`
 
-- `ClearBodyReport.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ClearBodyReport.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ColumnDefinition`
 
@@ -1004,7 +1004,7 @@ One column layout (`hp:colPr`), as `doc.page.columns()` reads it.
 
 필드: `count`, `type`, `layout`, `same_size`, `gap`, `widths`, `separator`, `paragraph`
 
-- `ColumnDefinition.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ColumnDefinition.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ColumnLayout`
 
@@ -1012,21 +1012,21 @@ Column count/gap applied by `doc.page.setup(columns=...)`.
 
 필드: `count`, `gap_mm`
 
-- `ColumnLayout.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ColumnLayout.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ComboBox`
 
 A live view over one `<hp:comboBox>` (콤보 상자) element.
 
-- `ComboBox.editable_text` (읽기) → `bool` — (설명 없음)
+- `ComboBox.editable_text` (읽기) → `bool` — Whether the user may type a value that is not in the list (`editEnable`).
 - `ComboBox.element` (읽기) → `Element` — The wrapped form object element — the escape hatch.
 - `ComboBox.index` (읽기) → `int` — This object's position among the document's objects of its kind.
-- `ComboBox.items` (읽기) → `tuple[tuple[str, str], ...]` — (설명 없음)
-- `ComboBox.name` (읽기) → `str` — (설명 없음)
+- `ComboBox.items` (읽기) → `tuple[tuple[str, str], ...]` — The list items as `(display_text, value)` pairs, in order.
+- `ComboBox.name` (읽기) → `str` — The control's `name` attribute (`""` when it has none).
 - `ComboBox.paragraph` (읽기) → `Paragraph | None` — The paragraph hosting this object, when it could be located.
 - `ComboBox.section` (읽기) → `Section` — The section this object lives in (its number: `doc.sections.index(obj.section)`).
 - `ComboBox.text` (읽기·쓰기) → `str` — The text the box shows. Hancom keeps no list of choices in the file (its .hwp form object has none): it writes the box's text as the value of the box's one list item (`hp…
-- `ComboBox.value` (읽기·쓰기) → `str` — (설명 없음)
+- `ComboBox.value` (읽기·쓰기) → `str` — The selected value (`selectedValue`; `""` when none is selected).
 
 ### `hwpx.objects.ComposedCharacter`
 
@@ -1040,7 +1040,7 @@ A live view over one 글자 겹치기 (`hp:compose`): characters set over each o
 - `ComposedCharacter.paragraph` (읽기) → `Paragraph` — The paragraph holding it now (a table cell's, a text box's, a note's or a header's own paragraph when it sits there).
 - `ComposedCharacter.remove(*, keep_text=...)` — Take it away. Its characters stay where it was as plain text in the run's character shape; `keep_text=False` takes them away too. The paragraph is laid out again.
 - `ComposedCharacter.text` (읽기·쓰기) → `str` — The characters set over each other (`composeText`).
-- `ComposedCharacter.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ComposedCharacter.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ContainerMember`
 
@@ -1060,18 +1060,18 @@ One shape inside a group (`<hp:container>`), placed at (*x*, *y*) in the group's
 
 A live view over one cross reference (`<hp:fieldBegin type="CROSSREF">`, 상호 참조).
 
-- `CrossReference.content_type` (읽기·쓰기) → `str` — (설명 없음)
-- `CrossReference.element` (읽기) → `Any` — (설명 없음)
-- `CrossReference.hyperlink` (읽기·쓰기) → `bool` — (설명 없음)
+- `CrossReference.content_type` (읽기·쓰기) → `str` — What the reference shows (the field's `RefContentType` parameter, such as `OBJECT_TYPE_PAGE` or `OBJECT_TYPE_NUMBER`).
+- `CrossReference.element` (읽기) → `Any` — The field's begin element (`hp:fieldBegin`).
+- `CrossReference.hyperlink` (읽기·쓰기) → `bool` — Whether the reference is also a link to its target (`RefHyperLink`).
 - `CrossReference.location` (읽기) → `FieldLocation` — Where the cross reference was when it was read.
 - `CrossReference.offset` (읽기) → `int | None` — Where it stands in its paragraph's text: the number of characters before it, counted as `paragraph.text` counts (`None` when it is in no run of a paragraph).
-- `CrossReference.parameters` (읽기) → `tuple[FieldParameter, ...]` — (설명 없음)
-- `CrossReference.ref_type` (읽기) → `str` — (설명 없음)
+- `CrossReference.parameters` (읽기) → `tuple[FieldParameter, ...]` — The field's parameters as `FieldParameter` values, in file order.
+- `CrossReference.ref_type` (읽기) → `str` — The kind of target (the field's `RefType` parameter).
 - `CrossReference.remove(*, keep_text=...)` — Take the cross reference out (its begin and end): the text it shows stays as plain text, or goes too with `keep_text=False`. The paragraph is laid out again.
 - `CrossReference.set_target(target)` — Point the cross reference at *target*: an outline paragraph (개요, `TARGET_OUTLINE`), a bookmark (a `Bookmark` or its name, `TARGET_BOOKMARK`) or a table (`TARGET_TABLE`) o…
-- `CrossReference.target` (읽기) → `str` — (설명 없음)
-- `CrossReference.text` (읽기) → `str` — (설명 없음)
-- `CrossReference.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `CrossReference.target` (읽기) → `str` — What the reference points at: the field's `RefPath` without its leading `?` and trailing `;`.
+- `CrossReference.text` (읽기) → `str` — The text the reference shows in the document now.
+- `CrossReference.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.DocumentMetadata`
 
@@ -1085,7 +1085,7 @@ Document-wide options and compatibility settings in header.xml.
 
 필드: `target_program`, `layout_compatibility`, `link_path`, `page_inherit`, `footnote_inherit`, `license_type`, `license_flag`, `license_lang`
 
-- `DocumentOptions.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `DocumentOptions.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.EditBox`
 
@@ -1093,12 +1093,12 @@ A live view over one `<hp:edit>` (입력 상자) element.
 
 - `EditBox.element` (읽기) → `Element` — The wrapped form object element — the escape hatch.
 - `EditBox.index` (읽기) → `int` — This object's position among the document's objects of its kind.
-- `EditBox.multi_line` (읽기) → `bool` — (설명 없음)
-- `EditBox.name` (읽기) → `str` — (설명 없음)
+- `EditBox.multi_line` (읽기) → `bool` — Whether the box takes more than one line (`multiLine`).
+- `EditBox.name` (읽기) → `str` — The control's `name` attribute (`""` when it has none).
 - `EditBox.paragraph` (읽기) → `Paragraph | None` — The paragraph hosting this object, when it could be located.
-- `EditBox.read_only` (읽기) → `bool` — (설명 없음)
+- `EditBox.read_only` (읽기) → `bool` — Whether the box is read-only (`readOnly`).
 - `EditBox.section` (읽기) → `Section` — The section this object lives in (its number: `doc.sections.index(obj.section)`).
-- `EditBox.text` (읽기·쓰기) → `str` — (설명 없음)
+- `EditBox.text` (읽기·쓰기) → `str` — The text in the box (`""` when it has none).
 
 ### `hwpx.objects.FieldControl`
 
@@ -1106,7 +1106,7 @@ A field's start (`<hp:fieldBegin>`) read as written, whatever its kind (`run.con
 
 필드: `field_type`, `field_id`, `name`, `parameters`, `element`
 
-- `FieldControl.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FieldControl.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.FieldFillResult`
 
@@ -1114,7 +1114,7 @@ The outcome of filling one form field (`doc.fields.fill`).
 
 필드: `field`, `before`, `after`, `style_preserved`, `style_before`, `style_after`, `fit`
 
-- `FieldFillResult.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FieldFillResult.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.FieldLocation`
 
@@ -1122,7 +1122,7 @@ Where a `FormField` sits in the document — 5 index keys, one type.
 
 필드: `section_index`, `paragraph_index`, `paragraph_index_in_section`, `run_index`, `child_index`
 
-- `FieldLocation.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FieldLocation.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.FieldParameter`
 
@@ -1130,7 +1130,7 @@ One `<hp:...Param>` entry carried on a field's `<hp:fieldBegin>`.
 
 필드: `name`, `value`
 
-- `FieldParameter.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FieldParameter.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.Font`
 
@@ -1144,7 +1144,7 @@ The outcome of `doc.styles.replace_font`.
 
 필드: `src_face`, `dst_face`, `langs`, `repointed`, `declared`
 
-- `FontReplaceReport.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FontReplaceReport.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.FormField`
 
@@ -1154,17 +1154,17 @@ A live view over one 누름틀(click-here) `<hp:fieldBegin>` control.
 - `FormField.element` (읽기) → `Element` — The wrapped `<hp:fieldBegin>` element — the escape hatch.
 - `FormField.end` (읽기) → `int | None` — Where the field ends: the characters before its `fieldEnd` in the paragraph holding it -- the begin's unless the field runs over paragraphs (`end_location` says which).
 - `FormField.end_location` (읽기) → `FieldLocation | None` — Where the field's `<hp:fieldEnd>` sits, located as `location` locates the begin; `None` when the field has no end (`has_end` is `False`).
-- `FormField.field_id` (읽기) → `str` — (설명 없음)
+- `FormField.field_id` (읽기) → `str` — The field's id: the `id` of its `hp:fieldBegin`, which its `hp:fieldEnd` names.
 - `FormField.field_type` (읽기) → `str` — The field's OWPML type (absorbs the old `control_type` alias).
 - `FormField.filled` (읽기) → `bool` — Whether Hancom marks the field as filled in (`hp:fieldBegin/@dirty`): something was typed or filled into it, so it shows its content rather than its 안내문 (`prompt`).
 - `FormField.has_end` (읽기) → `bool` — Whether a matching `<hp:fieldEnd>` was found for this field, in its paragraph or in a later paragraph beside it.
-- `FormField.is_placeholder` (읽기) → `bool` — (설명 없음)
-- `FormField.location` (읽기) → `FieldLocation` — (설명 없음)
+- `FormField.is_placeholder` (읽기) → `bool` — Whether the field still shows its prompt text instead of a value.
+- `FormField.location` (읽기) → `FieldLocation` — Where the field is (`FieldLocation`: section, paragraph and, in a table, the cell).
 - `FormField.memo` (읽기·쓰기) → `str` — The field's memo (도움말, `HelpState`). Assigning it changes the memo; a tab or a line break in it is refused (`field-text-control-unsupported`).
 - `FormField.name` (읽기·쓰기) → `str` — The field's name, by which `doc.fields.fill` finds it. Assigning renames it.
 - `FormField.offset` (읽기) → `int | None` — Where it stands in its paragraph's text: the number of characters before it, counted as `paragraph.text` counts (`None` when it is in no run of a paragraph).
 - `FormField.paragraph` (읽기) → `Paragraph | None` — The paragraph holding the field's begin (a `hwpx.model.Paragraph`): one of the body, a table cell, a text box or a header, where `location` points.
-- `FormField.parameters` (읽기) → `tuple[FieldParameter, ...]` — (설명 없음)
+- `FormField.parameters` (읽기) → `tuple[FieldParameter, ...]` — The field's parameters as `FieldParameter` values, in file order.
 - `FormField.prompt` (읽기·쓰기) → `str` — 안내문 shown while the field is empty (absorbs the old `instruction` alias).
 - `FormField.remove(*, keep_text=...)` — Remove the field (누름틀 지우기).
 - `FormField.start` (읽기) → `int | None` — Where the field begins in its paragraph's text (`paragraph.text`'s count) -- `offset`, the characters before its begin; `None` when it is in no run of a paragraph.
@@ -1177,7 +1177,7 @@ One table formula Hancom saved (`<hp:fieldBegin type="FORMULA">`), read as writt
 
 필드: `field_id`, `formula`, `result_format`, `last_result`, `command`, `value`, `location`, `cell_address`, `parameters`, `element`
 
-- `FormulaField.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FormulaField.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.GenericElement`
 
@@ -1191,9 +1191,9 @@ Mapping between a logical table position and a physical cell.
 
 필드: `row`, `column`, `cell`, `anchor`, `span`
 
-- `GridPosition.col_span` (읽기) → `int` — (설명 없음)
-- `GridPosition.is_anchor` (읽기) → `bool` — (설명 없음)
-- `GridPosition.row_span` (읽기) → `int` — (설명 없음)
+- `GridPosition.col_span` (읽기) → `int` — Number of columns the cell at this position spans.
+- `GridPosition.is_anchor` (읽기) → `bool` — Whether this position is the cell's own top-left one; `False` for a position a merged cell covers.
+- `GridPosition.row_span` (읽기) → `int` — Number of rows the cell at this position spans.
 
 ### `hwpx.objects.Highlight`
 
@@ -1201,7 +1201,7 @@ One highlighted text range.
 
 필드: `text`, `color`, `paragraph`
 
-- `Highlight.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `Highlight.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.Hwp5ConversionReport`
 
@@ -1217,14 +1217,14 @@ What opening an `.hwp` document could not carry into the document model, as coun
 A live view over one hyperlink (`<hp:fieldBegin type="HYPERLINK">`) and its text.
 
 - `Hyperlink.element` (읽기) → `Any` — The `<hp:fieldBegin>` — the escape hatch.
-- `Hyperlink.field_id` (읽기) → `str` — (설명 없음)
+- `Hyperlink.field_id` (읽기) → `str` — The link field's id (`hp:fieldBegin/@id`).
 - `Hyperlink.offset` (읽기) → `int | None` — Where it stands in its paragraph's text: the number of characters before it, counted as `paragraph.text` counts (`None` when it is in no run of a paragraph).
 - `Hyperlink.paragraph` (읽기) → `Any` — The paragraph holding the link's start now: after a range holding the link moved to another paragraph (`move_range`), that one -- a change through a link taken before the…
 - `Hyperlink.parameters` (읽기) → `tuple[FieldParameter, ...]` — The link's field parameters as written (`Command`, `Path` ...), as `FieldControl` reads every other field's.
 - `Hyperlink.remove(*, keep_text=...)` — Take the link out: its two controls go and its text stays as plain text in the link's character shape (`keep_text=False` removes the text too).
-- `Hyperlink.text` (읽기·쓰기) → `str` — (설명 없음)
+- `Hyperlink.text` (읽기·쓰기) → `str` — The text the link shows (`""` when the field's end is not in the same paragraph).
 - `Hyperlink.to_dict()` → `dict[str, Any]` — `id`, `url` and `type`, the dict `paragraph.hyperlinks` gave before 7.0, and `text`.
-- `Hyperlink.url` (읽기·쓰기) → `str` — (설명 없음)
+- `Hyperlink.url` (읽기·쓰기) → `str` — The address the link opens.
 
 ### `hwpx.objects.InlineItem`
 
@@ -1233,7 +1233,7 @@ One piece of a run's content, in the order the file writes it (`run.content`).
 필드: `kind`, `name`, `container`, `text`, `attributes`, `object`, `element`, `child_index`, `offset`
 
 - `InlineItem.attribute(name, default=...)` → `str | None` — The value of the attribute *name* as written, *default* when the element has none.
-- `InlineItem.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `InlineItem.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.LanguageFonts`
 
@@ -1241,7 +1241,7 @@ The face a run's text uses in each language block (`run.fonts`).
 
 필드: `hangul`, `latin`, `hanja`, `japanese`, `other`, `symbol`, `user`
 
-- `LanguageFonts.to_dict()` → `dict[str, str | None]` — (설명 없음)
+- `LanguageFonts.to_dict()` → `dict[str, str | None]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.LineNumberShape`
 
@@ -1255,7 +1255,7 @@ One line of a paragraph as it was last laid out and saved (`hp:lineseg`), as `pa
 
 필드: `text_position`, `vertical_position`, `height`, `text_height`, `baseline`, `spacing`, `horizontal_position`, `width`, `flags`
 
-- `LineSegment.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `LineSegment.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.LineSpacing`
 
@@ -1263,7 +1263,7 @@ A paragraph's line spacing (`paragraph.line_spacing`).
 
 필드: `type`, `value`
 
-- `LineSpacing.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `LineSpacing.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.LineSpacingType`
 
@@ -1277,7 +1277,7 @@ The outcome of applying bullet/numbered formatting (`doc.styles.apply_list_forma
 
 필드: `formatted`, `paragraphs`, `kind`, `level`, `para_pr_id_ref`
 
-- `ListFormatResult.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ListFormatResult.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.MemoShape`
 
@@ -1286,7 +1286,7 @@ MemoShape(id: 'Optional[int]', width: 'Optional[int]', line_width: 'Optional[str
 필드: `id`, `width`, `line_width`, `line_type`, `line_color`, `fill_color`, `active_color`, `memo_type`, `attributes`
 
 - `MemoShape.line_width_mm` (읽기) → `float | None` — The memo's line width in millimetres (`0.12` for `lineWidth="1"`), or `None`.
-- `MemoShape.matches_id(memo_shape_id_ref)` → `bool` — (설명 없음)
+- `MemoShape.matches_id(memo_shape_id_ref)` → `bool` — Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so `"3"` and `3` both match.
 
 ### `hwpx.objects.MisplacedDefinitions`
 
@@ -1295,7 +1295,7 @@ One definition list whose ids are not its places: *ids* in list order, *first* t
 필드: `kind`, `ids`, `first`
 
 - `MisplacedDefinitions.first_misplaced` (읽기) → `int` — The place (from 0) of the first definition whose id is not its place.
-- `MisplacedDefinitions.sortable` (읽기) → `bool` — (설명 없음)
+- `MisplacedDefinitions.sortable` (읽기) → `bool` — Whether the ids are whole numbers that run on from `first` with no gap, so that putting them in order would fix the list.
 
 ### `hwpx.objects.NoteShapeInfo`
 
@@ -1303,7 +1303,7 @@ How a section draws its footnotes or endnotes (`hp:footNotePr`/`hp:endNotePr`).
 
 필드: `number_format`, `user_char`, `prefix`, `suffix`, `superscript`, `numbering`, `start`, `placement`, `beneath_text`, `separator`, `separator_length`, `between_notes`, `below_line`, `above_line`
 
-- `NoteShapeInfo.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `NoteShapeInfo.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.NumberRestart`
 
@@ -1311,7 +1311,7 @@ A new-number control (`hp:newNum`): *kind*'s count restarts at *number*.
 
 필드: `kind`, `number`, `paragraph`
 
-- `NumberRestart.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `NumberRestart.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.NumberingInfo`
 
@@ -1320,7 +1320,7 @@ A typed read of one `hh:numbering` (`doc.styles.numbering`), its levels in docum
 필드: `id`, `start`, `levels`
 
 - `NumberingInfo.level(level)` → `NumberingLevel | None` — The level numbered *level* (1 is the first), or `None`.
-- `NumberingInfo.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `NumberingInfo.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.NumberingLevel`
 
@@ -1328,7 +1328,7 @@ One level (`hh:paraHead`) of a numbering definition.
 
 필드: `level`, `start`, `number_format`, `text`, `alignment`, `char_pr_id_ref`, `auto_indent`, `width_adjust`, `text_offset`, `text_offset_type`, `checkable`, `use_instance_width`
 
-- `NumberingLevel.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `NumberingLevel.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ObjectPlace`
 
@@ -1337,7 +1337,7 @@ One object of the whole document and where it sits (`doc.text.iter_objects()`).
 필드: `object`, `kind`, `where`, `section`, `page_type`, `table`, `row`, `col`, `owner`, `depth`
 
 - `ObjectPlace.offset` (읽기) → `int | None` — Where the object stands in the text of the paragraph holding it: `object.offset` (the characters before it, counted as `paragraph.text` counts).
-- `ObjectPlace.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ObjectPlace.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ObjectPosition`
 
@@ -1345,7 +1345,7 @@ Where an object (picture, equation, shape, chart, table...) sits, as `obj.positi
 
 필드: `treat_as_char`, `text_wrap`, `text_flow`, `horizontal_relative_to`, `vertical_relative_to`, `horizontal_alignment`, `vertical_alignment`, `horizontal_offset`, `vertical_offset`, `flow_with_text`, `allow_overlap`, `has_position`, `treat_as_char_written`
 
-- `ObjectPosition.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ObjectPosition.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PageBorder`
 
@@ -1353,7 +1353,7 @@ A page border and fill (`hp:pageBorderFill`) for one kind of page.
 
 필드: `page_type`, `border_fill_id_ref`, `text_border`, `header_inside`, `footer_inside`, `fill_area`, `offset_left`, `offset_right`, `offset_top`, `offset_bottom`
 
-- `PageBorder.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PageBorder.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PageHiding`
 
@@ -1361,7 +1361,7 @@ A hide-on-this-page control (`hp:pageHiding`, 현재 쪽만 감추기).
 
 필드: `header`, `footer`, `master_page`, `border`, `fill`, `page_num`, `paragraph`
 
-- `PageHiding.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PageHiding.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PageMargins`
 
@@ -1369,7 +1369,7 @@ Page margins in millimetres, as measured by `doc.page.setup`.
 
 필드: `left`, `right`, `top`, `bottom`, `header`, `footer`, `gutter`
 
-- `PageMargins.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PageMargins.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PageNumberControl`
 
@@ -1377,7 +1377,7 @@ A page-number control (`hp:pageNum`, Hancom's 쪽 번호 매기기).
 
 필드: `position`, `format_type`, `side_char`, `paragraph`
 
-- `PageNumberControl.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PageNumberControl.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PageSetup`
 
@@ -1385,7 +1385,7 @@ The outcome of `doc.page.setup` — page size, margins, and columns, in mm.
 
 필드: `page_size`, `margins`, `columns`, `units`
 
-- `PageSetup.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PageSetup.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PageSize`
 
@@ -1393,7 +1393,7 @@ Page dimensions in millimetres, as measured by `doc.page.setup`.
 
 필드: `width_mm`, `height_mm`, `orientation`
 
-- `PageSize.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PageSize.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ParagraphFormatResult`
 
@@ -1401,7 +1401,7 @@ The outcome of applying paragraph formatting (`doc.styles.apply_paragraph_format
 
 필드: `formatted`, `paragraphs`, `units`
 
-- `ParagraphFormatResult.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ParagraphFormatResult.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ParagraphPlace`
 
@@ -1409,7 +1409,7 @@ One paragraph of the whole document and where it sits (`doc.text.iter_paragraphs
 
 필드: `paragraph`, `where`, `section`, `page_type`, `table`, `row`, `col`, `owner`, `depth`
 
-- `ParagraphPlace.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ParagraphPlace.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ParagraphProperty`
 
@@ -1417,7 +1417,7 @@ ParagraphProperty(id: 'Optional[int]', raw_id: 'Optional[str]', tab_pr_id_ref: '
 
 필드: `id`, `raw_id`, `tab_pr_id_ref`, `condense`, `font_line_height`, `snap_to_grid`, `suppress_line_numbers`, `checked`, `alignment`, `heading`, `break_setting`, `margin`, `line_spacing`, `border`, `auto_spacing`, `version_switch`, `attributes`, `other_children`
 
-- `ParagraphProperty.matches_id(para_pr_id_ref)` → `bool` — (설명 없음)
+- `ParagraphProperty.matches_id(para_pr_id_ref)` → `bool` — Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so `"3"` and `3` both match.
 
 ### `hwpx.objects.PictureGlow`
 
@@ -1437,7 +1437,7 @@ The outcome of swapping a body picture's image asset (`doc.media.replace_picture
 
 필드: `picture`, `item_id`, `previous_item_id`, `removed_orphans`
 
-- `PictureReplacement.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PictureReplacement.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.PictureShadow`
 
@@ -1449,12 +1449,12 @@ A picture's shadow: *color* (`#RRGGBB`), *alpha* (transparency, 0 opaque to 1 no
 
 A live view over one `<hp:radioBtn>` (라디오 단추) element.
 
-- `RadioButton.caption` (읽기) → `str` — (설명 없음)
-- `RadioButton.checked` (읽기·쓰기) → `bool` — (설명 없음)
+- `RadioButton.caption` (읽기) → `str` — The control's caption text (`""` when it has none).
+- `RadioButton.checked` (읽기·쓰기) → `bool` — Whether the button is selected (its `value` is `CHECKED`).
 - `RadioButton.element` (읽기) → `Element` — The wrapped `<hp:checkBtn>` element — the escape hatch.
 - `RadioButton.group` (읽기) → `str` — The button's group (`radioGroupName`); empty when it has none.
 - `RadioButton.index` (읽기) → `int` — This check box's position among every check box in the document.
-- `RadioButton.name` (읽기) → `str` — (설명 없음)
+- `RadioButton.name` (읽기) → `str` — The control's `name` attribute (`""` when it has none).
 - `RadioButton.offset` (읽기) → `int | None` — Where it stands in its paragraph's text: the number of characters before it, counted as `paragraph.text` counts (`None` when it is in no run of a paragraph).
 - `RadioButton.paragraph` (읽기) → `Paragraph | None` — The paragraph hosting this check box, when it could be located.
 - `RadioButton.section` (읽기) → `Section` — The section this check box lives in (its number: `doc.sections.index(cb.section)`).
@@ -1472,7 +1472,7 @@ A live view over one 덧말 (`hp:dutmal`): text with a smaller text set over or 
 - `Ruby.ruby_text` (읽기·쓰기) → `str` — The small text (덧말, `hp:subText`).
 - `Ruby.size_ratio` (읽기) → `int` — The small text's size in per cent of the text's (`szRatio`); 0 is Hancom's default.
 - `Ruby.text` (읽기·쓰기) → `str` — The text the 덧말 is set over or under (본말, `hp:mainText`).
-- `Ruby.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `Ruby.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.RunStyle`
 
@@ -1510,7 +1510,7 @@ Where a section's counts start (`hp:startNum`); 0 goes on from the section befor
 
 필드: `page_starts_on`, `page`, `picture`, `table`, `equation`
 
-- `StartNumbers.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `StartNumbers.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.Style`
 
@@ -1518,7 +1518,7 @@ Style(id: 'Optional[int]', raw_id: 'Optional[str]', type: 'Optional[str]', name:
 
 필드: `id`, `raw_id`, `type`, `name`, `eng_name`, `para_pr_id_ref`, `char_pr_id_ref`, `next_style_id_ref`, `lang_id`, `lock_form`, `attributes`
 
-- `Style.matches_id(style_id_ref)` → `bool` — (설명 없음)
+- `Style.matches_id(style_id_ref)` → `bool` — Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so `"3"` and `3` both match.
 
 ### `hwpx.objects.SwitchChoice`
 
@@ -1526,7 +1526,7 @@ What an `hp:switch` written in a run holds (`run.content`'s `"switch"` piece `ob
 
 필드: `required_namespace`, `case`, `default`, `element`
 
-- `SwitchChoice.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `SwitchChoice.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TabDefinition`
 
@@ -1542,9 +1542,9 @@ Collection of table metadata entries.
 
 A live view over one table of contents (`<hp:fieldBegin type="TABLEOFCONTENTS">`, 차례).
 
-- `TableOfContents.element` (읽기) → `Any` — (설명 없음)
-- `TableOfContents.entries` (읽기) → `tuple[TocEntry, ...]` — (설명 없음)
-- `TableOfContents.hyperlink` (읽기) → `bool` — (설명 없음)
+- `TableOfContents.element` (읽기) → `Any` — The field's begin element (`hp:fieldBegin`).
+- `TableOfContents.entries` (읽기) → `tuple[TocEntry, ...]` — The entries the table of contents holds now, as `TocEntry` values.
+- `TableOfContents.hyperlink` (읽기) → `bool` — Whether the entries are links to their headings (`ContentsHyperlink`; on when the field does not say).
 - `TableOfContents.leader` (읽기) → `str` — The tab leader before the page numbers (`"DASH"`, Hancom's dotted one, `"NONE"` …).
 - `TableOfContents.levels` (읽기) → `int | None` — How many outline levels it collects; `None` when it does not say. Hancom writes it as `ContentsLevel` counted from 0 (its "3 수준" is 2), so this is that value plus one.
 - `TableOfContents.lists` (읽기) → `tuple[str, ...] | None` — What Hancom collects when it builds the table (`ContentsMake`): `headings`, `tables`, `pictures`, `equations`; `None` when the command does not say.
@@ -1553,8 +1553,8 @@ A live view over one table of contents (`<hp:fieldBegin type="TABLEOFCONTENTS">`
 - `TableOfContents.refresh_on_open` (읽기·쓰기) → `bool` — Whether the field requests a refresh (`dirty`).
 - `TableOfContents.remove()` — Take the table out: its title, entries and blocks go; what follows its end in that paragraph joins the paragraph it began in. That paragraph is laid out again.
 - `TableOfContents.styles` (읽기) → `tuple[str, ...]` — The paragraph styles it collects (Hancom's 스타일로 모으기, `ContentsStyles`) as Hancom lists them -- the outline styles first when it collects outline paragraphs too;
-- `TableOfContents.title` (읽기) → `str` — (설명 없음)
-- `TableOfContents.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TableOfContents.title` (읽기) → `str` — The title shown above the entries.
+- `TableOfContents.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TextBlock`
 
@@ -1562,17 +1562,17 @@ One body or table-cell paragraph with its stable id.
 
 필드: `id`, `location`, `paragraph`, `cell`
 
-- `TextBlock.in_table` (읽기) → `bool` — (설명 없음)
-- `TextBlock.text` (읽기) → `str` — (설명 없음)
+- `TextBlock.in_table` (읽기) → `bool` — Whether the block is inside a table cell.
+- `TextBlock.text` (읽기) → `str` — The text of the block's paragraph.
 
 ### `hwpx.objects.TextBoxField`
 
 A live view over one named text box -- a field for Hancom (`hp:drawText@name`).
 
-- `TextBoxField.element` (읽기) → `Any` — (설명 없음)
-- `TextBoxField.name` (읽기) → `str` — (설명 없음)
-- `TextBoxField.text` (읽기·쓰기) → `str` — (설명 없음)
-- `TextBoxField.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TextBoxField.element` (읽기) → `Any` — The text box's `hp:drawText` element.
+- `TextBoxField.name` (읽기) → `str` — The text box's `name` attribute (`""` when it has none).
+- `TextBoxField.text` (읽기·쓰기) → `str` — The text inside the text box.
+- `TextBoxField.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TextChangeReport`
 
@@ -1581,7 +1581,7 @@ What `apply_text_changes` did with each id.
 필드: `changed`, `unknown_ids`, `unchanged`, `rewritten`, `overflow`, `warnings`, `unmeasured`
 
 - `TextChangeReport.ok` (읽기) → `bool` — `True` when every id was known and no cell is estimated to overflow. A cell whose room was not measured (`unmeasured`) does not make it false: it was not checked.
-- `TextChangeReport.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TextChangeReport.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TextMatch`
 
@@ -1589,7 +1589,7 @@ One match of `doc.text.find()`: where it is and what it matched.
 
 필드: `paragraph`, `start`, `end`, `text`, `groups`, `where`, `section`, `page_type`, `table`, `row`, `col`, `owner`, `depth`
 
-- `TextMatch.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TextMatch.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TextOutline`
 
@@ -1603,7 +1603,7 @@ One entry of a table of contents (차례), read as written.
 
 필드: `text`, `level`, `page`, `target`, `paragraph`
 
-- `TocEntry.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TocEntry.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TrackChange`
 
@@ -1611,7 +1611,7 @@ TrackChange(id: 'Optional[int]', raw_id: 'Optional[str]', change_type: 'Optional
 
 필드: `id`, `raw_id`, `change_type`, `date`, `author_id`, `char_shape_id`, `para_shape_id`, `hide`, `attributes`
 
-- `TrackChange.matches_id(change_id_ref)` → `bool` — (설명 없음)
+- `TrackChange.matches_id(change_id_ref)` → `bool` — Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so `"3"` and `3` both match.
 
 ### `hwpx.objects.TrackChangeAuthor`
 
@@ -1619,7 +1619,7 @@ TrackChangeAuthor(id: 'Optional[int]', raw_id: 'Optional[str]', name: 'Optional[
 
 필드: `id`, `raw_id`, `name`, `mark`, `color`, `attributes`
 
-- `TrackChangeAuthor.matches_id(author_id_ref)` → `bool` — (설명 없음)
+- `TrackChangeAuthor.matches_id(author_id_ref)` → `bool` — Whether the id given names this definition. Ids are compared as text, and as numbers when both are numbers, so `"3"` and `3` both match.
 
 ### `hwpx.objects.TrackedChange`
 
@@ -1627,7 +1627,7 @@ One tracked-change (redline) header entry.
 
 필드: `change_id`, `kind`, `author`, `date`, `paragraph`
 
-- `TrackedChange.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TrackedChange.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TrackedReplacement`
 
@@ -1635,7 +1635,7 @@ The delete+insert pair minted by `doc.tracking.replace`.
 
 필드: `delete`, `insert`
 
-- `TrackedReplacement.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `TrackedReplacement.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.Units`
 
@@ -1643,7 +1643,7 @@ Self-describing measurement units for a result's numeric fields.
 
 필드: `indent`, `paragraph_spacing`, `line_spacing`, `page`, `margins`, `columns_gap`
 
-- `Units.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `Units.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.ValidationReport`
 
@@ -1651,9 +1651,9 @@ Aggregated result of validating an HWPX document against schemas.
 
 필드: `validated_parts`, `issues`
 
-- `ValidationReport.errors` (읽기) → `tuple[ValidationIssue, ...]` — (설명 없음)
+- `ValidationReport.errors` (읽기) → `tuple[ValidationIssue, ...]` — The issues whose severity is `"error"`.
 - `ValidationReport.ok` (읽기) → `bool` — OK when there are no hard errors. Schema lint warnings do not fail.
-- `ValidationReport.warnings` (읽기) → `tuple[ValidationIssue, ...]` — (설명 없음)
+- `ValidationReport.warnings` (읽기) → `tuple[ValidationIssue, ...]` — The issues whose severity is `"warning"`.
 
 (index-top)=
 ## 최상위 `hwpx`
@@ -1686,7 +1686,7 @@ Aggregated result of validating an HWPX document against schemas.
 - `hwpx.doc_diff(old_source, new_source)` — Return a paragraph diff report for two documents or paragraph sources.
 - `hwpx.paragraph_patch(source, patches, *, output_path=...)` — Patch paragraph text through byte-offset splices.
 - `hwpx.validate_editor_open_safety(source)` — Return package/document/reopen evidence for editor-open-safe handoff.
-- `hwpx.validate_package(source)` — (설명 없음)
+- `hwpx.validate_package(source)` — Check an HWPX file as a package, without opening it as a document: the ZIP archive itself (integrity, safety limits) and the parts a package must have.
 
 (index-modules)=
 ## 하위 모듈
@@ -1780,10 +1780,10 @@ One ZIP archive from outside, read under one budget.
 
 - `ArchiveReader.__init__(source, *, limits=..., duplicates=...)`
 - `ArchiveReader.bytes_read` (읽기) → `int` — Uncompressed bytes read so far, the amount the running total is charged with.
-- `ArchiveReader.close()` — (설명 없음)
-- `ArchiveReader.info(name)` → `ZipInfo` — (설명 없음)
+- `ArchiveReader.close()` — Close the ZIP file if this reader opened it; a file handed in open is left open.
+- `ArchiveReader.info(name)` → `ZipInfo` — The `ZipInfo` of the member *name*; a name that is not in the archive raises `HwpxLookupError` (a `KeyError`).
 - `ArchiveReader.infos()` → `list[ZipInfo]` — The `ZipInfo` each name reads from (its last entry), in the order of `names`.
-- `ArchiveReader.limits` (읽기) → `ZipGuardLimits` — (설명 없음)
+- `ArchiveReader.limits` (읽기) → `ZipGuardLimits` — The size and count limits this reader enforces.
 - `ArchiveReader.names()` → `list[str]` — Member names (directories left out), each once, in the order they first appear.
 - `ArchiveReader.read(member, *, limit=...)` → `bytes` — Inflate one member, charging what arrives to the archive's running total.
 - `ArchiveReader.read_all(names=...)` → `dict[str, bytes]` — Read every member (or those of *names* the archive holds), under the one running total.
@@ -1838,7 +1838,7 @@ ZipGuardLimits(max_entries: 'int' = 4096, max_member_bytes: 'int' = 134217728, m
 
 Applies a `FitPolicy` to a value/slot, yielding a `FitResult`.
 
-- `FitEngine.fit(value, slot, policy=..., *, field_id=...)` → `FitResult` — (설명 없음)
+- `FitEngine.fit(value, slot, policy=..., *, field_id=...)` → `FitResult` — Decide how *value* fits *slot* under *policy*, without changing a document.
 
 ### `hwpx.form_fit.FitPolicy`
 
@@ -1848,9 +1848,9 @@ The fit decision rule for one value (plan Appendix A).
 
 - `FitPolicy.effective_max_lines` (읽기) → `int` — Resolve `max_lines` to a concrete cap for measurement.
 - `FitPolicy.keep()` → `FitPolicy` — Insert verbatim; measure and report but never reshape.
-- `FitPolicy.may_shrink` (읽기) → `bool` — (설명 없음)
-- `FitPolicy.may_wrap` (읽기) → `bool` — (설명 없음)
-- `FitPolicy.with_(**changes)` → `FitPolicy` — (설명 없음)
+- `FitPolicy.may_shrink` (읽기) → `bool` — Whether the policy's mode lets the text be made smaller (`shrink`, `wrap_then_shrink`).
+- `FitPolicy.may_wrap` (읽기) → `bool` — Whether the policy's mode lets the text wrap onto more lines (`wrap`, `wrap_then_shrink`, `expand_row`).
+- `FitPolicy.with_(**changes)` → `FitPolicy` — A copy of the policy with the given fields changed.
 
 ### `hwpx.form_fit.FitResult`
 
@@ -1858,9 +1858,9 @@ Outcome of fitting one value into one slot (plan Appendix A).
 
 필드: `ok`, `value`, `applied_value`, `applied_style_changes`, `lines`, `font_pt`, `overflow_detected`, `truncated`, `confidence`, `warnings`, `errors`, `field_id`
 
-- `FitResult.style_changed` (읽기) → `bool` — (설명 없음)
+- `FitResult.style_changed` (읽기) → `bool` — Whether fitting changed any character or paragraph style (`applied_style_changes` is not empty).
 - `FitResult.suggested_retry()` → `dict[str, Any] | None` — A structured hint a model can act on after a hard overflow.
-- `FitResult.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `FitResult.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.form_fit.SlotMetrics`
 
@@ -1868,7 +1868,7 @@ Geometry of the box a value must fit into (HWPUNIT + points).
 
 필드: `available_width`, `font_pt`, `max_lines`, `raw_width`, `source`, `available_height`, `line_spacing_ratio`, `inline_object_width`, `inline_object_count`, `height_unavailable`, `text_style`, `line_width`, `min_line_width`, `line_spacing`, `font_line`, `vertical_text`
 
-- `SlotMetrics.capacity` (읽기) → `float` — (설명 없음)
+- `SlotMetrics.capacity` (읽기) → `float` — `available_width * max_lines`: the total line width the slot offers.
 - `SlotMetrics.height_lines(font_pt=...)` → `int | None` — Expected vertical line budget at *font_pt* (declared/default pitch).
 - `SlotMetrics.height_lines_optimistic(font_pt=...)` → `int | None` — Most-generous vertical budget (tightest plausible pitch).
 - `SlotMetrics.line_height(font_pt=...)` → `float` — Expected per-line vertical advance in HWPUNIT at *font_pt*.
@@ -2045,7 +2045,7 @@ Saving could not write the target file: no permission (read-only, or open in ano
 
 ### 모듈 `hwpx.form_fit.measure`
 
-- `hwpx.form_fit.measure.Confidence(args, **kwargs)` — (설명 없음)
+- `hwpx.form_fit.measure.Confidence` (형식 별칭) — 다음 값 가운데 하나: 'high', 'low'
 
 - `hwpx.form_fit.measure.DEFAULT_LINE_SPACING_RATIO` (상수, `float`)
 
@@ -2063,8 +2063,8 @@ Verdict of measuring a value against a `SlotMetrics`.
 
 필드: `width`, `lines`, `fits`, `confidence`, `ratio`, `band`, `notes`
 
-- `Measurement.overflow` (읽기) → `bool` — (설명 없음)
-- `Measurement.to_dict()` → `dict[str, object]` — (설명 없음)
+- `Measurement.overflow` (읽기) → `bool` — The opposite of `fits`.
+- `Measurement.to_dict()` → `dict[str, object]` — This value as a plain `dict`, for JSON output.
 
 - `hwpx.form_fit.measure.SlotMetrics` — `hwpx.form_fit.SlotMetrics` 와 같은 객체.
 
@@ -2084,11 +2084,11 @@ Verdict of measuring a value against a `SlotMetrics`.
 
 ### 모듈 `hwpx.form_fit.policy`
 
-- `hwpx.form_fit.policy.FitMode(args, **kwargs)` — (설명 없음)
+- `hwpx.form_fit.policy.FitMode` (형식 별칭) — 다음 값 가운데 하나: 'keep', 'wrap', 'shrink', 'wrap_then_shrink', 'expand_row', 'truncate_with_report', 'fail_on_overflow'
 
 - `hwpx.form_fit.policy.FitPolicy` — `hwpx.form_fit.FitPolicy` 와 같은 객체.
 
-- `hwpx.form_fit.policy.OverflowAction(args, **kwargs)` — (설명 없음)
+- `hwpx.form_fit.policy.OverflowAction` (형식 별칭) — 다음 값 가운데 하나: 'fail', 'warn', 'truncate'
 
 ### 모듈 `hwpx.form_fit.report`
 
@@ -2110,7 +2110,7 @@ One part whose uncompressed payload changed on this save.
 
 필드: `path`, `reason`, `ranges`
 
-- `ChangedPart.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ChangedPart.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 - `hwpx.mutation_report.MutationReport` — `hwpx.MutationReport` 와 같은 객체.
 
@@ -2120,7 +2120,7 @@ Verified-vs-changed tally for one preservation layer.
 
 필드: `verified`, `changed`
 
-- `PreservationCounts.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PreservationCounts.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.mutation_report.PreservationSummary`
 
@@ -2128,7 +2128,7 @@ The three separated preservation guarantees (specs/032 §2).
 
 필드: `untouched_part_payloads`, `untouched_local_zip_records`, `whole_package_identical`, `zip_records_rewritten`, `output_read_back`
 
-- `PreservationSummary.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `PreservationSummary.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 - `hwpx.mutation_report.member_diff_bytes(before, after)` → `dict[str, Any]` — Diff two HWPX archives at uncompressed-member level, fail-soft on bad ZIPs.
 
@@ -2168,7 +2168,7 @@ Normalized allowed-change regions, keyed by 0-based page index.
 
 필드: `regions`
 
-- `EditMask.is_empty` (읽기) → `bool` — (설명 없음)
+- `EditMask.is_empty` (읽기) → `bool` — Whether the mask has no region on any page.
 - `EditMask.rects_for(page, width, height)` → `list[PixelRect]` — Return this page's mask rectangles in pixel coordinates.
 - `EditMask.single(page, rect)` → `EditMask` — Convenience: a mask with one rectangle on one page.
 
@@ -2186,7 +2186,7 @@ Renderer-neutral judgement for a before/after or single-document check.
 
 필드: `ok`, `render_checked`, `original_render`, `output_render`, `diff_image`, `unexpected_diff_outside_mask`, `overlap_detected`, `overflow_detected`, `table_break_detected`, `page_count_changed`, `warnings`, `errors`, `max_diff_ratio`, `before_page_count`, `after_page_count`
 
-- `VisualReport.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `VisualReport.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### 모듈 `hwpx.table_patch`
 
@@ -2196,7 +2196,7 @@ One non-mutating, merge-aware table-cell locator resolution.
 
 필드: `section_path`, `table_index`, `logical_row`, `logical_col`, `row`, `col`
 
-- `ResolvedCellTarget.to_dict()` → `dict[str, Any]` — (설명 없음)
+- `ResolvedCellTarget.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 - `hwpx.table_patch.apply_table_ops(source, ops, *, output_path=..., dry_run=..., partial=...)` → `CellFillResult` — Apply structure ops (then cell fills) to a document, byte-region splicing each changed table back so untouched bytes stay identical.
 
@@ -2248,8 +2248,8 @@ Result of a two-round serialization fixed-point check.
 
 필드: `ok`, `changed_parts`, `added_parts`, `removed_parts`
 
-- `IdempotenceReport.summary()` → `str` — (설명 없음)
-- `IdempotenceReport.to_dict()` → `dict[str, object]` — (설명 없음)
+- `IdempotenceReport.summary()` → `str` — One line saying whether saving again gave the same parts, and which parts changed, were added or were removed when it did not.
+- `IdempotenceReport.to_dict()` → `dict[str, object]` — This value as a plain `dict`, for JSON output.
 
 - `hwpx.tools.idempotence.check_idempotent_pair(first, second)` → `IdempotenceReport` — Compare two serialized HWPX byte blobs at the part-content level.
 
@@ -2261,8 +2261,8 @@ PackageReconcileReport(ok: 'bool', expected_sections: 'int', produced_sections: 
 
 필드: `ok`, `expected_sections`, `produced_sections`, `problems`
 
-- `PackageReconcileReport.summary()` → `str` — (설명 없음)
-- `PackageReconcileReport.to_dict()` → `dict[str, object]` — (설명 없음)
+- `PackageReconcileReport.summary()` → `str` — One line: the number of section parts that match the model, or the problems found.
+- `PackageReconcileReport.to_dict()` → `dict[str, object]` — This value as a plain `dict`, for JSON output.
 
 - `hwpx.tools.package_reconcile.reconcile_package_with_document(produced_bytes, document)` → `PackageReconcileReport` — Assert the produced package's section-part count equals the model's.
 
@@ -2286,11 +2286,11 @@ DocumentMetrics(section_count: 'int', paragraph_count: 'int', page_break_count: 
 
 필드: `section_count`, `paragraph_count`, `page_break_count`, `column_break_count`, `table_count`, `shape_count`, `control_count`, `table_shapes`, `shape_types`, `control_types`, `text_char_total`, `text_char_total_nospace`, `paragraph_text_lengths`
 
-- `hwpx.tools.page_guard.collect_metrics(source)` → `DocumentMetrics` — (설명 없음)
+- `hwpx.tools.page_guard.collect_metrics(source)` → `DocumentMetrics` — Count what a document holds (sections, paragraphs, tables and their shapes, text length and the like) as a `DocumentMetrics`, for `compare_metrics`.
 
-- `hwpx.tools.page_guard.compare_metrics(reference, output, *, max_text_delta_ratio=..., max_paragraph_delta_ratio=...)` → `list[str]` — (설명 없음)
+- `hwpx.tools.page_guard.compare_metrics(reference, output, *, max_text_delta_ratio=..., max_paragraph_delta_ratio=...)` → `list[str]` — Compare the metrics of an output with those of its reference and return the differences as messages (empty when none): a different number of sections or tables, or text a…
 
-- `hwpx.tools.page_guard.main(argv=...)` → `int` — (설명 없음)
+- `hwpx.tools.page_guard.main(argv=...)` → `int` — The `hwpx-page-guard` command: compare an output file with a reference (`--reference`, `--output`) and exit non-zero when they differ.
 
 ### 모듈 `hwpx.tools.read_fidelity`
 
@@ -2308,9 +2308,9 @@ DocumentMetrics(section_count: 'int', paragraph_count: 'int', page_break_count: 
 
 ### 모듈 `hwpx.tools.repair`
 
-- `hwpx.tools.repair.repair_from_recovered(source, output_path, *, overwrite=..., max_entry_size=..., max_total_size=..., max_source_size=...)` → `RepairResult` — (설명 없음)
+- `hwpx.tools.repair.repair_from_recovered(source, output_path, *, overwrite=..., max_entry_size=..., max_total_size=..., max_source_size=...)` → `RepairResult` — Write a copy of a damaged HWPX at *output_path* from the members recovered by scanning the file's local ZIP records, for an archive whose directory cannot be read;
 
-- `hwpx.tools.repair.repair_repack(source, output_path, *, overwrite=..., max_entry_size=..., max_total_size=...)` → `RepairResult` — (설명 없음)
+- `hwpx.tools.repair.repair_repack(source, output_path, *, overwrite=..., max_entry_size=..., max_total_size=...)` → `RepairResult` — Write a copy of a damaged HWPX package at *output_path* by reading every member that can be read and packing them again; returns a `RepairResult`.
 
 ### 모듈 `hwpx.tools.template_analyzer`
 
@@ -2370,11 +2370,11 @@ TemplateAnalysis(schema_version: 'str', source_name: 'str', part_names: 'tuple[s
 
 필드: `schema_version`, `source_name`, `part_names`, `rootfiles`, `manifest_path`, `manifest_item_paths`, `header_paths`, `section_paths`, `master_page_paths`, `history_paths`, `bin_data_paths`, `version_path`, `header_summary`, `font_faces`, `char_properties`, `section_layouts`, `table_summaries`, `run_style_references`, `proxy_metrics`
 
-- `hwpx.tools.template_analyzer.analyze_template(source)` → `TemplateAnalysis` — (설명 없음)
+- `hwpx.tools.template_analyzer.analyze_template(source)` → `TemplateAnalysis` — Read an HWPX file as a template and return a `TemplateAnalysis` of its parts, relationships and styles.
 
-- `hwpx.tools.template_analyzer.extract_template_parts(source, *, extract_dir=..., extract_header=..., extract_section=..., extract_section_dir=...)` → `tuple[Path, ...]` — (설명 없음)
+- `hwpx.tools.template_analyzer.extract_template_parts(source, *, extract_dir=..., extract_header=..., extract_section=..., extract_section_dir=...)` → `tuple[Path, ...]` — Write parts of an HWPX file out as files (the whole package to *extract_dir*, the header to *extract_header*, sections to *extract_section* or *extract_section_dir*) and…
 
-- `hwpx.tools.template_analyzer.main(argv=...)` → `int` — (설명 없음)
+- `hwpx.tools.template_analyzer.main(argv=...)` → `int` — The `hwpx-analyze-template` command.
 
 ### 모듈 `hwpx.tools.text_extractor`
 

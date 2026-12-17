@@ -272,6 +272,10 @@ class HwpxOxmlSection:
         char_pr_id_ref: str | int | None = None,
         attributes: Optional[dict[str, str]] = None,
     ) -> HwpxOxmlMemo:
+        """Add a memo with *text* to this section's memo group (made when there is none) and return it. This adds the
+        memo alone; ``doc.notes.add_memo(text, paragraph=...)`` also puts its mark in a paragraph, which is what
+        Hancom shows."""
+
         if text is not None:
             _require_text(text)  # not text: refused before anything is written
         from .memo import checked_memo_attributes

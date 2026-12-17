@@ -23,6 +23,8 @@ class EditMask:
 
     @property
     def is_empty(self) -> bool:
+        """Whether the mask has no region on any page."""
+
         return not any(self.regions.values())
 
     def rects_for(self, page: int, width: int, height: int) -> list[PixelRect]:
@@ -66,6 +68,8 @@ class VisualReport:
     after_page_count: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return asdict(self)
 
 

@@ -69,10 +69,14 @@ class FitPolicy:
 
     @property
     def may_wrap(self) -> bool:
+        """Whether the policy's mode lets the text wrap onto more lines (``wrap``, ``wrap_then_shrink``, ``expand_row``)."""
+
         return self.mode in ("wrap", "wrap_then_shrink", "expand_row")
 
     @property
     def may_shrink(self) -> bool:
+        """Whether the policy's mode lets the text be made smaller (``shrink``, ``wrap_then_shrink``)."""
+
         return self.mode in ("shrink", "wrap_then_shrink")
 
     @classmethod
@@ -82,6 +86,8 @@ class FitPolicy:
         return cls(mode="keep", overflow="warn")
 
     def with_(self, **changes: object) -> "FitPolicy":
+        """A copy of the policy with the given fields changed."""
+
         from dataclasses import replace
 
         return replace(self, **changes)  # type: ignore[arg-type]

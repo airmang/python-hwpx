@@ -54,10 +54,14 @@ class TextBlock:
 
     @property
     def text(self) -> str:
+        """The text of the block's paragraph."""
+
         return self.paragraph.text
 
     @property
     def in_table(self) -> bool:
+        """Whether the block is inside a table cell."""
+
         return self.cell is not None
 
 
@@ -264,6 +268,8 @@ class TextChangeReport:
         return not self.unknown_ids and not self.overflow
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "ok": self.ok,
             "changed": list(self.changed),

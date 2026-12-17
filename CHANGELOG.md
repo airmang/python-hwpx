@@ -203,8 +203,8 @@
   공개 표면 락에서 만들므로(`scripts/generate_api_index.py`) 락의 이름이 빠짐없이 실리고, 시험이 그것을 확인한다.
   `docs/api_reference.md`는 Sphinx 지시문뿐이라 사이트로 빌드해야 읽혔다. 색인은 글 그대로 읽힌다: 저장소, 사이트의
   `api-index.txt`와 `llms-full.txt`, 패키지 동봉본(`hwpx.capabilities.contract_document("api-index")`). README와 `llms.txt`
-  맨 앞에서 가리킨다. 설명이 없던 공개 이름 202개 중 문단·런·표·칸·구역·메모·캡션·도형의 41개에 docstring을 적었고,
-  남은 161개는 색인에 `(설명 없음)`으로 보이며 시험이 그 수가 늘지 않게 막는다.
+  맨 앞에서 가리킨다. 설명이 없던 공개 이름 202개 전부에 docstring을 적었고,
+  시험이 설명 없는 공개 이름이 다시 생기지 않게 막는다.
 - 문서를 읽지 않고 쓴 코드가 마주치는 자리에 안내를 두었다(#1016). README(한·영) 첫 예제와 `llms.txt`의 열기·저장 항목에
   `.hwp` 변환 누락 확인을 넣었다. 표와 칸의 클래스 docstring, 함정 사전(`known-traps`, 패키지 동봉)에 "찾고 있을 XML →
   공개 이름" 표를 실었다(`numberingType` → `table.numbering_type`, `hasMargin`·`cellMargin` → `cell.set_margins`,

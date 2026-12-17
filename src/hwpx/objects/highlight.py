@@ -45,6 +45,8 @@ class Highlight:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"text": self.text, "color": self.color}
 
 
@@ -177,6 +179,8 @@ class Ruby(_RunMark):
         remove_run_mark(self, self.text if keep_text else "")
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "text": self.text,
             "rubyText": self.ruby_text,
@@ -268,6 +272,8 @@ class ComposedCharacter(_RunMark):
         remove_run_mark(self, self.text if keep_text else "")
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "text": self.text,
             "frame": self.frame,

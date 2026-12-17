@@ -715,14 +715,20 @@ class HwpxTableGridPosition:
 
     @property
     def is_anchor(self) -> bool:
+        """Whether this position is the cell's own top-left one; ``False`` for a position a merged cell covers."""
+
         return (self.row, self.column) == self.anchor
 
     @property
     def row_span(self) -> int:
+        """Number of rows the cell at this position spans."""
+
         return self.span[0]
 
     @property
     def col_span(self) -> int:
+        """Number of columns the cell at this position spans."""
+
         return self.span[1]
 
 

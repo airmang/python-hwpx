@@ -51,6 +51,12 @@ class FitEngine:
         *,
         field_id: str | None = None,
     ) -> FitResult:
+        """Decide how *value* fits *slot* under *policy*, without changing a document.
+
+        The result says whether the text fits, the font size and line count
+        chosen, and how sure the estimate is (``confidence``); ``warnings``
+        lists what a render check should confirm.
+        """
         result = self._fit_decide(value, slot, policy, field_id=field_id)
         if getattr(slot, "vertical_text", False) and (value or "") != "":
             # Every branch measures horizontal lines: a verdict on vertical text is never high (#830).

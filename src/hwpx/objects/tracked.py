@@ -39,6 +39,8 @@ class TrackedChange:
     paragraph: "Paragraph | None" = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "changeId": self.change_id,
             "kind": self.kind,
@@ -60,6 +62,8 @@ class TrackedReplacement:
     insert: TrackedChange
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"delete": self.delete.to_dict(), "insert": self.insert.to_dict()}
 
 

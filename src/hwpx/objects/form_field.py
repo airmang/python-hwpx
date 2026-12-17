@@ -48,6 +48,8 @@ class FieldLocation:
     child_index: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "sectionIndex": self.section_index,
             "paragraphIndex": self.paragraph_index,
@@ -65,6 +67,8 @@ class FieldParameter:
     value: str
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"name": self.name, "value": self.value}
 
 
@@ -170,6 +174,8 @@ class FormField:
 
     @property
     def field_id(self) -> str:
+        """The field's id: the ``id`` of its ``hp:fieldBegin``, which its ``hp:fieldEnd`` names."""
+
         return self._field_id
 
     @property
@@ -269,6 +275,8 @@ class FormField:
 
     @property
     def is_placeholder(self) -> bool:
+        """Whether the field still shows its prompt text instead of a value."""
+
         return self._is_placeholder
 
     @property
@@ -286,10 +294,14 @@ class FormField:
 
     @property
     def location(self) -> FieldLocation:
+        """Where the field is (:class:`FieldLocation`: section, paragraph and, in a table, the cell)."""
+
         return self._location
 
     @property
     def parameters(self) -> tuple[FieldParameter, ...]:
+        """The field's parameters as :class:`FieldParameter` values, in file order."""
+
         return self._parameters
 
     @property
@@ -354,10 +366,14 @@ class CellField:
 
     @property
     def name(self) -> str:
+        """The cell's field name (``hp:tc/@name``)."""
+
         return str(self._cell.field_name)
 
     @property
     def text(self) -> str:
+        """The text of the cell."""
+
         return str(self._cell.text)
 
     @text.setter
@@ -366,9 +382,13 @@ class CellField:
 
     @property
     def cell(self) -> Any:
+        """The table cell that carries the field name."""
+
         return self._cell
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         row, col = self._cell.address
         return {"name": self.name, "text": self.text, "row": row, "column": col}
 
@@ -394,10 +414,14 @@ class TextBoxField:
 
     @property
     def name(self) -> str:
+        """The text box's ``name`` attribute (``""`` when it has none)."""
+
         return str(self._draw_text.get("name") or "")
 
     @property
     def text(self) -> str:
+        """The text inside the text box."""
+
         from .._document.fields import text_box_text
 
         return text_box_text(self._draw_text)
@@ -414,9 +438,13 @@ class TextBoxField:
 
     @property
     def element(self) -> Any:
+        """The text box's ``hp:drawText`` element."""
+
         return self._draw_text
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"name": self.name, "text": self.text}
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
@@ -455,6 +483,8 @@ class FieldControl:
     element: Any = field(repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "fieldType": self.field_type,
             "fieldId": self.field_id,
@@ -487,6 +517,8 @@ class FormulaField:
     element: Any = field(repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "fieldId": self.field_id,
             "formula": self.formula,
@@ -523,6 +555,8 @@ class Bookmark:
     _section: Any = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "name": self.name,
             "kind": self.kind,
@@ -727,6 +761,8 @@ class Hyperlink:
 
     @property
     def field_id(self) -> str:
+        """The link field's id (``hp:fieldBegin/@id``)."""
+
         return self._element.get("id", "")
 
     @property
@@ -738,6 +774,8 @@ class Hyperlink:
 
     @property
     def url(self) -> str:
+        """The address the link opens."""
+
         from ..oxml.hyperlink_form import hyperlink_target
 
         return hyperlink_target(self._element)
@@ -778,6 +816,8 @@ class Hyperlink:
 
     @property
     def text(self) -> str:
+        """The text the link shows (``""`` when the field's end is not in the same paragraph)."""
+
         from ..oxml._document_primitives import _text_element_content
         from ..oxml.hyperlink_form import field_end_in_paragraph
 
@@ -876,14 +916,21 @@ class CrossReference:
 
     @property
     def element(self) -> Any:
+        """The field's begin element (``hp:fieldBegin``)."""
+
         return self._element
 
     @property
     def ref_type(self) -> str:
+        """The kind of target (the field's ``RefType`` parameter)."""
+
         return self._parameter("RefType")
 
     @property
     def content_type(self) -> str:
+        """What the reference shows (the field's ``RefContentType`` parameter, such as ``OBJECT_TYPE_PAGE`` or
+        ``OBJECT_TYPE_NUMBER``)."""
+
         return self._parameter("RefContentType")
 
     @content_type.setter
@@ -894,6 +941,8 @@ class CrossReference:
 
     @property
     def target(self) -> str:
+        """What the reference points at: the field's ``RefPath`` without its leading ``?`` and trailing ``;``."""
+
         path = self._parameter("RefPath")
         target = path[1:] if path.startswith("?") else path
         return target[:-1] if target.endswith(";") else target
@@ -911,12 +960,16 @@ class CrossReference:
 
     @property
     def text(self) -> str:
+        """The text the reference shows in the document now."""
+
         from .._document.fields import cross_reference_text
 
         return cross_reference_text(self._doc, self._element)
 
     @property
     def hyperlink(self) -> bool:
+        """Whether the reference is also a link to its target (``RefHyperLink``)."""
+
         return self._parameter("RefHyperLink").strip().lower() in ("1", "true")
 
     @hyperlink.setter
@@ -933,6 +986,8 @@ class CrossReference:
 
     @property
     def parameters(self) -> tuple[FieldParameter, ...]:
+        """The field's parameters as :class:`FieldParameter` values, in file order."""
+
         return tuple(
             FieldParameter(name=param.get("name", ""), value=param.text or "")
             for holder in self._element
@@ -949,6 +1004,8 @@ class CrossReference:
         remove_form_field(self._doc, self._element, keep_text=keep_text)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "refType": self.ref_type,
             "contentType": self.content_type,
@@ -986,6 +1043,8 @@ class TocEntry:
     paragraph: Any = field(repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"text": self.text, "level": self.level, "page": self.page, "target": self.target}
 
 
@@ -1009,6 +1068,8 @@ class TableOfContents:
 
     @property
     def element(self) -> Any:
+        """The field's begin element (``hp:fieldBegin``)."""
+
         return self._element
 
     def _values(self) -> dict[str, str]:
@@ -1026,12 +1087,16 @@ class TableOfContents:
 
     @property
     def title(self) -> str:
+        """The title shown above the entries."""
+
         from ..tools.toc_author import toc_title
 
         return toc_title(self._doc, self._element)
 
     @property
     def entries(self) -> tuple[TocEntry, ...]:
+        """The entries the table of contents holds now, as :class:`TocEntry` values."""
+
         from ..tools.toc_author import toc_entries
 
         return toc_entries(self._doc, self._element)
@@ -1056,6 +1121,8 @@ class TableOfContents:
 
     @property
     def hyperlink(self) -> bool:
+        """Whether the entries are links to their headings (``ContentsHyperlink``; on when the field does not say)."""
+
         return self._values().get("ContentsHyperlink", "1") not in ("0", "false")
 
     @property
@@ -1121,6 +1188,8 @@ class TableOfContents:
         remove_toc(self._doc, self._element)
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "title": self.title,
             "levels": self.levels,

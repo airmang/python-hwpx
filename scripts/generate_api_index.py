@@ -19,6 +19,7 @@ import json
 import pathlib
 import re
 import sys
+import typing
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCK = ROOT / "tests" / "data" / "public_surface.json"
@@ -132,6 +133,9 @@ def _named(module: str, name: str, entry: dict) -> list[str]:
     obj = getattr(importlib.import_module(module), name)
     if kind in {"class", "dataclass", "enum"} and isinstance(obj, type):
         return _class_section(f"{module}.{name}", f"{name}.", obj, entry)
+    if typing.get_origin(obj) is typing.Literal:
+        values = ", ".join(repr(value) for value in typing.get_args(obj))
+        return [f"- `{module}.{name}` (형식 별칭) — 다음 값 가운데 하나: {values}", ""]
     if kind == "function":
         tail = f" → `{entry['returns']}`" if entry.get("returns") not in (None, "None") else ""
         return [f"- `{module}.{name}({_params(entry)})`{tail} — {_first_sentence(obj)}", ""]

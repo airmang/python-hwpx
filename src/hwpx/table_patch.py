@@ -573,6 +573,8 @@ class ResolvedCellTarget:
     col: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "sectionPath": self.section_path,
             "tableIndex": self.table_index,

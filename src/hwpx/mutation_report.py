@@ -144,6 +144,8 @@ class ChangedPart:
     ranges: tuple[ByteRange, ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {
             "path": self.path,
             "reason": self.reason,
@@ -161,6 +163,8 @@ class PreservationCounts:
     changed: int
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         return {"verified": self.verified, "changed": self.changed}
 
 
@@ -190,6 +194,8 @@ class PreservationSummary:
     output_read_back: bool = True
 
     def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
         data: dict[str, Any] = {
             "untouchedPartPayloads": self.untouched_part_payloads.to_dict(),
             "untouchedLocalZipRecords": self.untouched_local_zip_records.to_dict(),

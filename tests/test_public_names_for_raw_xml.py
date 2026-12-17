@@ -114,7 +114,7 @@ def test_what_the_tables_say_the_names_do() -> None:
 
 #: Public names whose docstring is still missing. The index prints them as "(설명 없음)". This number
 #: only goes down: document a name and lower it; a new public name comes with its docstring.
-UNDOCUMENTED_AT_MOST = 161
+UNDOCUMENTED_AT_MOST = 0
 
 
 def _index() -> str:

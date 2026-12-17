@@ -498,6 +498,8 @@ class ArchiveReader:
 
     @property
     def limits(self) -> ZipGuardLimits:
+        """The size and count limits this reader enforces."""
+
         return self._limits
 
     @property
@@ -517,6 +519,9 @@ class ArchiveReader:
         return list(self._infos.values())
 
     def info(self, name: str) -> ZipInfo:
+        """The ``ZipInfo`` of the member *name*; a name that is not in the archive raises ``HwpxLookupError`` (a
+        ``KeyError``)."""
+
         try:
             return self._infos[name]
         except KeyError:
@@ -609,6 +614,8 @@ class ArchiveReader:
 
     # -- lifetime ------------------------------------------------------
     def close(self) -> None:
+        """Close the ZIP file if this reader opened it; a file handed in open is left open."""
+
         zf = getattr(self, "_zip", None)
         if zf is not None and getattr(self, "_owns", False):
             zf.close()
