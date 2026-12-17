@@ -112,3 +112,17 @@ def test_find_from_the_command_line():
         capture_output=True, text=True, encoding="utf-8", check=False,
     )
     assert none.returncode == 1
+
+
+def test_a_property_that_fails_inside_keeps_its_own_error(doc):
+    from hwpx.model import Table
+
+    class Broken(Table):  # type: ignore[misc]
+        @property
+        def row_count(self) -> int:  # type: ignore[override]
+            raise AttributeError("the real reason")
+
+    table = doc.add_table(1, 1)
+    table.__class__ = Broken
+    with pytest.raises(AttributeError, match="the real reason"):
+        table.row_count

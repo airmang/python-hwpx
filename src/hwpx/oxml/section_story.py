@@ -7,7 +7,7 @@ from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Iterator, Mapping, Sequence, cast
 import xml.etree.ElementTree as ET
 
-from ._names import guarded_setattr
+from ._document_primitives import guarded_setattr
 from ._document_primitives import (
     SameElement,
     paragraph_attributes,

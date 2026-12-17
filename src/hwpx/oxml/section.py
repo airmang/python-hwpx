@@ -8,7 +8,7 @@ import warnings
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
 import xml.etree.ElementTree as ET
 
-from ._names import guarded_setattr, unknown_getattr
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     keep_ids_clear_of,

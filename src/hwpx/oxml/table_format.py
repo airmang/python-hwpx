@@ -14,7 +14,7 @@ import re
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence, cast
 
-from ._names import guarded_setattr, unknown_getattr
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ..objects.results import Alignment, BorderFillInfo, CellZone
 from ._document_primitives import (
     _HP,

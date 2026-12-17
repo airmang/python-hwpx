@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional
 import xml.etree.ElementTree as ET
 
-from ._names import guarded_setattr, unknown_getattr
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     SameElement,

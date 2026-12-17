@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Sequence, cast
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
-from ._names import guarded_setattr, unknown_getattr
+from ._document_primitives import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     SameElement,

@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
-from ._names import guarded_setattr, unknown_getattr
+from ._document_primitives import guarded_setattr, unknown_getattr
 from .paragraph_heading import paragraph_heading, set_paragraph_heading
 from ._document_primitives import (
     require_writable_face,
