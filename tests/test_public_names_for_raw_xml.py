@@ -17,6 +17,7 @@ import pytest
 
 from hwpx import HwpxDocument
 from hwpx.capabilities import contract_document
+from hwpx.errors import UnknownNameWarning
 from hwpx.oxml.table import HwpxOxmlTable, HwpxOxmlTableCell
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,7 +107,8 @@ def test_what_the_tables_say_the_names_do() -> None:
 
         # A name that is not public makes a Python attribute and leaves the file alone.
         table.numbering_type = "TABLE"
-        table.numberingType = "NONE"  # type: ignore[attr-defined]
+        with pytest.warns(UnknownNameWarning, match="numbering_type"):
+            table.numberingType = "NONE"  # type: ignore[attr-defined]
         assert table.numbering_type == "TABLE"
 
 

@@ -123,7 +123,7 @@ MODULE_NAMES: dict[str, tuple[str, ...] | None] = {
     # python-hwpx-automation 이 모듈 경로로 가져다 쓰는 이름(2026-12, automation main f2000f2 의 src 를 훑은 결과).
     # 모듈 전체가 아니라 실제 쓰이는 이름만 잠근다: 같은 모듈의 다른 이름은 계약이 아니다.
     "hwpx.body_patch": ("apply_body_ops", "direct_paragraph_spans", "recolor_runs_by_color", "strip_runs_by_color"),
-    "hwpx.capabilities": ("contract_document", "contract_json_schema"),
+    "hwpx.capabilities": ("contract_document", "contract_json_schema", "find_names"),
     "hwpx.form_fit.apply": ("fit_cell_text",),
     "hwpx.form_fit.measure": (
         "Confidence",

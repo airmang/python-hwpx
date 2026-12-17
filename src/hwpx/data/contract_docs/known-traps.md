@@ -113,7 +113,9 @@
 
 - **없는 이름에 값을 넣으면 오류 없이 무시된다.** `table.numberingType = "NONE"`이나 `cell.hasMargin = "1"`은
   파이썬 속성만 하나 만들 뿐 파일은 바뀌지 않는다. 다시 읽어도 넣은 값이 나오므로 된 것처럼 보인다. 공개 이름은
-  `numbering_type`처럼 밑줄로 쓴다.
+  `numbering_type`처럼 밑줄로 쓴다. 7.3 다음 판부터는 이때 `UnknownNameWarning`이 비슷한 공개 이름과 함께 난다.
+  이 경고는 오류로 다룬다(`warnings.simplefilter("error", UnknownNameWarning)`). 이름은
+  `hwpx.capabilities.find_names("numberingType")`이나 `python -m hwpx.capabilities --find "표 번호"`로 찾는다.
 - **XML을 고쳤으면 `doc.save()`나 `doc.to_bytes()`로 저장한다.** `doc.package.save()`는 문서 모델에서 고친 것을
   쓰지 않는다. 공개 이름으로 고친 것은 경고로 알려 주지만 `.element`로 고친 것은 경고도 없다.
 - **아직 공개 이름이 없는 것:** 각주 번호를 가리키는 상호 참조(`document.refs.add_cross_reference`는 개요 문단·책갈피·표만

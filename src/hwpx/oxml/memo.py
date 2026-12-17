@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional
 import xml.etree.ElementTree as ET
 
+from ._names import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     SameElement,
@@ -90,6 +91,10 @@ def checked_memo_attributes(attributes: Any, memo_id: Any) -> dict[str, str]:
 
 class HwpxOxmlMemoGroup:
     """Wrapper providing access to ``<hp:memogroup>`` containers."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(self, element: ET.Element, section: "HwpxOxmlSection"):
         self.element = element
@@ -202,7 +207,7 @@ class HwpxOxmlMemo(SameElement):
             error = removed_name_error("Memo", name)
             if error is not None:
                 raise error
-        object.__setattr__(self, name, value)
+        guarded_setattr(self, name, value)
 
     @property
     def attributes(self) -> dict[str, str]:

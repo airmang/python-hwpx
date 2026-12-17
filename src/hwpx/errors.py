@@ -307,6 +307,15 @@ class Hwp5ConversionWarning(UserWarning):
     """
 
 
+class UnknownNameWarning(UserWarning):
+    """A value was assigned to a name a paragraph, run, table, cell or object does not have.
+
+    ``table.numberingType = "NONE"`` only makes a Python attribute: the file is
+    not changed. The message names the public name that was most likely meant
+    (``numbering_type``). 7.x keeps the assignment and warns; 8.0 may refuse it.
+    """
+
+
 class ReplaceScopeWarning(UserWarning):
     """``doc.text.replace`` left matches outside its default scope.
 
@@ -844,6 +853,7 @@ __all__ = [
     "ERROR_CODE_DOMAINS",
     "Hwp5ConversionWarning",
     "ReplaceScopeWarning",
+    "UnknownNameWarning",
     "Hwp5Error",
     "HwpxAttributeError",
     "HwpxEncryptionError",

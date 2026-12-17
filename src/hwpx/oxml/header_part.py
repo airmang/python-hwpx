@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
+from ._names import guarded_setattr, unknown_getattr
 from .paragraph_heading import paragraph_heading, set_paragraph_heading
 from ._document_primitives import (
     require_writable_face,
@@ -146,6 +147,10 @@ def _track_change_marks_shown(flags: int | None) -> bool:
 
 class HwpxOxmlHeader:
     """Represents a header XML part."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(self, part_name: str, element: ET.Element, document: "HwpxOxmlDocument" | None = None):  # type: ignore[reportGeneralTypeIssues]  # frozen public annotation
         self.part_name = part_name

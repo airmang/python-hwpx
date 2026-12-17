@@ -25,7 +25,12 @@ signature: https://airmang.github.io/python-hwpx/api-index.txt (releases
 newer than 7.3 ship the same text in the package:
 `from hwpx.capabilities import contract_document;
 print(contract_document("api-index"))`). `contract_document("known-traps")`
-lists the mistakes that run without an error.
+lists the mistakes that run without an error. To look one thing up instead
+of reading the index: `python -m hwpx.capabilities --find "column width"` or
+`hwpx.capabilities.find_names("numberingType")` (a word, part of a name, an
+XML attribute name or Korean). Assigning to a name an object does not have
+(`table.numberingType = "NONE"`) changes nothing in the file and gives an
+`UnknownNameWarning` naming the public name: treat that warning as an error.
 
 ## Core API (memorize these exact names)
 

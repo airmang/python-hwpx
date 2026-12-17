@@ -2023,6 +2023,10 @@ Saving could not write the target file: no permission (read-only, or open in ano
 - `SaveTargetError.default_code` (`attribute`)
 - `SaveTargetError.to_dict()` → `dict[str, Any]` — The structured envelope: `code` / `message` / `context` / `suggestion`.
 
+### `hwpx.errors.UnknownNameWarning`
+
+A value was assigned to a name a paragraph, run, table, cell or object does not have.
+
 ### 모듈 `hwpx.body_patch`
 
 - `hwpx.body_patch.apply_body_ops(source, ops, *, output_path=..., dry_run=..., partial=...)` → `BodyOpsResult` — 섹션 직속 문단 op들을 바이트보존으로 적용한다 (모듈 docstring 참조).
@@ -2038,6 +2042,8 @@ Saving could not write the target file: no permission (read-only, or open in ano
 - `hwpx.capabilities.contract_document(name)` → `str` — 패키지에 동봉된 계약 문서(markdown 원문)를 돌려준다.
 
 - `hwpx.capabilities.contract_json_schema(name)` → `dict[str, Any]` — 계약 스키마를 이름으로 돌려준다(라이브 빌드 — 파일 박제 없음).
+
+- `hwpx.capabilities.find_names(query, *, limit=...)` → `list[str]` — Search the public names for *query* and return the matching lines, best first.
 
 ### 모듈 `hwpx.form_fit.apply`
 

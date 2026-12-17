@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 import xml.etree.ElementTree as ET
 
+from ._names import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     paragraph_attributes,
@@ -402,6 +403,10 @@ def _check_page_size(width: object, height: object, gutter_type: object) -> None
 
 class HwpxOxmlSectionProperties:
     """Provides convenient access to ``<hp:secPr>`` configuration."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(self, element: ET.Element, section: "HwpxOxmlSection"):
         self.element = element

@@ -8,6 +8,7 @@ import warnings
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
 import xml.etree.ElementTree as ET
 
+from ._names import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     keep_ids_clear_of,
@@ -68,6 +69,10 @@ _CLEAR_BODY_CONTENT_NAMES = frozenset(
 
 class HwpxOxmlSection:
     """Represents the contents of a section XML part."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(
         self,

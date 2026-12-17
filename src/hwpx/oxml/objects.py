@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Sequence, cast
 
 from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
+from ._names import guarded_setattr, unknown_getattr
 from ._document_primitives import (
     _require_text,
     SameElement,
@@ -1413,6 +1414,10 @@ def _replace_sublist_text(
 class Caption:
     """Live view of an object's ``hp:caption`` — table/figure caption text."""
 
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
+
     def __init__(self, element: ET.Element, section: "HwpxOxmlSection"):
         self.element = element
         self.section = section
@@ -1481,6 +1486,10 @@ class Caption:
 
 class DrawText:
     """Live view of a shape's ``hp:drawText`` — text drawn inside the shape."""
+
+    if not TYPE_CHECKING:  # type checkers keep reporting a name that does not exist
+        __getattr__ = unknown_getattr  # a missing name: say which public name was meant
+        __setattr__ = guarded_setattr  # an assignment to one: warn that the file is not changed
 
     def __init__(self, element: ET.Element, section: "HwpxOxmlSection"):
         self.element = element
