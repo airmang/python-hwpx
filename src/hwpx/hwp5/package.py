@@ -19,6 +19,7 @@ import io
 import re
 import struct
 import zipfile
+import zlib
 from dataclasses import dataclass
 
 from lxml import etree  # type: ignore[reportAttributeAccessIssue]
@@ -555,6 +556,21 @@ def to_hwpx_bytes(files: dict[str, bytes]) -> bytes:
         for name, payload in files.items():
             if name == "mimetype":
                 continue
-            method = zipfile.ZIP_STORED if name.startswith("BinData/") or name == "version.xml" else zipfile.ZIP_DEFLATED
-            zf.writestr(zipfile.ZipInfo(name), payload, compress_type=method)
+            zf.writestr(zipfile.ZipInfo(name), payload, compress_type=_zip_method(name, payload))
     return out.getvalue()
+
+
+def _zip_method(name: str, payload: bytes) -> int:
+    """How a part is stored: ``version.xml`` as it is, a binary part deflated only when that makes it smaller.
+
+    A PNG or JPEG is compressed already and deflating it again gains nothing, so it stays stored. A BMP is
+    not, and storing it left the package twice the size of the ``.hwp`` it came from (#1015).
+    """
+
+    if name == "version.xml":
+        return zipfile.ZIP_STORED
+    if name.startswith("BinData/"):
+        packer = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        packed = len(packer.compress(payload)) + len(packer.flush())
+        return zipfile.ZIP_DEFLATED if packed < len(payload) else zipfile.ZIP_STORED
+    return zipfile.ZIP_DEFLATED
