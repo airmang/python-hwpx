@@ -457,14 +457,50 @@ def _cut_between(paragraph: Any, begin: Any, end: Any) -> None:
                 run.remove(child)
 
 
-def _merge_with_next(paragraph: Any) -> bool:
+def _own_marks(paragraph: Any) -> list[tuple[Any, Any]]:
+    """The change marks in the text of *paragraph* itself, in order, each with its parent: those in
+    its runs and their text, not those of the paragraphs inside its tables and other objects."""
+
+    found: list[tuple[Any, Any]] = []
+    for run in paragraph:
+        if run.tag != f"{_HP}run":
+            continue
+        for child in run:
+            if child.tag in _MARKS:
+                found.append((run, child))
+            elif child.tag == f"{_HP}t":
+                found.extend((child, grand) for grand in child if grand.tag in _MARKS)
+    return found
+
+
+def _end_of(paragraph: Any, begin: Any) -> Any:
+    """The end mark *begin* pairs with, or ``None``. As Hangul 2024 pairs them (measured, #1021):
+    the first end of its kind after it in the same paragraph with the same ``Id``. ``TcId`` plays no
+    part, and a mark without an ``Id`` pairs with nothing."""
+
+    ident = begin.get("Id")
+    if not ident:
+        return None
+    end_tag = f"{_HP}{_MARKS[begin.tag][0]}End"
+    after = False
+    for _, mark in _own_marks(paragraph):
+        if mark is begin:
+            after = True
+        elif after and mark.tag == end_tag and mark.get("Id") == ident:
+            return mark
+    return None
+
+
+def _merge_with_next(paragraph: Any, parent: Any = None) -> bool:
     """Join the paragraph after *paragraph* into it, as removing the break between them
     does: *paragraph* keeps its own shape. A paragraph left with no content gives way
-    to the next instead. Returns whether a paragraph went."""
+    to the next instead. Returns whether a paragraph went. *parent* is the element holding
+    *paragraph*, for trees whose elements do not know it (``xml.etree``)."""
 
-    following = paragraph.getnext()
-    while following is not None and following.tag != f"{_HP}p":
-        following = following.getnext()
+    parent = parent if parent is not None else paragraph.getparent()
+    siblings = list(parent)
+    index = next(i for i, sibling in enumerate(siblings) if sibling is paragraph)
+    following = next((sibling for sibling in siblings[index + 1:] if sibling.tag == f"{_HP}p"), None)
     if following is None:
         return False
     runs = [child for child in paragraph if child.tag == f"{_HP}run"]
@@ -472,13 +508,14 @@ def _merge_with_next(paragraph: Any) -> bool:
         all(child.tag == f"{_HP}t" and not (child.text or "") and not len(child) for child in run) for run in runs
     )
     if empty and not paragraph.findall(f".//{_HP}secPr"):
-        paragraph.getparent().remove(paragraph)
+        parent.remove(paragraph)
         return True
     for cache in [c for c in paragraph if c.tag.rsplit("}", 1)[-1].lower() == "linesegarray"]:
         paragraph.remove(cache)
     for run in [child for child in following if child.tag == f"{_HP}run"]:
+        following.remove(run)
         paragraph.append(run)
-    following.getparent().remove(following)
+    parent.remove(following)
     return True
 
 
@@ -583,9 +620,7 @@ def resolve_tracked_changes(
                 paragraph = paragraph.getparent()
             if paragraph is None:
                 continue
-            end_tag = f"{_HP}{kind}End"
-            ends = [e for e in paragraph.iter(end_tag) if e.get("TcId") == begin.get("TcId")]
-            end = next((e for e in ends if e.get("Id") == begin.get("Id")), ends[0] if ends else None)
+            end = _end_of(paragraph, begin)
             remove_content = (kind == "delete") == accept
             if end is not None and remove_content:
                 _cut_between(paragraph, begin, end)
@@ -598,6 +633,24 @@ def resolve_tracked_changes(
                 if _merge_with_next(paragraph) and paragraph.getparent() is None:
                     paragraph = following
             touched.append(paragraph)
+        # An end whose begin did not pair with it marks nothing; Hangul drops it on opening.
+        # With no selector every end left goes, the ones that name no change too.
+        everything = change is None and author is None
+        strays = [
+            element for element in section.element.iter()
+            if element.tag in (f"{_HP}insertEnd", f"{_HP}deleteEnd")
+            and (everything or (element.get("TcId") or "") in wanted)
+        ]
+        if strays and not everything:
+            paired = set()
+            for paragraph in section.element.iter(f"{_HP}p"):
+                for _, mark in _own_marks(paragraph):
+                    if _MARKS[mark.tag][1] and (end := _end_of(paragraph, mark)) is not None:
+                        paired.add(end)
+            strays = [end for end in strays if end not in paired]
+        for end in strays:
+            _drop_keeping_tail(end)
+            begins = begins or [end]
         for paragraph in touched:
             if paragraph is not None and paragraph.getparent() is not None:
                 _clear_paragraph_layout_cache(paragraph)

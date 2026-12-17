@@ -426,11 +426,33 @@ _TRACK_PARA_SHAPE = 19
 _RANGE_MARKS = frozenset({"markpenBegin", "markpenEnd", "insertBegin", "insertEnd", "deleteBegin", "deleteEnd"})
 
 
+_CHANGE_ENDS = frozenset({"insertEnd", "deleteEnd"})
+
+
+def _change_ends(paragraph: etree._Element) -> Counter[str]:
+    """The end marks of tracked changes in the text of *paragraph* itself (not of the lists inside its
+    tables and other controls), counted by mark id."""
+
+    ends: Counter[str] = Counter()
+    for run in paragraph:
+        if _local(run) != "run":
+            continue
+        for child in run:
+            marks = child if _local(child) == "t" else (child,)
+            ends.update(mark.get("Id", "") for mark in marks if _local(mark) in _CHANGE_ENDS)
+    return ends
+
+
 class _Highlights:
     """Character styles, highlighter (markpen) ranges and tracked insertions
     and deletions of a paragraph list, written as range tags."""
 
-    def __init__(self) -> None:
+    def __init__(self, ends: Counter[str] | None = None) -> None:
+        # How many end marks of each mark id are still to come in the paragraph being written (None: not
+        # counted, every begin opens). A begin with no end of its id after it in its paragraph opens
+        # nothing, as Hangul reads it (measured, #1021): left open it ran to the end of the list, and a
+        # deleteBegin with no end became the deletion of everything after it (#1022).
+        self.ends = ends
         self.styles: list[tuple[int, int, int]] = []  # (start, end, tag) in text order
         self.open: list[tuple[int, int]] = []  # (start, tag), in the order they began
         self.ranges: list[tuple[int, int, int]] = []
@@ -461,11 +483,17 @@ class _Highlights:
                 start, tag = self.open.pop(0)
                 self.ranges.append((start, position, tag))
         elif name in _TRACK_KINDS:
+            if self.ends is not None and (not element.get("Id") or self.ends[element.get("Id", "")] <= 0):
+                return
             self.changes_open[element.get("Id", "")] = (position, _TRACK_KINDS[name] << 24 | (_int(element, "TcId") & 0xFFFFFF))
         else:
+            if self.ends is not None:
+                self.ends[element.get("Id", "")] -= 1
             begun = self.changes_open.pop(element.get("Id", ""), None)
             if begun is not None:
-                self.changes.append((_int(element, "Id"), begun[0], position, begun[1]))
+                # paraend="1": the change takes the paragraph's end character too (take() knows where it is)
+                stop = -1 if element.get("paraend") == "1" else position
+                self.changes.append((_int(element, "Id"), begun[0], stop, begun[1]))
 
     def take(self, end: int) -> list[tuple[int, int, int]]:
         """The ranges of the paragraph ending at *end*; a range still open ends
@@ -481,7 +509,7 @@ class _Highlights:
         self.styles = []
         marks = [(start, stop + 1 if start == stop == end else stop, tag) for start, stop, tag in self.ranges]
         ranges += sorted(marks + [(start, end, tag) for start, tag in self.open], key=lambda r: r[0])
-        changes = [(start, stop, tag) for _, start, stop, tag in self.changes]
+        changes = [(start, end + 1 if stop < 0 else stop, tag) for _, start, stop, tag in self.changes]
         changes += [(start, end, tag) for start, tag in self.changes_open.values()]
         ranges += sorted(changes, key=lambda change: (change[2] >> 24, change[0]))
         self.ranges = []
@@ -565,6 +593,7 @@ class SectionRecords:
         self, element: etree._Element, level: int, highlights: _Highlights | None = None, *, last: bool
     ) -> list[rec.Record]:
         highlights = highlights if highlights is not None else _Highlights()
+        highlights.ends = _change_ends(element)
         units = bytearray()
         shapes: list[tuple[int, int]] = []
         controls: list[list[rec.Record]] = []
