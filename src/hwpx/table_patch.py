@@ -2355,16 +2355,24 @@ _STRUCT_OPS = {
 }
 
 
+def _clone_row_op(t: Any, o: Any, ids: Any, joined: "BorderJoin | None" = None) -> str:
+    return _insert_row_by_clone(
+        t, o["ref_row"], int(o.get("count", 1)), side=str(o.get("side", "below")),
+        blank=bool(o.get("blank", False)), used_ids=ids, joined=joined)
+
+
+def _clone_column_op(t: Any, o: Any, ids: Any, joined: "BorderJoin | None" = None) -> str:
+    return _insert_column_by_clone(
+        t, int(o["ref_col"]), int(o.get("count", 1)), side=str(o.get("side", "right")),
+        blank=bool(o.get("blank", False)), used_ids=ids, joined=joined)
+
+
 #: The ops whose new paragraphs take ids unused in the whole document.
 _CLONE_OPS: dict[str, Callable[..., str]] = {
     "split_cell": lambda t, o, ids: _split_cell(
         t, int(o["row"]), int(o["col"]), rows=int(o.get("rows", 1)), cols=int(o.get("cols", 1)), used_ids=ids),
-    "insert_row_by_clone": lambda t, o, ids, joined=None: _insert_row_by_clone(
-        t, o["ref_row"], int(o.get("count", 1)), side=str(o.get("side", "below")),
-        blank=bool(o.get("blank", False)), used_ids=ids, joined=joined),
-    "insert_column_by_clone": lambda t, o, ids, joined=None: _insert_column_by_clone(
-        t, int(o["ref_col"]), int(o.get("count", 1)), side=str(o.get("side", "right")),
-        blank=bool(o.get("blank", False)), used_ids=ids, joined=joined),
+    "insert_row_by_clone": _clone_row_op,
+    "insert_column_by_clone": _clone_column_op,
     "insert_block_by_clone": lambda t, o, ids: _insert_block_by_clone(
         t, int(o["ref_rows"][0]), int(o["ref_rows"][1]), int(o.get("count", 1)), used_ids=ids),
     "split_cell_vertical": lambda t, o, ids: _split_cell_vertical(
