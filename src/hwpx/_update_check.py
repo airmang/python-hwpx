@@ -6,7 +6,8 @@
 
 지키는 것:
 
-- **import를 막지 않는다.** import는 데몬 스레드 하나를 띄울 뿐이다. 설치된 버전 읽기
+- **import를 막지 않는다.** import는 데몬 스레드 하나를 띄울 뿐이고, 이 모듈도 그 스레드가
+  읽는다(import 경로에 들지 않는다, ``tests/data/import_breadth.json``). 설치된 버전 읽기
   (``importlib.metadata``), 캐시 읽기, PyPI 조회는 그 스레드가 하고, 조회 결과는 캐시에
   적혀 다음 실행부터 쓰인다. 프로세스가 끝날 때 스레드가 아직 돌고 있으면 최대
   :data:`_EXIT_WAIT_SECONDS` 초만 기다린다(조회는 하루에 한 번뿐이다).
@@ -176,6 +177,26 @@ def _run(
             return
         _refresh(path, distribution, entry)
     except Exception:  # noqa: BLE001 - 버전 확인은 어떤 이유로도 사용자의 작업을 깨지 않는다
+        return
+
+
+def check_now(
+    distribution: str,
+    installed: str | Callable[[], str],
+    *,
+    upgrade: str | None = None,
+    stream: TextIO | None = None,
+) -> None:
+    """:func:`notify_if_outdated` 가 하는 일을 부른 스레드에서 한다(``hwpx/__init__`` 의 스레드가 부른다)."""
+    try:
+        if _disabled():
+            return
+        with _lock:
+            if distribution in _notified:
+                return
+            _notified.add(distribution)
+        _run(distribution, installed, upgrade, stream)
+    except Exception:  # noqa: BLE001
         return
 
 
