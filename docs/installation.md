@@ -39,6 +39,27 @@ print("sections:", len(doc.sections))
 PY
 ```
 
+## 새 버전 안내
+
+설치된 python-hwpx가 PyPI 최신 버전보다 뒤처졌으면 `import hwpx` 때 표준 오류에 한 줄이 나옵니다.
+
+```text
+[python-hwpx] 새 버전이 있습니다: 7.4.0 (설치된 버전 7.3.2). 올리기: pip install -U python-hwpx | 이 안내 끄기: HWPX_NO_UPDATE_CHECK=1
+```
+
+이미 깔린 옛 버전으로 일하는 AI 에이전트가 새 버전이 나온 것을 알 수 있게 하려는 것입니다. 이 줄을 보면
+`pip install -U python-hwpx`(uv는 `uv pip install -U python-hwpx`, 프로젝트가 버전을 고정했다면 그 고정을 올리기)로
+올리세요. 주 버전이 바뀌는 경우에는 줄 끝에 이주 안내를 먼저 보라는 말이 붙습니다.
+
+- import를 늦추지 않습니다. PyPI 조회는 뒤에서 하고 결과는 캐시에 적혀 다음 실행부터 쓰입니다.
+- PyPI 공개 JSON(`https://pypi.org/pypi/python-hwpx/json`)을 하루에 한 번만 읽습니다. 그 밖에는 아무것도 보내지
+  않습니다. 오프라인이거나 조회가 실패하면 아무 말도 하지 않고 다음 날 다시 시도합니다.
+- 파이썬 경고가 아니라서 `-W error`나 pytest의 `filterwarnings = error`에 걸리지 않습니다.
+- `HWPX_NO_UPDATE_CHECK=1`로 끕니다. `CI` 환경 변수가 설정된 곳과 개발 설치(버전이 `X.Y.Z` 꼴이 아닌 설치)에서는
+  스스로 꺼집니다.
+- 캐시는 `~/.cache/python-hwpx/update-check.json`(Windows는 `%LOCALAPPDATA%\python-hwpx`)에 있고,
+  `HWPX_UPDATE_CHECK_CACHE_DIR`로 옮길 수 있습니다.
+
 ## PyPI 없이 wheel 파일로 설치
 
 ChatGPT 채팅처럼 PyPI 접근이 막힌 파이썬 환경에서는 GitHub Release에 첨부된

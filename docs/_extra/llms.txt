@@ -8,7 +8,10 @@
 > verified to open in real Hancom Office over a frozen corpus (measured
 > 2026-07-19 — the published corpus metrics page carries the exact
 > measurement stack and date). Install: `pip install python-hwpx` (Python 3.10–3.14, only
-> dependency is lxml). In a sandbox without PyPI access (e.g. a ChatGPT chat),
+> dependency is lxml). An already-installed copy is often old: upgrade with
+> `pip install -U python-hwpx` before starting, and whenever stderr shows the
+> one-line notice `[python-hwpx] 새 버전이 있습니다: X (설치된 버전 Y)` on
+> `import hwpx`. In a sandbox without PyPI access (e.g. a ChatGPT chat),
 > install the wheel the user uploaded from GitHub Releases instead:
 > `pip install /mnt/data/python_hwpx-*.whl` (adjust the upload path to the
 > runtime; if `import lxml` fails, ask for an lxml wheel too). If nothing was

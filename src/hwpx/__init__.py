@@ -546,3 +546,19 @@ __all__ = [
     "validate_package",
     "paragraph_patch",
 ]
+
+
+def _notify_if_outdated() -> None:
+    """설치된 버전이 PyPI 최신보다 뒤처졌으면 표준 오류에 한 줄 알린다(``hwpx._update_check``).
+
+    import를 막지 않고, 하루에 한 번만 조회하며, ``HWPX_NO_UPDATE_CHECK=1``로 끈다.
+    """
+    try:
+        from ._update_check import notify_if_outdated
+
+        notify_if_outdated("python-hwpx", _resolve_version)
+    except Exception:  # noqa: BLE001 - 버전 확인이 import를 깨면 안 된다
+        pass
+
+
+_notify_if_outdated()
