@@ -53,7 +53,9 @@ def test_every_width_the_rules_cover_is_the_one_hangul_saved(font: str) -> None:
         if width != box[0]:
             different.append((script, base_unit, box[0], width))
     assert different == []
-    assert covered == 2868  # of 2,930; the rest keep the estimate, as at 1000 to 1200
+    # Of 2,930; the rest keep the estimate, as at 1000 to 1200. 2,868 before a script three deep and a
+    # space as a script's base were followed (issue 1014).
+    assert covered == 2872
 
 
 def test_heights_and_baselines() -> None:
@@ -66,7 +68,7 @@ def test_heights_and_baselines() -> None:
         heights[measured.height - box[1]] += 1
         baselines[measured.base_line - box[2]] += 1
         assert abs(measured.height - box[1]) <= (9 if "sqrt" in script else 5), (script, font, base_unit, box, measured)
-    assert heights[0] >= 5590 and sum(heights.values()) - heights[0] <= 64
+    assert heights[0] >= 5590 and sum(heights.values()) - heights[0] <= 66
     assert set(baselines) <= {-1, 0, 1}  # the middle of ``lim`` and of a fraction is not known to the unit here
     assert baselines[0] >= 5050
 
@@ -91,6 +93,7 @@ def test_measured_examples(script: str, boxes: tuple[tuple[int, int, int], ...])
 
 
 def test_sizes_between_keep_the_estimate() -> None:
-    for base_unit in (700, 850, 950, 1300, 1600):
+    # 700 and 1600 were measured later (tests/test_equation_issue_1014_973_hancom_2024.py).
+    for base_unit in (750, 850, 950, 1300, 1500):
         assert _stored_width("x + 1", base_unit, "HancomEQN") is None
         assert measure_equation("x + 1", base_unit=base_unit).estimated is False  # still measured by structure

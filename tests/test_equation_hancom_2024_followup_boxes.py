@@ -33,8 +33,7 @@ FONTS = ("HancomEQN", "HYhwpEQ")
 LEFT_TO_THE_ESTIMATE = {
     "limsup abc def",  # the second word was saved 75 narrower than its letters at two sizes
     "limsup a1",  # one word to Hangul, a letter and a digit to the reader
-    "x ^ {x ^ {x ^ {0}}}", "x _ {x _ {x _ {0}}}",  # a script three deep
-}
+}  # a script three deep (``x ^ {x ^ {x ^ {0}}}``) was here until issue 1014
 #: One line in the measurer's eyes, but Hangul saved a higher box: ``lim`` and its kin, a prime, and ``in``
 #: in HYhwpEQ are drawn taller than a line.
 ONE_LINE_BUT_HIGHER = ("lim", "Lim", "'", " in ", "in (")
@@ -93,7 +92,8 @@ def test_extra_sizes_compose_measured_glyphs_only() -> None:
     for script in ("a x", "a ^ {a}", "{a} over {a}", "rm a", "{}"):
         assert _stored_width(script, 2400, "HYhwpEQ") is None
     assert _stored_width("a", 2300, "HYhwpEQ") is None
-    assert _stored_width("a", 2400, "HancomEQN") is None
+    assert _stored_width("a", 2400, "HancomEQN") == 1200  # measured later, for the same issue
+    assert _stored_width("a x", 2400, "HancomEQN") is None
     assert _stored_width("a", 2400, "Batang") is None
 
 

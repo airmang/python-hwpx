@@ -59,7 +59,8 @@ def test_heights_are_the_ones_hangul_saved() -> None:
             # A root sign over something with a script is drawn a little lower than its parts add up to.
             assert abs(measured.height - box[1]) <= (9 if "sqrt" in script else 2), (script, box, measured)
     assert checked >= 8400
-    assert sum(off.values()) <= 76  # of which 28 are a root over a script; the rest are 1 or 2 HWPUNIT
+    # 28 are a root over a script; the rest are 1 or 2 HWPUNIT, 10 of them scripts three deep (issue 1014).
+    assert sum(off.values()) <= 86
 
 
 def test_baselines_are_the_ones_hangul_saved_or_one_below() -> None:
