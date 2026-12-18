@@ -1372,7 +1372,9 @@ _LETTER_WORDS = frozenset({"pm", "mp", "perp"})
 #: Names python-hwpx's reader takes for letters although Hangul draws a sign for them.
 _OTHER_NAMES = frozenset({"line", "diamond", "divide", "nsubset", "nsupset", "rsub", "lsub", "iint", "iiint", "forall"})
 #: What a ``^`` or ``_`` may be attached to.
-_SCRIPT_BASES = frozenset({"ord", "digit", "func", "group", "struct", "lr", "close", "lim", "bigop", "int"})
+#: The deepest script the saved box follows: a script of a script of a script (#1014).
+_DEEPEST_SCRIPT = 3
+_SCRIPT_BASES = frozenset({"ord", "digit", "func", "group", "struct", "lr", "close", "lim", "bigop", "int", "thin"})
 _AS_SPELLED = frozenset({"Lim", "Liminf", "Limsup"})
 
 
@@ -1422,7 +1424,7 @@ _TALL_SIGNS = {
 #: Signs Hangul 2024 on Windows saved in a box higher than a line when the font is HYhwpEQ (1200, 1350 and
 #: 1500 at 1000, 1100 and 1200), while a document saved elsewhere has them one line high
 #: (``equation_prime_keyword.hwpx``): they seem to come from another font. Their height is left alone.
-_BORROWED_SIGNS = frozenset({"'", "prime", "in", "triangle", "ldots"})
+_BORROWED_SIGNS = frozenset({"'", "prime", "\u2033", "in", "triangle", "ldots"})
 _AXIS = 0.361  # a fraction's rule, and the middle of ``lim``, above the baseline, in sizes
 _SUPERSCRIPT = 0.605  # a superscript's baseline below the top of its base, in the script's sizes
 _SUBSCRIPT = 0.15505  # a subscript's baseline below the bottom of its base
@@ -1434,12 +1436,43 @@ def _is_letter(token: str) -> bool:
     return len(token) == 1 and token.isascii() and token.isalpha()
 
 
+_DOUBLE_PRIME = "\u2033"
+#: What Hangul 2024 saved for a double prime alone, by font and size (#1014). It is not two primes wide.
+_DOUBLE_PRIME_WIDTHS: dict[tuple[str, int], int] = {
+    ("HancomEQN", 1000): 450, ("HancomEQN", 1100): 450, ("HancomEQN", 1200): 450,
+    ("HYhwpEQ", 1000): 300, ("HYhwpEQ", 1100): 300, ("HYhwpEQ", 1200): 300,
+}
+
+
+def _with_double_primes(script: str) -> str:
+    """*script* with each two primes written together as the one double prime Hangul draws for them,
+    pairing from the left: three together are a double prime and a prime. Primes set apart by a space
+    stay two, and so do those in quoted text (#1014)."""
+
+    if "''" not in script:
+        return script
+    out: list[str] = []
+    quoted = False
+    index = 0
+    while index < len(script):
+        ch = script[index]
+        if ch == '"':
+            quoted = not quoted
+        elif ch == "'" and not quoted and script.startswith("''", index):
+            out.append(_DOUBLE_PRIME)
+            index += 2
+            continue
+        out.append(ch)
+        index += 1
+    return "".join(out)
+
+
 def _saved_tokens(script: str) -> list[str]:
     """*script* as tokens, with the function names Hangul reads out of letters marked by a leading NUL."""
 
     if "<<" in script or ">>" in script:  # one sign in Hangul, two tokens for the reader
         raise _Unmodelled("<<")
-    tokens = _tokenize(script, _AS_SPELLED)
+    tokens = _tokenize(_with_double_primes(script), _AS_SPELLED)
     out: list[str] = []
     index = 0
     after_word = False  # the token before was a word read as its letters
@@ -1635,6 +1668,8 @@ class _SavedBox:
                 pixels = _HY_LINE_PIXELS[self._bu].get(key)
                 if pixels is not None:
                     return pixels * _PIXEL
+            if level > 2:
+                return None  # no row was measured that small: scaled from the base size (see _width)
             raise _Unmodelled(f"level {level}")
         column = _COLUMN.get(key)
         if column is None or row[column] < 0:
@@ -1754,7 +1789,7 @@ class _SavedBox:
         return row
 
     def _script_argument(self, level: int, depth: int) -> _SavedItem:
-        if level > 2:
+        if level > _DEEPEST_SCRIPT:
             raise _Unmodelled("script")
         token = self._next()
         if token == "{":
@@ -1901,6 +1936,11 @@ class _SavedBox:
             return _SavedItem("comma", self._width(token, level))
         if token in ("'", "prime"):
             return _SavedItem("prime", self._width("'", level))
+        if token == _DOUBLE_PRIME:
+            width = _DOUBLE_PRIME_WIDTHS.get((self._font, self._box_size(level)))
+            if width is None:
+                raise _Unmodelled(token)
+            return _SavedItem("prime", width)
         if token in _SAVED_SIGNS:
             return _SavedItem("sym", self._width(token, level))
         if token.startswith("\x01"):
