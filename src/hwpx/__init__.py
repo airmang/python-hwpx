@@ -546,3 +546,37 @@ __all__ = [
     "validate_package",
     "paragraph_patch",
 ]
+
+
+def _notify_if_outdated() -> None:
+    """설치된 버전이 PyPI 최신보다 뒤처졌으면 표준 오류에 한 줄 알린다(``hwpx._update_check``).
+
+    import를 막지 않고, 하루에 한 번만 조회하며, ``HWPX_NO_UPDATE_CHECK=1``로 끈다. 여기서는 데몬
+    스레드만 띄운다. ``hwpx._update_check``와 ``importlib.metadata``는 그 스레드가 읽으므로 import
+    경로에 들지 않는다. 꺼져 있으면(``CI`` 포함) 스레드도 띄우지 않는다.
+    """
+    try:
+        import os
+
+        off = os.environ.get("HWPX_NO_UPDATE_CHECK", "").strip().casefold() in {"1", "true", "yes", "on"}
+        if off or os.environ.get("CI", "").strip():
+            return
+        import atexit
+        import threading
+
+        def run() -> None:
+            try:
+                from ._update_check import check_now
+
+                check_now("python-hwpx", _resolve_version)
+            except Exception:  # noqa: BLE001 - 버전 확인이 사용자의 작업을 깨면 안 된다
+                pass
+
+        worker = threading.Thread(target=run, name="hwpx-update-check-python-hwpx", daemon=True)
+        worker.start()
+        atexit.register(worker.join, 2.0)
+    except Exception:  # noqa: BLE001 - 버전 확인이 import를 깨면 안 된다
+        pass
+
+
+_notify_if_outdated()

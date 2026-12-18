@@ -856,6 +856,12 @@
       "rationale": "The one rule for a change that is refused: every edit that brings another document's content in (append_document, insert_document, cross-document paragraph copy, range copy and move, object copy and move) takes a checkpoint of the documents it changes and puts it back when anything is raised. XML trees go back onto their own elements, so elements a caller holds stay the document's. Each step used to undo (or not undo) its own work, and a refusal left the work of the steps before it. Document-model behavior only: no workflow, genre or agent policy."
     },
     {
+      "path": "src/hwpx/_update_check.py",
+      "disposition": "core",
+      "approvedBy": "owner-approved stale-version notice (2026-12-18)",
+      "rationale": "Tells whoever runs an installed copy that PyPI has a newer release: one line on standard error, read from a cache that a daemon thread refreshes from PyPI's public JSON at most once a day. An installed copy does not upgrade itself and agents kept working with old versions. It concerns only this distribution's own version (the companion passes its own name and shares the cache file); it never touches a document, fails nothing, is off under CI and with HWPX_NO_UPDATE_CHECK=1, and is loaded off the import path. No workflow, genre or agent policy."
+    },
+    {
       "path": "src/hwpx/_write_guard.py",
       "disposition": "core",
       "approvedBy": "owner-approved structural defect-class work (2026-12-07)",

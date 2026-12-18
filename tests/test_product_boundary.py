@@ -413,7 +413,8 @@ def test_real_tree_gate_runs_from_a_gitless_source_copy(tmp_path: Path) -> None:
     # +1: reading a password-protected package (opc/_decrypt.py).
     # +1: reference mapping shared by object and byte edits (oxml/_reference_text.py).
     # +1: paragraph breaks shared by paragraph and cell edits (oxml/_paragraph_breaks.py).
-    assert report["classifiedFiles"] == 197
+    # +1: the one-line notice that PyPI has a newer release (_update_check.py).
+    assert report["classifiedFiles"] == 198
 
 
 def test_gitless_cli_reproduces_literal_dynamic_import_failure_without_mutating_source(

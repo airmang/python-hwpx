@@ -6,6 +6,12 @@
 
 ### 더함
 
+- 설치된 python-hwpx가 PyPI 최신 버전보다 뒤처졌으면 `import hwpx` 때 표준 오류에 한 줄로 알린다
+  (`[python-hwpx] 새 버전이 있습니다: X (설치된 버전 Y). 올리기: pip install -U python-hwpx`). 이미 깔린 옛 버전으로
+  일하는 에이전트가 새 버전이 나온 것을 알 수 있게 하려는 것이다. import를 늦추지 않는다(조회는 뒤에서 하고 결과는 다음
+  실행부터 쓴다). PyPI 공개 JSON을 하루에 한 번만 읽고 그 밖에는 아무것도 보내지 않으며, 오프라인이면 조용하다.
+  경고가 아니라서 `-W error`에 걸리지 않는다. `HWPX_NO_UPDATE_CHECK=1`로 끄고, `CI`가 설정된 곳에서는 스스로 꺼진다.
+  자세한 내용은 [설치 가이드](docs/installation.md)의 "새 버전 안내"에 있다.
 - `.hwp`를 열 때 변환이 빠뜨린 내용을, 반환값만 보는 코드도 알 수 있게 했다(#1016). `.hwp`는 열 때 HWPX로 변환되고
   저장의 검사는 변환된 문서를 기준으로 하므로, 누락이 있어도 `save(mode="patch", fallback="error")`는 성공하고 `ok`가
   참이다. 이제 `MutationReport`가 문서의 변환 보고서를 싣는다: `conversion_report`(`.hwp`로 열지 않은 문서는 `None`),

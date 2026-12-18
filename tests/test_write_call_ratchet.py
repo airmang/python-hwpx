@@ -62,6 +62,7 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("tools/toc_fidelity.py", "_resolve_toc_rendered_pdf"): TEMPORARY,
     ("quality/save_pipeline.py", "_rollback_stream"): CALLER_STREAM,
     ("quality/save_pipeline.py", "settle_written_stream"): CALLER_STREAM,
+    ("_update_check.py", "_write_entry"): NOT_A_DOCUMENT,
     ("plan/_execute.py", "_Journal.append"): NOT_A_DOCUMENT,
     ("tools/archive_cli.py", "_move_into_place"): NOT_A_DOCUMENT,
     ("tools/archive_cli.py", "_write_pack_metadata"): NOT_A_DOCUMENT,
@@ -160,7 +161,7 @@ def test_a_document_reaches_disk_only_through_the_one_atomic_writer() -> None:
     assert set(ALLOWED.values()) == {WRITER, MEMORY, TEMPORARY, CALLER_STREAM, NOT_A_DOCUMENT}
     # the counts the issue's end condition asks for, said by the test rather than by hand
     counts = {kind: sum(1 for value in ALLOWED.values() if value == kind) for kind in set(ALLOWED.values())}
-    assert counts == {WRITER: 3, MEMORY: 8, TEMPORARY: 3, CALLER_STREAM: 2, NOT_A_DOCUMENT: 9}
+    assert counts == {WRITER: 3, MEMORY: 8, TEMPORARY: 3, CALLER_STREAM: 2, NOT_A_DOCUMENT: 10}
 
 
 def test_memory_writes_write_to_a_buffer() -> None:
