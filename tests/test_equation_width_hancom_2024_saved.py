@@ -119,7 +119,7 @@ def test_another_size_or_font_keeps_the_estimate() -> None:
     assert _stored_width("x + 1", 1100, "Batang") is None
     assert measure_equation("x + 1", base_unit=950).width > 0
     assert _measure("x + 1", 1100, "Batang").width > 0
-    for script in ("matrix {a & b # c & d}", "cases {a # b}", "a # b", "x ^{y ^{z ^{w}}}", "{n} choose {r}"):
+    for script in ("matrix {a & b # c & d}", "cases {a # b}", "a # b", "x ^{y ^{z ^{w ^{v}}}}", "{n} choose {r}"):
         assert _stored_width(script, 1100, "HancomEQN") is None, script
 
 
