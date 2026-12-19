@@ -55,7 +55,7 @@ def test_a_document_this_library_wrote_has_no_findings() -> None:
 def test_the_report_says_which_checks_ran_and_which_did_not() -> None:
     ran = {run.name: run for run in check(_document()).checks}
 
-    assert [name for name, run in ran.items() if run.ran] == ["package", "schema", "references", "table-layout", "pictures"]
+    assert [name for name, run in ran.items() if run.ran] == ["package", "schema", "references", "table-layout", "pictures", "measured-forms"]
     # what no check here looks at is listed, so a pass is not read as more than it is
     assert not ran["hancom-render"].ran and ran["hancom-render"].reason
     assert not ran["content"].ran and ran["content"].reason
@@ -546,3 +546,46 @@ def test_damaged_encrypted_part_with_recomputed_zip_crc(part: str, damage: str) 
     assert not report.ok and not report.complete
     assert any(f.part == part for f in report.at("cannot-open"))
     assert all("password given did not open" not in item.message for item in report.findings)
+
+
+def test_a_border_width_outside_the_list_is_drawn_as_a_hairline() -> None:
+    # Hancom 2024: 0.35, 0.8, 1.1, 1.2 and 1.4 mm are drawn 0.24 pt and saved as 0.1 mm (issue 1026)
+    package = _with_part(_document(), HEADER, r'(<hh:leftBorder type="SOLID" width=")[^"]*"', r'\g<1>0.8 mm"')
+
+    report = check(package)
+    found = [finding for finding in report.findings if finding.code == "border-width-unlisted"]
+
+    assert [finding.level for finding in found] == ["repaired"] and found[0].where["widths"] == ["0.8 mm"]
+    assert report.ok and not check(package, fail_on="repaired").ok
+
+
+def _cell_sized(width: int, margin: int, *, centred: bool = False) -> bytes:
+    document = HwpxDocument.new()
+    table = document.add_table(1, 2)
+    cell = table.cell(0, 0)
+    cell.text = "1"
+    if centred:
+        cell.paragraphs[0].alignment = "CENTER"
+    cell.set_margins(left=margin, right=margin)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    document.close()
+    return _with_part(buffer.getvalue(), SECTION, r'(<hp:cellSz width=")\d+', rf"\g<1>{width}")
+
+
+def test_a_cell_with_no_room_between_its_margins_is_widened_by_hancom() -> None:
+    # Hancom 2024: width 2000 with 1500 + 1500 margins is drawn 3274 wide (issue 1026)
+    report = check(_cell_sized(2000, 1500))
+
+    found = [finding for finding in report.findings if finding.code == "cell-narrower-than-margins"]
+    assert [finding.level for finding in found] == ["repaired"]
+    assert found[0].where["cells"] == 1 and found[0].where["least_room"] == -1000
+    assert "cell-narrower-than-margins" not in dict(_codes(check(_cell_sized(2000, 300))))
+
+
+def test_centred_text_in_a_cell_under_the_least_line_is_a_note() -> None:
+    # Hancom 2024: a line in a cell is never under 1440 wide, so centred text sits right of the middle
+    narrow = dict(_codes(check(_cell_sized(1700, 510, centred=True))))
+    assert narrow.get("cell-centre-shifted") == "note"
+    assert "cell-centre-shifted" not in dict(_codes(check(_cell_sized(1700, 510))))  # not centred
+    assert "cell-centre-shifted" not in dict(_codes(check(_cell_sized(3400, 510, centred=True))))  # 12 mm: no shift

@@ -34,6 +34,8 @@ LAYOUT_ESTIMATE_NAMES = frozenset({
     "TablePlacement", "TableRowPlacement", "TableCellPlacement", "TableCellLinePlacement", "TableCaptionPlacement",
     "ObjectPlacement", "AreaPlacement", "LabelPlacement", "ColumnSeparator", "TabPlacement",
 })
+#: Experimental names added after 7.0 that were never top-level exports.
+ADDED_EXPERIMENTAL_NAMES = frozenset({"keep_together"})
 
 # 4.0~6.x exported these three top-level as experimental; 7.0 made them stable names of
 # hwpx.equation (D26) and keeps them out of the top level.
@@ -246,7 +248,7 @@ def test_experimental_module_reexports_all_experimental_names() -> None:
     experimental = importlib.import_module("hwpx.experimental")
     # 7.0: the equation converters are stable in hwpx.equation and left hwpx.experimental, which
     # names that place (MovedToSubmodule) when they are asked of it.
-    names = EXPERIMENTAL_NAMES | LAYOUT_ESTIMATE_NAMES
+    names = EXPERIMENTAL_NAMES | LAYOUT_ESTIMATE_NAMES | ADDED_EXPERIMENTAL_NAMES
     assert frozenset(experimental.__all__) == names
     for name in names:
         assert hasattr(experimental, name)

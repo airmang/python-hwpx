@@ -24,6 +24,14 @@
    "count": 1,
    "classification": "format-vocabulary",
    "reason": "Hancom's built-in table-of-contents entry style names ('차례 1' / 'TOC 1'): a TOC entry's level is its style's, and a rebuilt entry takes its level's style — format vocabulary."
+  },
+  {
+   "file": "layout/keep_together.py",
+   "qualname": "_NUMBER_BEFORE",
+   "kind": "hangul-regex",
+   "count": 1,
+   "classification": "format-vocabulary",
+   "reason": "The Korean number words (만, 천, 억, 조) that may stand between a figure and its unit, so that keep_together joins '100만 원' as it joins '100 원'. A written convention of Korean documents; it decides no genre, institution or policy and changes no document by itself (issue 1027)."
   }
  ],
  "undetected": [
