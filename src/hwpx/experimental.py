@@ -33,6 +33,7 @@ from .plan import (
     validate_edit_plan,
 )
 from .layout.keep_together import keep_together
+from .layout.tail_lines import TailLineChange, tighten_tail_lines
 from .layout.pages import (
     AreaPlacement,
     ColumnArea,
@@ -57,6 +58,8 @@ from .layout.pages import (
 
 __all__ = [
     "keep_together",
+    "tighten_tail_lines",
+    "TailLineChange",
     "estimate_pages",
     "PageEstimate",
     "EstimatedLine",
