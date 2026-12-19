@@ -808,12 +808,6 @@
       "rationale": "Experimental text helper (re-exported from hwpx.experimental): returns a string with a no-break space inside a date, between a number and its unit and before a citation's year, from rules measured on Hancom 2024 (issue 1027). A pure function of its text; reads and writes no document."
     },
     {
-      "path": "src/hwpx/layout/tail_lines.py",
-      "disposition": "core",
-      "approvedBy": "owner-issue-1027-2026-12-19",
-      "rationale": "Experimental tail-line tightening (re-exported from hwpx.experimental): finds body paragraphs whose estimated last line holds a few characters and narrows their letter spacing until the page estimate has one line fewer, restoring any paragraph that does not lose the line. Uses only the page estimate and Run.letter_spacing; decides no genre or policy (issue 1027)."
-    },
-    {
       "path": "src/hwpx/layout/pages.py",
       "disposition": "core",
       "approvedBy": "owner-page-estimate-2026-09-29",

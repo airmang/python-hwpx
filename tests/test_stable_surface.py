@@ -35,7 +35,7 @@ LAYOUT_ESTIMATE_NAMES = frozenset({
     "ObjectPlacement", "AreaPlacement", "LabelPlacement", "ColumnSeparator", "TabPlacement",
 })
 #: Experimental names added after 7.0 that were never top-level exports.
-ADDED_EXPERIMENTAL_NAMES = frozenset({"keep_together", "tighten_tail_lines", "TailLineChange"})
+ADDED_EXPERIMENTAL_NAMES = frozenset({"keep_together"})
 
 # 4.0~6.x exported these three top-level as experimental; 7.0 made them stable names of
 # hwpx.equation (D26) and keeps them out of the top level.

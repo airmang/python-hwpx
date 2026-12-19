@@ -469,7 +469,6 @@ ERROR_CODES: dict[str, str] = {
     "paragraph-range-into-itself": "글자 범위를 그 범위 안 자리나, 범위가 품은 표 칸·글상자·각주 안으로 옮기려 했다.",
     # -- 표 셀 -----------------------------------------------------------
     "cell-margin-value": "셀 여백 값이 0 이상 2**31 미만의 int(HWPUNIT)가 아니다(bool 도 거부).",
-    "tail-lines-argument": "tighten_tail_lines의 max_tail_chars가 1 이상의 int가 아니거나 max_tighten이 1~10의 int가 아니다.",
     "cell-border-edit-unsupported": "셀 테두리 편집 대상 스타일이 없거나 모호하거나 네 변이 온전하지 않다(또는 색·선 종류가 잘못됐다).",
     "table-cell-span-invalid": "읽은 표 칸의 병합 값(hp:cellSpan 의 rowSpan·colSpan)이 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다.",
     "table-cell-address-invalid": "읽은 표 칸의 주소(hp:cellAddr 의 rowAddr·colAddr)가 수가 아니다(파일이 손상됐다). int() 가 낸 ValueError 그대로이고 code·suggestion 만 달았다.",
