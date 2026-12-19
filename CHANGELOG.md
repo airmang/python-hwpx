@@ -6,6 +6,18 @@
 
 ### 더함
 
+- `hwpx-check`(`hwpx.tools.check.check`)에 한/글 2024에서 잰 세 가지를 더했다(#1026). 통과 기준(`content-loss` 이상에서
+  실패)에는 걸리지 않는다. `border-width-unlisted`(`repaired`): OWPML 목록에 없는 칸 테두리 굵기(0.35, 0.8, 1.1,
+  1.2, 1.4 mm로 쟀다)는 0.1 mm 선으로 그려지고 `0.1 mm`로 다시 저장된다. `cell-narrower-than-margins`(`repaired`):
+  좌우 칸 여백을 빼고 1 mm도 남지 않는 칸은 한/글이 넓히고 표도 함께 넓어진다(너비 2000, 여백 1500 + 1500인 칸이
+  3274로 그려져 표가 본문 끝선을 4.43 mm 넘었다). `cell-centre-shifted`(`note`): 좌우 여백을 뺀 너비가 5.08 mm 미만인
+  칸의 가운데 정렬 글자는 칸 가운데보다 오른쪽에 그려진다(여백 1.8 mm인 6 mm 칸에서 1.35 mm). 표 하나에 항목 하나로
+  알리고 `where.cells`가 칸 수다. `report.checks`에 `measured-forms`가 생겼다.
+- `hwpx.experimental.keep_together(text)`: 날짜(`2026. 12. 31.`), 수와 단위(`100만 원`, `18 명`), 인용의 연도
+  (`(Kim, 2026)`) 안의 빈칸을 묶음 빈칸(U+00A0)으로 바꾼 글을 돌려준다(#1027). 문서는 건드리지 않는다.
+  `paragraph.add_run(keep_together(text), expand_special_characters=True)`로 써야 `hp:nbSpace`가 되어 일반 빈칸과 같은
+  폭으로 그려진다. 한/글 2024에서 쟀다: 어절 단위로 줄을 나누는 문단(새 문서의 기본)에서는 그 자리에서 줄이 나뉘지
+  않고, 글자 단위 문단에서는 효과가 없다. 양쪽 정렬 줄에서는 묶음 빈칸이 늘어나지 않아 남은 빈칸이 더 벌어진다.
 - 설치된 python-hwpx가 PyPI 최신 버전보다 뒤처졌으면 `import hwpx` 때 표준 오류에 한 줄로 알린다
   (`[python-hwpx] 새 버전이 있습니다: X (설치된 버전 Y). 올리기: pip install -U python-hwpx`). 이미 깔린 옛 버전으로
   일하는 에이전트가 새 버전이 나온 것을 알 수 있게 하려는 것이다. import를 늦추지 않는다(조회는 뒤에서 하고 결과는 다음

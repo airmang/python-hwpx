@@ -32,6 +32,7 @@ from .plan import (
     apply_edit_plan,
     validate_edit_plan,
 )
+from .layout.keep_together import keep_together
 from .layout.pages import (
     AreaPlacement,
     ColumnArea,
@@ -55,6 +56,7 @@ from .layout.pages import (
 )
 
 __all__ = [
+    "keep_together",
     "estimate_pages",
     "PageEstimate",
     "EstimatedLine",

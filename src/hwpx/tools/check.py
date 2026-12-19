@@ -348,6 +348,110 @@ def _picture_findings(data: bytes) -> list[CheckFinding]:
     return findings
 
 
+#: The border widths Hancom keeps (OWPML's list).  Hancom 2024 draws a cell border of any other width
+#: measured (0.35, 0.8, 1.1, 1.2 and 1.4 mm) as a 0.1 mm line and saves it as ``0.1 mm``; the listed
+#: 0.3, 0.4, 0.7, 1.0 and 1.5 mm are drawn at their width and kept.
+_BORDER_WIDTHS = frozenset({
+    "0.1", "0.12", "0.15", "0.2", "0.25", "0.3", "0.4", "0.5", "0.6", "0.7", "1.0", "1.5", "2.0", "3.0", "4.0", "5.0",
+})
+#: A cell narrower than its left and right margins and this much more (HWPUNIT, 1 mm) is widened by
+#: Hancom 2024: a 2000 wide cell with 1500 + 1500 margins is drawn 3274 wide and its table ends
+#: 4.43 mm past the text's right edge; margins equal to the width put it 0.9 mm past.
+_CELL_ROOM = 283
+#: The narrowest line Hancom 2024 lays out in a cell (HWPUNIT, 5.08 mm): in a cell whose width less
+#: its margins is under this, the saved line is still this wide, so centred text sits right of the
+#: cell's middle (1.35 mm in a 6 mm cell with 1.8 mm margins, 1.85 mm in a 5 mm one, past the
+#: cell's right line).
+_LEAST_LINE = 1440
+
+
+def _int(node: Any, name: str) -> int:
+    try:
+        return int(node.get(name, "0"))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _form_findings(data: bytes) -> list[CheckFinding]:
+    """Forms Hancom 2024 was measured to draw other than they are written, all of the content shown.
+
+    ``border-width-unlisted`` (repaired): a cell border whose width is not in OWPML's list is drawn
+    as a 0.1 mm line.  ``cell-narrower-than-margins`` (repaired): a cell with no room between its
+    left and right margins is widened, and its table with it.  ``cell-centre-shifted`` (note):
+    centred text in a cell with under 5.08 mm between its margins sits right of the middle.  One
+    finding for a table, with the number of its cells.
+    """
+
+    from ..opc.security import ArchiveReader, parse_xml_stdlib
+    from ..oxml.namespaces import HH, HP
+
+    findings: list[CheckFinding] = []
+    with ArchiveReader(data) as archive:
+        names = sorted(name for name in archive.names()
+                       if name.startswith("Contents/") and name.endswith(".xml"))
+        centred: set[str] = set()
+        for name in names:
+            root = parse_xml_stdlib(archive.read(name), part_name=name)
+            for fill in root.iter(HH + "borderFill"):
+                widths = sorted({
+                    width for side in ("leftBorder", "rightBorder", "topBorder", "bottomBorder")
+                    for border in fill.findall(HH + side)
+                    if border.get("type", "NONE") != "NONE"
+                    and (width := (border.get("width") or "").strip())
+                    and width.removesuffix("mm").strip() not in _BORDER_WIDTHS
+                })
+                if widths:
+                    findings.append(CheckFinding(
+                        code="border-width-unlisted", level="repaired", part=name,
+                        message=f"border fill {fill.get('id')} has a border {', '.join(widths)} wide, which is not "
+                                "one of OWPML's widths; Hancom draws it as a 0.1 mm line",
+                        where={"borderFill": fill.get("id"), "widths": widths},
+                    ))
+            for para in root.iter(HH + "paraPr"):
+                align = para.find(HH + "align")
+                if align is not None and align.get("horizontal") == "CENTER" and para.get("id") is not None:
+                    centred.add(para.get("id"))
+        for name in names:
+            root = parse_xml_stdlib(archive.read(name), part_name=name)
+            for table in root.iter(HP + "tbl"):
+                inner = table.find(HP + "inMargin")
+                squeezed: list[int] = []
+                shifted: list[int] = []
+                for row in table.findall(HP + "tr"):
+                    for cell in row.findall(HP + "tc"):
+                        size = cell.find(HP + "cellSz")
+                        if size is None or size.get("width") is None:
+                            continue
+                        own = cell.find(HP + "cellMargin")
+                        margin = own if cell.get("hasMargin") == "1" and own is not None else inner
+                        room = _int(size, "width")
+                        if margin is not None:
+                            room -= _int(margin, "left") + _int(margin, "right")
+                        if room < _CELL_ROOM:
+                            squeezed.append(room)
+                        elif room < _LEAST_LINE and (texts := cell.find(HP + "subList")) is not None and any(
+                            para.get("paraPrIDRef") in centred and any((text.text or "").strip() for text in para.iter(HP + "t"))
+                            for para in texts.findall(HP + "p")
+                        ):
+                            shifted.append(room)
+                where = {"table": table.get("id")}
+                if squeezed:
+                    findings.append(CheckFinding(
+                        code="cell-narrower-than-margins", level="repaired", part=name,
+                        message=f"table {table.get('id')}: {len(squeezed)} cell(s) have less than 1 mm between their "
+                                "left and right margins; Hancom widens them and the table with them",
+                        where={**where, "cells": len(squeezed), "least_room": min(squeezed)},
+                    ))
+                if shifted:
+                    findings.append(CheckFinding(
+                        code="cell-centre-shifted", level="note", part=name,
+                        message=f"table {table.get('id')}: {len(shifted)} cell(s) with centred text have under 5.08 mm "
+                                "between their margins; Hancom draws the text right of the cell's middle",
+                        where={**where, "cells": len(shifted), "least_room": min(shifted)},
+                    ))
+    return findings
+
+
 def _read(source: str | Path | bytes | BinaryIO) -> bytes:
     if isinstance(source, (bytes, bytearray)):
         return bytes(source)
@@ -488,7 +592,7 @@ def check(
         elif not any(finding.level == "cannot-open" for finding in findings):
             findings.append(_unreadable(exc))
         reason = "the document is past this library's reading limits" if limited else "the document could not be opened"
-        runs.extend(CheckRun(name, False, reason) for name in ("schema", "references", "table-layout", "pictures"))
+        runs.extend(CheckRun(name, False, reason) for name in ("schema", "references", "table-layout", "pictures", "measured-forms"))
     if document is not None:
         try:
             run("schema", _document_findings, document)
@@ -497,6 +601,7 @@ def check(
             document.close()
         run("table-layout", _table_findings, data)
         run("pictures", _picture_findings, data)
+        run("measured-forms", _form_findings, data)
 
     unique = list(dict.fromkeys(_finding_key(finding) for finding in findings))
     by_key = {_finding_key(finding): finding for finding in reversed(findings)}
@@ -535,7 +640,7 @@ def _encrypted_report(
     findings.append(CheckFinding(code=code, level="note", message=message))
     runs.extend(
         CheckRun(name, False, "the document is encrypted")
-        for name in ("schema", "references", "table-layout", "pictures")
+        for name in ("schema", "references", "table-layout", "pictures", "measured-forms")
     )
     ordered = sorted(findings, key=lambda finding: _RANK[finding.level])
     return CheckReport(findings=tuple(ordered), fail_on=fail_on, checks=(*runs, *_NEVER_RUN))
