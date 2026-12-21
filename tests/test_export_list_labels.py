@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
+import pytest
+
 from hwpx.document import HwpxDocument
 from hwpx.tools.exporter import _ListLabels, export_text
 
@@ -47,13 +49,53 @@ def test_numbered_paragraphs_count_up() -> None:
     assert export_text(_numbered(3), list_labels=True).split("\n") == ["1. 항목1", "2. 항목2", "3. 항목3"]
 
 
-def test_a_numbering_that_starts_at_zero_counts_from_zero() -> None:
+def test_a_numbering_that_starts_at_zero_counts_from_one() -> None:
     document = HwpxDocument.new(empty_first_line=True)
     for index in range(3):
         document.add_paragraph(f"항목{index}")
     document.styles.apply_list_format(paragraphs=[1, 2, 3], kind="number", start=0)
 
-    assert export_text(document, list_labels=True).split("\n") == ["0. 항목0", "1. 항목1", "2. 항목2"]
+    assert export_text(document, list_labels=True).split("\n") == ["1. 항목0", "2. 항목1", "3. 항목2"]
+
+
+@pytest.mark.parametrize(
+    ("numbering_start", "head_start", "expected"),
+    [  # what Hancom 2024 (13.0.0.653) draws for each pair, level 1 (#1035)
+        ("0", "0", ["1.", "2.", "3."]),
+        ("5", "5", ["5.", "6.", "7."]),
+        ("0", "5", ["5.", "6.", "7."]),
+        ("5", "0", ["5.", "6.", "7."]),
+        ("1", "0", ["1.", "2.", "3."]),
+        ("0", "1", ["1.", "2.", "3."]),
+        ("3", "7", ["7.", "8.", "9."]),
+        ("7", "3", ["3.", "4.", "5."]),
+        ("5", None, ["5.", "6.", "7."]),
+        (None, None, ["1.", "2.", "3."]),
+    ],
+)
+def test_level_one_starts_at_its_start_then_the_numbering_start_then_one(
+    numbering_start: str | None, head_start: str | None, expected: list[str]
+) -> None:
+    header = _header({1: ("^1.", "DIGIT")})
+    numbering = header.find(f"{HH}numbering")
+    head = numbering.find(f"{HH}paraHead")
+    for element, value in ((numbering, numbering_start), (head, head_start)):
+        element.attrib.pop("start", None)
+        if value is not None:
+            element.set("start", value)
+    labels = _ListLabels(header)
+
+    assert [labels.label(ET.Element(f"{HP}p", {"paraPrIDRef": "1"})) for _ in range(3)] == expected
+
+
+def test_a_deeper_level_that_starts_at_zero_does_not_take_the_numbering_start() -> None:
+    header = _header({1: ("^1.", "DIGIT"), 2: ("^2)", "DIGIT")})
+    numbering = header.find(f"{HH}numbering")
+    numbering.set("start", "5")
+    numbering.findall(f"{HH}paraHead")[1].set("start", "0")
+    labels = _ListLabels(header)
+
+    assert [labels.label(ET.Element(f"{HP}p", {"paraPrIDRef": str(level)})) for level in (1, 2, 2)] == ["1.", "1)", "2)"]
 
 
 def test_a_deeper_level_restarts_under_each_higher_one() -> None:
