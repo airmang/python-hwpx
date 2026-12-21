@@ -129,7 +129,8 @@ class _ListLabels:
     """Hancom's labels of numbered, outline and bullet paragraphs, counted in reading order.
 
     Each numbering keeps one counter per level. A paragraph at level L counts level L up
-    (from the level's ``start``) and resets the deeper levels; levels skipped on the way
+    (from the level's ``start``; a start of 0 or none is 1, and level 1 then takes the
+    numbering's own ``start`` when that is not 0) and resets the deeper levels; levels skipped on the way
     down count at their start value. The label is the level's ``hh:paraHead`` text with
     ``^k`` replaced by level k's counter in level k's number format, and ``^N`` by the
     counters of levels 1 to L in digits, each followed by a dot (``1.2.``). A numbering
@@ -151,7 +152,10 @@ class _ListLabels:
             heads = self._numberings.setdefault(numbering.get("id") or "", {})
             for head in numbering.iter(f"{_HH}paraHead"):
                 level = _int_attribute(head, "level") or 1
-                heads[level] = (head.text or "", head.get("numFormat") or "DIGIT", _int_attribute(head, "start") or 1)
+                # Hancom never draws a list from 0: a level whose start is 0 or missing starts at 1,
+                # and level 1 at the numbering's own start when that is not 0.
+                start = _int_attribute(head, "start") or (_int_attribute(numbering, "start") if level == 1 else 0) or 1
+                heads[level] = (head.text or "", head.get("numFormat") or "DIGIT", start)
         for bullet in header.iter(f"{_HH}bullet"):
             self._bullets[bullet.get("id") or ""] = bullet.get("char") or ""
         for para_pr in header.iter(f"{_HH}paraPr"):
