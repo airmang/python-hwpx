@@ -13,6 +13,7 @@ import pytest
 
 from hwpx import HwpxDocument
 from hwpx.body_patch import apply_body_ops
+from hwpx.errors import HwpxError
 from hwpx.patch import paragraph_patch
 
 
@@ -121,6 +122,17 @@ def test_a_lone_carriage_return_in_a_hancom_cell_writes_what_a_newline_writes() 
     assert written("가\r\n나") == newline
     assert "가<hp:lineBreak/>나" in _text_nodes(newline)
     assert HwpxDocument.open(newline).tables.all[0].cell(0, 0).text == "가\n나"
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
+def test_a_cell_whose_field_cannot_be_split_refuses_each_line_break_form(line_break: str) -> None:
+    # A field runs across this Hancom-saved cell, so its text cannot be split into paragraphs. A lone "\r"
+    # used to be dropped before the split, and the call went through with the two lines joined.
+    document = HwpxDocument.open(_HANCOM_TABLE.with_name("form_fields_spanning_after.hwpx").read_bytes())
+    cell = document.tables.all[0].cell(0, 0)
+    with pytest.raises(HwpxError) as refused:
+        cell.set_text(f"가{line_break}나", split_paragraphs=True)
+    assert refused.value.code == "ref-text-range-unsupported"
 
 
 def _doc_bytes() -> bytes:
