@@ -10,7 +10,10 @@ from __future__ import annotations
 import io
 from zipfile import ZipFile
 
+import pytest
+
 from hwpx import HwpxDocument
+from hwpx.tools.check import check
 from hwpx.tools.text_extractor import AnnotationOptions, TextExtractor
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
@@ -104,3 +107,51 @@ def test_hancom_bookmark_link_reads_back_as_hash_name() -> None:
     doc = HwpxDocument.new()
     _hancom_link(doc, {"Prop": "0", "Command": "?책갈피1;0;0;0;", "Category": "HWPHYPERLINK_TYPE_HWP"})
     assert doc.paragraphs[-1].hyperlinks[0].url == "#책갈피1"
+
+
+# #1034: Hancom 2024 (13.0.0.653) jumps to these bookmarks only from these
+# Commands; ``?a|b`` goes to ``a`` (``|`` starts the tool tip), ``?#x`` is an
+# outline target and ``?a;b`` ends the target at ``a``.
+_MEASURED_BOOKMARK_COMMANDS = [
+    ("plain", "?plain;0;0;0;"),
+    ("a\\b", "?a\\\\b;0;0;0;"),
+    ("a|b", "?a\\|b;0;0;0;"),
+    ("#x", "?\\#x;0;0;0;"),
+    ("a:b", "?a\\:b;0;0;0;"),
+    ("a;b", "?a\\;b;0;0;0;"),
+]
+
+
+@pytest.mark.parametrize(("name", "command"), _MEASURED_BOOKMARK_COMMANDS)
+def test_bookmark_link_writes_the_command_hancom_follows_and_reads_it_back(name: str, command: str) -> None:
+    doc = HwpxDocument.new()
+    doc.refs.add_bookmark(name, paragraph=doc.add_paragraph("target"))
+    link = doc.refs.add_hyperlink("#" + name, "go")
+    assert _params(_field_begin(doc.paragraphs[-1]))["Command"] == command
+    assert link.url == "#" + name
+    reopened = HwpxDocument.open(doc.to_bytes())
+    assert reopened.paragraphs[-1].hyperlinks[0].url == "#" + name
+    assert "reference-target-missing" not in {f.code for f in check(doc.to_bytes()).findings}
+
+
+@pytest.mark.parametrize(("command", "url"), [
+    ("?a\\\\b;0;0;0;", "#a\\b"),
+    ("?a\\b;0;0;0;", "#a\\b"),  # Hancom also reaches ``a\b`` from this: ``\b`` is no escape
+    ("?a\\|b;0;0;0;", "#a|b"),
+    ("?a|b;0;0;0;", "#a"),
+    ("?\\#x;0;0;0;", "##x"),
+    ("?#x;0;0;0;", "?#x"),
+    ("C\\:\\docs\\a.pdf;1;0;0;", "C:\\docs\\a.pdf"),
+])
+def test_hancom_bookmark_commands_read_as_hancom_follows_them(command: str, url: str) -> None:
+    doc = HwpxDocument.new()
+    _hancom_link(doc, {"Prop": "0", "Command": command, "Category": "HWPHYPERLINK_TYPE_HWP"})
+    assert doc.paragraphs[-1].hyperlinks[0].url == url
+
+
+def test_web_link_escapes_backslash_and_bar_in_its_command() -> None:
+    doc = HwpxDocument.new()
+    doc.refs.add_hyperlink("https://example.com/a|b\\c", "링크")
+    params = _params(_field_begin(doc.paragraphs[-1]))
+    assert params["Command"] == "https\\://example.com/a\\|b\\\\c;1;0;0;"
+    assert params["Path"] == "https://example.com/a|b\\c"
