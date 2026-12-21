@@ -347,35 +347,49 @@ _HYPERLINK_JUMP = {
 }
 
 
-def _split_escaped(command: str) -> list[str]:
-    """Split on ``;`` that is not backslash-escaped, and unescape each part."""
+def _split_escaped(command: str) -> tuple[list[str], int | None]:
+    """Split on ``;`` that is not backslash-escaped, and unescape each part.
+
+    Also returns where, in the unescaped first part, its first unescaped ``|``
+    (the tool tip separator) was, or ``None``; an escaped ``\\|`` is text.
+    """
 
     parts: list[str] = []
     current: list[str] = []
+    bar: int | None = None
     escaped = False
     for char in command:
         if escaped:
-            current.append(char)
+            # only the escapable characters lose their backslash (#1034)
+            current.append(char if char in ":?;#|\\" else "\\" + char)
             escaped = False
         elif char == "\\":
             escaped = True
         elif char == ";":
             parts.append("".join(current))
             current = []
+        elif char == "|" and not parts and bar is None:
+            bar = len(current)
+            current.append(char)
         else:
             current.append(char)
+    if escaped:
+        current.append("\\")
     parts.append("".join(current))
-    return parts
+    return parts, bar
 
 
 def _hyperlink_parameters(command: str) -> list[tuple[str, str, str]]:
     """``Path``, ``Category``, ``TargetType``, ``DocOpenType`` and ``ToolTip``
     of a hyperlink command ``target|tooltip;kind;target type;open type;``."""
 
-    parts = _split_escaped(command) if command else [""]
+    parts, bar_at = _split_escaped(command) if command else ([""], None)
     fields = parts[1:] + ["", "", ""]
     kind = int(fields[0]) if fields[0].isdigit() else 0
-    path, bar, tooltip = parts[0].partition("|")
+    if bar_at is None:
+        path, bar, tooltip = parts[0], "", ""
+    else:
+        path, bar, tooltip = parts[0][:bar_at], "|", parts[0][bar_at + 1 :]
     params: list[tuple[str, str, str]] = []
     if kind in (1, 2):
         params.append(("stringParam", "Path", path))

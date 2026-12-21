@@ -4,8 +4,8 @@
 Hancom keeps a link's target in the field's ``hp:parameters``, not in
 ``@name`` (which its own links leave empty):
 
-* ``Command`` holds the target, with ``:``, ``?``, ``;`` and ``#`` escaped by
-  a backslash, followed by a tail that names
+* ``Command`` holds the target, with ``:``, ``?``, ``;``, ``#``, ``|`` and
+  ``\\`` escaped by a backslash, followed by a tail that names
   the kind: ``;1;0;0;`` for a web address, ``;2;0;0`` for ``mailto:``,
   ``;0;0;0;`` for a bookmark written ``?<bookmark name>``. A ``|`` separates
   an optional tool tip before the tail.
@@ -29,13 +29,32 @@ from .namespaces import HH, HP, tag_local_name
 #: The ``fieldid`` Hancom gives every hyperlink field (control id ``%hlk``).
 HYPERLINK_FIELD_ID = "627600491"
 
-_ESCAPED = ":?;#"
+#: Characters a backslash escapes in ``Command``. Hancom 2024 jumps to the
+#: bookmark ``a|b`` only from ``?a\|b`` (a bare ``|`` starts the tool tip) and
+#: reads ``?a\\b`` as ``a\b`` (#1034, measured 2026-12-21).
+_ESCAPED = ":?;#|\\"
 _COMMAND_TAIL = re.compile(r";\d+;\d+;\d+;?$")
-_ESCAPE = re.compile(r"\\(.)")
+# A backslash before any other character is text: Hancom 2024 reaches the
+# bookmark ``a\b`` from ``?a\b`` as well, and ``C\:\docs`` names ``C:\docs``.
+_ESCAPE = re.compile(r"\\([:?;#|\\])")
 
 
 def _escape(text: str) -> str:
     return "".join("\\" + ch if ch in _ESCAPED else ch for ch in text)
+
+
+def _cut_tool_tip(command: str) -> str:
+    """*command* up to its first ``|`` that no backslash escapes."""
+
+    escaped = False
+    for index, char in enumerate(command):
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == "|":
+            return command[:index]
+    return command
 
 
 def hyperlink_parameters(url: str) -> list[tuple[str, str, str]]:
@@ -84,11 +103,12 @@ def hyperlink_target(field_begin: Any) -> str:
             if name == "Command" and param.text:
                 command = param.text
     if command:
-        head = _COMMAND_TAIL.sub("", command).split("|", 1)[0]
-        head = _ESCAPE.sub(r"\1", head)
+        head = _cut_tool_tip(_COMMAND_TAIL.sub("", command))
+        # ``?#`` (an outline target) is told apart before unescaping, so the
+        # bookmark ``#x`` written ``?\#x`` stays a bookmark.
         if head.startswith("?") and not head.startswith("?#"):
-            return "#" + head[1:]
-        return head
+            return "#" + _ESCAPE.sub(r"\1", head[1:])
+        return _ESCAPE.sub(r"\1", head)
     return field_begin.get("name", "") or ""
 
 
