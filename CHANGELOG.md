@@ -104,14 +104,9 @@
 
 ### 고침
 
-- 칸에 쓴 글의 줄을 `"\r"` 하나로 나누면 줄바꿈이 사라져 두 줄이 붙던 것을 고쳤다(#1038). `cell.text =`,
-  `cell.set_text(...)`, `table.set_cell_text(...)`가 이제 `"\n"`·`"\r\n"`과 똑같이 `hp:lineBreak`로 쓰고,
-  `split_paragraphs=True`면 그 자리에서 문단을 나눈다. 필드나 하이퍼링크가 든 문단의 `paragraph.text =`도 같은 까닭으로
-  줄이 붙었고 함께 고쳤다. #516이 모든 글 쓰기 경로에 약속한 동작이다. **저장 결과가 달라지는 입력이 있다**: `"\r"`만으로
-  줄을 나눈 값을 이 경로로 쓰던 코드는 전에는 한 줄로 붙은 글을, 이제는 줄이 나뉜 글을 저장한다. `"\r"`이 없는 값과
-  `"\r\n"`을 쓰던 코드의 결과는 그대로다(한/글 저장본 87개의 칸에 쓴 1,305번이 고치기 전과 바이트가 같다).
-  필드가 걸쳐 있어 문단으로 나눌 수 없는 칸에 `split_paragraphs=True`로 쓰는 호출은 `"\n"`일 때처럼 `"\r"`일 때도
-  `ref-text-range-unsupported`로 거부한다(전에는 줄을 붙여 저장했다).
+- 칸의 글(`cell.text`·`cell.set_text`·`table.set_cell_text`)과 필드·하이퍼링크가 든 문단의 `paragraph.text`에 쓴 `"\r"` 하나를
+  `"\n"`처럼 줄바꿈으로 쓴다(#1038). 전에는 지워져 두 줄이 붙었으므로 **`"\r"`만으로 줄을 나눈 값은 저장 결과가 달라진다**.
+  필드가 걸친 칸에 `split_paragraphs=True`로 쓰면 `"\n"`일 때와 같이 거부한다(`ref-text-range-unsupported`).
 - `export_text(list_labels=True)`·`doc.text.plain(list_labels=True)`: 1수준 시작 번호(`hh:paraHead@start`)가 0이거나 없는
   번호 문단을 번호 정의의 시작 번호(`hh:numbering@start`)부터 센다(#1035). 전에는 늘 1부터 셌다. 한/글 2024는 수준의
   시작 번호가 0이 아니면 그 값, 0이거나 없으면 번호 정의의 시작 번호, 둘 다 0이면 1부터 그린다(0부터 그리지 않는다).
