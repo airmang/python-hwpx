@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [7.4.0] - 2026-12-21
+
 ### 더함
 
 - `hwpx-check`(`hwpx.tools.check.check`)에 한/글 2024에서 잰 세 가지를 더했다(#1026). 통과 기준(`content-loss` 이상에서
