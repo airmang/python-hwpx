@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Heewon Chae ([@heeoneie](https://github.com/heeoneie)) — `export_text(list_labels=True)`가 시작 번호 0을 읽는 자리의 결함 제보와 수정안·회귀 테스트 (#1035, #1036, #1037로 반영).
 - Aleteria031 ([@Aleteria031](https://github.com/Aleteria031)) — `doc.text.plain(tracked_deletions="drop")`이 짝 없는 `hp:deleteBegin` 뒤 글을 섹션 끝까지 지우던 문제의 재현·수정과 회귀 테스트 (#1018, #1019).
 - kyu7002 ([@kyu7002](https://github.com/kyu7002)) — 한/글 2022 COM 실측에 바탕한 수식·검증기·줄 배치 제보, 영수증의 열기 안전 판정과 COM 검증 스크립트 수정안 (#946, #948, #979로 반영), 수식이 섞인 문단의 `paragraph.text` 문서·회귀 테스트 (#1004), 수식 크기 계산의 한/글 2022 대조 검토 (#998).
 - Homer ([@kilomanyo](https://github.com/kilomanyo)) — EqEdit `triangle`/`TRIANGLE` 토큰 인식과 미리보기 MathML의 연산자 역할 보존, 식별자 분리 음성 테스트 (#93).
