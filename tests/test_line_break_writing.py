@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -55,15 +56,71 @@ def test_add_run_writes_a_line_break_as_an_element() -> None:
     assert "앞<hp:lineBreak/>뒤" in _text_nodes(data)
 
 
-def test_cell_text_writes_a_line_break_as_an_element() -> None:
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
+def test_cell_text_writes_a_line_break_as_an_element(line_break: str) -> None:
     doc = HwpxDocument.new(empty_first_line=True)
     table = doc.add_table(1, 1)
-    table.cell(0, 0).text = "칸\n둘"
+    table.cell(0, 0).text = f"칸{line_break}둘"
     data = doc.to_bytes()
 
     _assert_no_raw_break(data)
     assert "칸<hp:lineBreak/>둘" in _text_nodes(data)
     assert HwpxDocument.open(data).tables.all[0].cell(0, 0).text == "칸\n둘"
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
+def test_set_cell_text_writes_a_line_break_as_an_element(line_break: str) -> None:
+    doc = HwpxDocument.new(empty_first_line=True)
+    table = doc.add_table(1, 1)
+    table.set_cell_text(0, 0, f"칸{line_break}둘")
+
+    assert table.cell(0, 0).text == "칸\n둘"
+    assert "칸<hp:lineBreak/>둘" in _text_nodes(doc.to_bytes())
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
+def test_a_cell_split_into_paragraphs_starts_one_at_each_line_break(line_break: str) -> None:
+    doc = HwpxDocument.new(empty_first_line=True)
+    cell = doc.add_table(1, 1).cell(0, 0)
+    cell.set_text(f"칸{line_break}둘", split_paragraphs=True)
+
+    assert [paragraph.text for paragraph in cell.paragraphs] == ["칸", "둘"]
+    _assert_no_raw_break(doc.to_bytes())
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
+def test_a_paragraph_holding_a_link_writes_a_line_break_as_an_element(line_break: str) -> None:
+    # The text of a paragraph that holds a field goes through the same cleaning as a cell's.
+    doc = HwpxDocument.new(empty_first_line=True)
+    paragraph = doc.add_paragraph("앞 ")
+    paragraph.add_hyperlink("https://example.com", "링크")
+    paragraph.text = f"가{line_break}나 링크"
+    data = doc.to_bytes()
+
+    _assert_no_raw_break(data)
+    reopened = HwpxDocument.open(data).paragraphs[1]
+    assert reopened.text == "가\n나 링크"
+    assert len(reopened.element.findall(".//{*}fieldBegin")) == 1
+
+
+_HANCOM_TABLE = Path(__file__).parent / "fixtures" / "hancom_saved" / "pages_cell_column_settings.hwpx"
+
+
+def test_a_lone_carriage_return_in_a_hancom_cell_writes_what_a_newline_writes() -> None:
+    # Hancom keeps a line break typed in a cell as hp:lineBreak inside hp:t: this file holds 20.
+    source = _HANCOM_TABLE.read_bytes()
+    assert sum("<hp:lineBreak/>" in node for node in _text_nodes(source)) == 20
+
+    def written(text: str) -> bytes:
+        document = HwpxDocument.open(source, seed=7)
+        document.tables.all[0].cell(0, 0).text = text
+        return document.to_bytes()
+
+    newline = written("가\n나")
+    assert written("가\r나") == newline  # the whole file: nothing else differs from the edit made with "\n"
+    assert written("가\r\n나") == newline
+    assert "가<hp:lineBreak/>나" in _text_nodes(newline)
+    assert HwpxDocument.open(newline).tables.all[0].cell(0, 0).text == "가\n나"
 
 
 def _doc_bytes() -> bytes:
