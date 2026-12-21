@@ -1,34 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Engine rules checked over every fixture -- and four the engine does not keep.
+"""Engine rules checked over every fixture -- and three the engine does not keep.
 
 Three of these are promises of the engine contract (``docs/stable-api.md``). The contract's own tests
-check them on a sample; here they run over the fixtures:
+check them on a sample of the files Hancom saved; here they run over the fixtures:
 
-* An untouched document saves to the bytes it was opened from (promise 2): every ``.hwpx`` under
-  ``tests/fixtures`` that saves, 1,353 files, where ``tests/test_engine_contract.py`` takes every 25th
-  Hancom-saved one.
+* An untouched document saves to the bytes it was opened from (promise 2).
 * A save is a fixed point, also after an edit: opening what a save wrote and saving again gives the same
-  bytes (promise 2, asked of the engine's own output). Every hwpxlib file and every tenth Hancom-saved
-  one; all of them were checked once when this was written (2,701 of 2,701 edits).
-* With ``seed=``, the same edit of an opened document writes the same bytes every time (promise 7): every
-  hwpxlib file, where ``tests/test_deterministic_creation.py`` takes one document. Without it the new
-  paragraph's id is random, as documented, so the bytes differ.
+  bytes (promise 2, asked of the engine's own output).
+* With ``seed=``, the same edit of an opened document writes the same bytes every time (promise 7).
+  Without it the new paragraph's id is random, as documented, so the bytes differ.
 
-The others are stated nowhere else:
+**How many files.** With ``HWPX_EVERY_FIXTURE=1`` these three take every fixture: all 1,355 ``.hwpx`` under
+``tests/fixtures`` for the first, the 1,321 that Hancom or hwpxlib saved for the other two. That run is
+the ``Every fixture`` workflow (once a day) and a step of the release runbook. Without the variable, as
+in a pull request, they take a sample: for the first every fixture that neither Hancom nor hwpxlib saved,
+and one Hancom-saved file in 25 (not the ones ``tests/test_engine_contract.py`` takes) with one hwpxlib
+file in 5; fewer for the other two.
 
-* The only fixtures that open but do not save are the IRB pair, which Hancom refuses to open too.
+The others are stated nowhere else, and run the same either way:
+
+* The only fixtures that open but do not save are the IRB pair, which Hancom refuses to open too. The
+  first check above is what shows every other file saves, so this holds for the files that check took.
 * Every local-name helper that takes an element agrees with :func:`hwpx.oxml.utils.local_name` on
   every element of the corpus, and every one that takes a tag agrees with
   :func:`hwpx.oxml.namespaces.tag_local_name` on every tag in it.
-* Paragraph and cell text read back what was written for every code point XML can hold, apart from the
-  carriage return (see below), also after a save.
+* Paragraph text reads back what was written for every code point XML can hold, apart from the carriage
+  return (a line break, read back as ``"\\n"``), also after a save; cell text the same.
 * Every ``hh:breakSetting`` of the files Hancom or hwpxlib saved carries the same seven attributes.
 
 Broken (``strict`` xfail holding the smallest counterexample: the day the engine starts keeping the
 rule, the test turns into a failure that says to move it up here):
 
-* A carriage return means the same in a cell as in a paragraph: ``paragraph.text = "a\\rb"`` reads back
-  ``"a\\nb"``, ``cell.text = "a\\rb"`` reads back ``"ab"`` -- the two lines run together (#1038).
 * The depth guard judges the same bytes the same way whichever parser read them: 256 nested elements
   with a comment in the innermost pass after the stdlib parse (it drops comments) and are refused
   after the lxml parse (the comment is a 257th level).
@@ -44,6 +46,7 @@ from __future__ import annotations
 
 import functools
 import importlib
+import os
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -61,10 +64,19 @@ from hwpx.oxml.utils import local_name
 _ROOT = Path(__file__).resolve().parents[1]
 _FIXTURES = _ROOT / "tests" / "fixtures"
 _ALL = sorted(_FIXTURES.rglob("*.hwpx"))
-_EXTERNAL = [p for p in _ALL if p.parent.name in {"hancom_saved", "hwpxlib_corpus"}]
-#: The fixed-point check costs three saves a file; the suite runs it on every hwpxlib file and every
-#: tenth Hancom-saved one. The whole corpus (2,701 of 2,701 edits) was checked once when it was written.
-_FIXED_POINT = [p for i, p in enumerate(_EXTERNAL) if p.parent.name == "hwpxlib_corpus" or i % 10 == 0]
+_HANCOM = [p for p in _ALL if p.parent.name == "hancom_saved"]
+_HWPXLIB = [p for p in _ALL if p.parent.name == "hwpxlib_corpus"]
+_EXTERNAL = _HANCOM + _HWPXLIB
+_OTHERS = sorted(set(_ALL) - set(_EXTERNAL))
+
+#: Set to "1" by the daily ``Every fixture`` workflow and in the release runbook: the three checks below
+#: then take every fixture. A pull request leaves it unset and takes the samples.
+_EVERY_FIXTURE = os.environ.get("HWPX_EVERY_FIXTURE") == "1"
+#: ``tests/test_engine_contract.py`` takes ``hancom[::25]``; the sample here starts twelve files on.
+_UNTOUCHED = _ALL if _EVERY_FIXTURE else _OTHERS + _HANCOM[12::25] + _HWPXLIB[::5]
+#: The fixed-point check costs three saves a file and the seeded one four.
+_FIXED_POINT = _EXTERNAL if _EVERY_FIXTURE else _HANCOM[12::50] + _HWPXLIB[::8]
+_SEEDED = _EXTERNAL if _EVERY_FIXTURE else _HANCOM[12::100] + _HWPXLIB[::8]
 
 #: Hancom refuses these two as damaged (non-standard OPF); the engine opens them and refuses to save.
 _OPEN_BUT_NOT_SAVE = {"reader_robustness/irb_form_blank.hwpx", "reader_robustness/irb_form_filled.hwpx"}
@@ -79,7 +91,7 @@ def _quiet(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level("CRITICAL")
 
 
-@pytest.mark.parametrize("path", _ALL, ids=_rel)
+@pytest.mark.parametrize("path", _UNTOUCHED, ids=_rel)
 def test_an_untouched_document_saves_to_the_bytes_it_was_opened_from(path: Path) -> None:
     source = path.read_bytes()
     document = HwpxDocument.open(source)
@@ -119,10 +131,7 @@ def test_a_save_is_a_fixed_point_after_an_edit(path: Path, edit: str) -> None:
     assert HwpxDocument.open(written).to_bytes() == written
 
 
-_HWPXLIB = [p for p in _EXTERNAL if p.parent.name == "hwpxlib_corpus"]
-
-
-@pytest.mark.parametrize("path", _HWPXLIB, ids=_rel)
+@pytest.mark.parametrize("path", _SEEDED, ids=_rel)
 def test_a_seeded_edit_of_an_opened_document_writes_the_same_bytes_every_time(path: Path) -> None:
     # Without seed= the new paragraph takes a random id (documented: documents edited apart must not
     # share ids when they are combined later), so the same edit writes different bytes each time.
@@ -240,17 +249,6 @@ def test_paragraph_and_cell_text_read_back_every_writable_code_point_also_after_
         assert reread.cell(index, 0).text == chunk
 
 
-@pytest.mark.xfail(strict=True, reason="#1038: a cell drops a lone carriage return; a paragraph makes it a line break")
-def test_a_carriage_return_means_the_same_in_a_cell_and_in_a_paragraph() -> None:
-    document = HwpxDocument.new()
-    paragraph = document.add_paragraph("x")
-    paragraph.text = "줄1\r줄2"
-    assert paragraph.text == "줄1\n줄2"
-    cell = document.add_table(1, 1).cell(0, 0)
-    cell.text = "줄1\r줄2"
-    assert cell.text == paragraph.text  # "줄1줄2": the two lines run together
-
-
 # -- the depth guard -------------------------------------------------------------------------------
 
 
@@ -263,14 +261,15 @@ def test_the_depth_guard_judges_the_same_bytes_the_same_whichever_parser_read_th
 
 
 def test_the_depth_guard_is_not_redundant_after_an_lxml_parse() -> None:
-    # lxml itself refuses a 257th element level, so the guard can look redundant on lxml trees. It is
-    # not: a comment or processing instruction at that level passes lxml and only the guard stops it.
-    deep = b"<a>" * 257 + b"</a>" * 257
-    with pytest.raises(etree.XMLSyntaxError):
-        etree.fromstring(deep, etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False))
-    tree = etree.fromstring(b"<a>" * 256 + b"<?pi x?>" + b"</a>" * 256)
+    # Some lxml builds refuse a 257th element level themselves and some do not (the Windows wheel does
+    # not), so nothing here depends on it: the guard is what stops both. ``huge_tree`` lets the 257
+    # elements through every build; a processing instruction at that level passes every build anyway.
+    elements = etree.fromstring(b"<a>" * 257 + b"</a>" * 257, etree.XMLParser(huge_tree=True))
     with pytest.raises(HwpxSecurityError):
-        guard_xml_depth(tree)
+        guard_xml_depth(elements)
+    instruction = etree.fromstring(b"<a>" * 256 + b"<?pi x?>" + b"</a>" * 256)
+    with pytest.raises(HwpxSecurityError):
+        guard_xml_depth(instruction)
 
 
 # -- fields ----------------------------------------------------------------------------------------

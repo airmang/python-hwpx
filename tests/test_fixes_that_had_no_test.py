@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 import re
 import zipfile
 from pathlib import Path
@@ -203,6 +204,16 @@ def _place(cell: etree._Element) -> tuple[int, ...]:
     return tuple(reversed(steps))
 
 
+_NESTED = sorted((_FIXTURES / "hancom_saved").glob("pages_*nested*.hwpx"))
+#: Two of the three files in which the row came out shorter before the fix. With ``HWPX_EVERY_FIXTURE=1``
+#: (the daily ``Every fixture`` workflow, and the release runbook) the check takes every file of ``_NESTED``.
+_NESTED_SAMPLE = [
+    _FIXTURES / "hancom_saved" / "pages_nested_table_rows_holding_tables_split.hwpx",
+    _FIXTURES / "hancom_saved" / "pages_nested_tables_with_merged_rows_split_cell_by_cell.hwpx",
+]
+_EVERY_FIXTURE = os.environ.get("HWPX_EVERY_FIXTURE") == "1"
+
+
 def test_a_row_whose_tables_split_is_as_tall_from_hancoms_line_caches_as_without_them(
         monkeypatch: pytest.MonkeyPatch) -> None:
     # The line caches of a cell Hancom split over a page end start over at the top of each page. Measured from
@@ -226,10 +237,13 @@ def test_a_row_whose_tables_split_is_as_tall_from_hancoms_line_caches_as_without
         return {place: set(found) for place, found in heights.items()}
 
     rows = files = 0
-    for path in sorted((_FIXTURES / "hancom_saved").glob("pages_*nested*.hwpx")):
+    for path in _NESTED if _EVERY_FIXTURE else _NESTED_SAMPLE:
         data = path.read_bytes()
         from_caches = rows_of(data)
         if from_caches:
             assert from_caches == rows_of(_without_line_caches(data)), path.name
             rows, files = rows + len(from_caches), files + 1
-    assert rows >= 100 and files >= 15  # 101 rows in 15 files when this was written
+    if _EVERY_FIXTURE:
+        assert rows >= 100 and files >= 15  # 111 rows in 15 of the 54 files when this was written
+    else:
+        assert rows == 37 and files == 2
