@@ -151,7 +151,8 @@ class _ListLabels:
             heads = self._numberings.setdefault(numbering.get("id") or "", {})
             for head in numbering.iter(f"{_HH}paraHead"):
                 level = _int_attribute(head, "level") or 1
-                heads[level] = (head.text or "", head.get("numFormat") or "DIGIT", _int_attribute(head, "start") or 1)
+                start = _int_attribute(head, "start")  # 0 is a start Hancom keeps
+                heads[level] = (head.text or "", head.get("numFormat") or "DIGIT", 1 if start is None else start)
         for bullet in header.iter(f"{_HH}bullet"):
             self._bullets[bullet.get("id") or ""] = bullet.get("char") or ""
         for para_pr in header.iter(f"{_HH}paraPr"):

@@ -47,6 +47,15 @@ def test_numbered_paragraphs_count_up() -> None:
     assert export_text(_numbered(3), list_labels=True).split("\n") == ["1. 항목1", "2. 항목2", "3. 항목3"]
 
 
+def test_a_numbering_that_starts_at_zero_counts_from_zero() -> None:
+    document = HwpxDocument.new(empty_first_line=True)
+    for index in range(3):
+        document.add_paragraph(f"항목{index}")
+    document.styles.apply_list_format(paragraphs=[1, 2, 3], kind="number", start=0)
+
+    assert export_text(document, list_labels=True).split("\n") == ["0. 항목0", "1. 항목1", "2. 항목2"]
+
+
 def test_a_deeper_level_restarts_under_each_higher_one() -> None:
     heads = {1: ("^1.", "DIGIT"), 2: ("^2)", "HANGUL_SYLLABLE"), 3: ("(^3)", "CIRCLED_DIGIT")}
 
