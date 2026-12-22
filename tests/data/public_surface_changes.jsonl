@@ -973,3 +973,5 @@
 {"date": "2026-12-17", "version": "7.3.2", "kind": "additive", "change": "objects.Hwp5ConversionReport.has_loss: 생김", "reason": "#1016: open(on_conversion_loss=) 과 Hwp5ConversionReport.has_loss 를 더한다(변환 누락을 반환값·인자로 드러내기)"}
 {"date": "2026-12-17", "version": "7.3.2", "kind": "additive", "change": "hwpx.errors.UnknownNameWarning: 생김", "reason": "#1016: UnknownNameWarning, hwpx.capabilities.find_names (추가만)"}
 {"date": "2026-12-17", "version": "7.3.2", "kind": "additive", "change": "hwpx.capabilities.find_names: 생김", "reason": "#1016: UnknownNameWarning, hwpx.capabilities.find_names (추가만)"}
+{"date": "2026-12-22", "version": "7.4.0", "kind": "additive", "change": "hwpx.write_only.WriteOnlyCell: 생김", "reason": "#1049: hwpx.write_only (WriteOnlyDocument, WriteOnlyCell) 새 stable 모듈"}
+{"date": "2026-12-22", "version": "7.4.0", "kind": "additive", "change": "hwpx.write_only.WriteOnlyDocument: 생김", "reason": "#1049: hwpx.write_only (WriteOnlyDocument, WriteOnlyCell) 새 stable 모듈"}

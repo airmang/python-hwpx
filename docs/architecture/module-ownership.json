@@ -802,6 +802,12 @@
       "rationale": "Writes HWPX package parts as an HWP 5.0 file: finds the header, sections and embedded binaries through the manifest, builds and compresses the record streams and the compound file, and refuses with hwp5-write-unsupported before writing when content cannot be expressed."
     },
     {
+      "path": "src/hwpx/write_only.py",
+      "disposition": "core",
+      "approvedBy": "owner-issue-1049-2026-12-22",
+      "rationale": "Writes a long report front to back (paragraphs, headings, tables) as section XML text without keeping its cells as objects (issue 1049), after what an ordinary base document holds and with that document's styles. Knows no report genre; the archive goes through the package's open-safety check before it is written."
+    },
+    {
       "path": "src/hwpx/layout/keep_together.py",
       "disposition": "core",
       "approvedBy": "owner-issue-1027-2026-12-19",
