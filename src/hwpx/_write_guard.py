@@ -14,7 +14,8 @@ read (:data:`READS`). A wrapped call marks what it can reach before it runs
 another adds what it reaches to the outer one. What a call reaches is: the document's own state, its
 id source and its package; the root of each part and the header's definition lists, one level each;
 each object of the document the call is made on or handed, with everything in it, and the elements
-above it, one level each. A call that reaches further names it in :data:`REACHES`.
+above it, one level each. A call that reaches further names it in :data:`REACHES`; one that stays in
+the object it writes in, whatever the size of the document, is in :data:`WITHIN`.
 
 ``tests/test_refusal_rolls_back.py`` holds every wrapped call to it: it lets each call run to its
 last step and then refuses it, and compares the whole document with what it was.
@@ -32,7 +33,7 @@ from typing import Any, Callable
 from ._checkpoint import CallMark, changes_between, node_state, without_put
 from .oxml._document_primitives import SameElement
 
-__all__ = ["APPENDS", "NARROWS", "READS", "REACHES", "WRITES", "class_of", "install", "is_guarded"]
+__all__ = ["APPENDS", "FORWARDS", "NARROWS", "READS", "REACHES", "WITHIN", "WRITES", "class_of", "install", "is_guarded"]
 
 #: The marks of the guarded calls running now, outermost first.
 _RUNNING: ContextVar[tuple[CallMark, ...]] = ContextVar("hwpx_write_guard", default=())
@@ -322,11 +323,15 @@ def _guard(func: Callable[..., Any], name: str) -> Callable[..., Any]:
     reaches = REACHES.get(name)
     narrow = NARROWS.get(name)
     appends = APPENDS.get(name)
+    forwards = name in FORWARDS
+    within = WITHIN.get(name)
 
     @functools.wraps(func)
     def rolls_back(*args: Any, **kwargs: Any) -> Any:
         running = _RUNNING.get()
-        mark = CallMark()
+        if forwards and not running:
+            return func(*args, **kwargs)  # the guarded call it makes marks, and puts back, the same
+        mark = CallMark(within=within is not None and within(args, kwargs))
         outermost = not running
         # a call the caller's own code makes while another runs (an argument read, a warning hook) is the
         # caller's edit, not part of the call it runs inside: it is marked as a call of its own
@@ -988,6 +993,35 @@ def _the_cell(args: tuple[Any, ...], kwargs: dict[str, Any]) -> list[Any] | None
         return [table.cell(row, col)]
     except Exception:  # noqa: BLE001 - the call refuses such a cell itself; mark the whole table
         return None
+
+
+#: Setters that only hand their value to one other guarded call on the same object: that call does the
+#: marking, so the document is not marked twice. Inside another call they are guarded like the rest,
+#: since who made the call (hwpx or the caller's own code) is told from the frame that made it.
+FORWARDS = frozenset({"model.TableCell.text"})
+
+
+def _plain_values(args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
+    """Whether a call was handed nothing but plain values beside its receiver: no other object it could
+    write in, and none that runs the caller's code while it is read."""
+
+    return all(type(value) in _PLAIN for value in (*args[1:], *kwargs.values()))
+
+
+def _plain_values_in_one_cell(args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
+    # split_merged makes cells, and fit may add a character shape to the header
+    return not kwargs.get("split_merged") and kwargs.get("fit") is None and _plain_values(args, kwargs)
+
+
+#: "key.member" -> whether a call, as made (``(args, kwargs)``), changes no tree outside the object it
+#: writes in and the elements above it (no paragraph of the section, no definition of the header):
+#: marked without those (``CallMark(within=True)``). What a call made inside it reaches is marked by
+#: that call. ``tests/test_refusal_rolls_back.py`` holds each to it.
+WITHIN: dict[str, Callable[[tuple[Any, ...], dict[str, Any]], bool]] = {
+    "model.TableCell.text": _plain_values,
+    "model.TableCell.set_text": _plain_values,
+    "model.Table.set_cell_text": _plain_values_in_one_cell,
+}
 
 
 #: "key.member" -> the objects a call on a large object writes in, marked in place of that object

@@ -379,11 +379,16 @@ def _owner_document(element: Any) -> Any:
 
 class CallMark:
     """What one guarded call can reach, as it is when the call starts. Marks are kept in the order they
-    are taken and put back last first, so an element marked twice ends as it was the first time."""
+    are taken and put back last first, so an element marked twice ends as it was the first time.
 
-    __slots__ = ("_marks", "_deep", "_shallow", "_documents", "_packages", "_objects", "_kept")
+    *within*: the call changes no tree outside the objects it is handed and the elements above them, so
+    the roots of the parts and the lists of the header are not marked (:data:`hwpx._write_guard.WITHIN`).
+    Listing them costs a call on one cell more the more paragraphs and definitions the document has."""
 
-    def __init__(self) -> None:
+    __slots__ = ("_marks", "_deep", "_shallow", "_documents", "_packages", "_objects", "_kept", "_within")
+
+    def __init__(self, *, within: bool = False) -> None:
+        self._within = within
         self._kept: list[tuple[Any, dict[str, Any]]] = []
         self._objects: set[int] = set()
         self._marks: list[Any] = []
@@ -437,7 +442,12 @@ class CallMark:
             element = getattr(part, "element", None)
             if element is None:
                 continue
-            self.shallow(element)
+            if self._within and getattr(part, "_unattached_properties", None) is None:
+                self._shallow.add(id(element))  # left out here and when what is above an object is marked
+                continue
+            self.shallow(element)  # a section whose settings are not in it yet takes them on any write
+        if self._within:
+            return
         for header in getattr(root, "_headers", ()) or ():
             for child in header.element:
                 self.shallow(child)

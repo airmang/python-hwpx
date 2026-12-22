@@ -29,8 +29,8 @@ from lxml import etree
 from tests import test_refused_calls_sweep as sweep
 from hwpx import HwpxDocument
 from hwpx import _write_guard
-from hwpx._checkpoint import ShallowMark, SubtreeMark
-from hwpx._write_guard import READS, WRITES
+from hwpx._checkpoint import CallMark, ShallowMark, SubtreeMark
+from hwpx._write_guard import FORWARDS, NARROWS, READS, WITHIN, WRITES
 
 LOCK = Path(__file__).resolve().parent / "data" / "public_surface.json"
 
@@ -465,3 +465,100 @@ def test_marks_put_back_tags_attributes_text_and_children() -> None:
     assert root[0] is p and p[0] is b and p[1] is c and len(p) == 2
     assert p.get("k") == "1" and p.text == "t" and b.tail == "tail"
     assert [child.tag for child in c] == ["d"]
+
+
+# -- calls marked without the whole document (WITHIN, FORWARDS: #1047) -----------------------------
+
+
+def test_the_named_exceptions_are_guarded_calls() -> None:
+    """A name that matches no call would leave that call marked whole without a word."""
+
+    known = {f"{key}.{name}" for key, names in WRITES.items() for name in names}
+    assert set(WITHIN) | set(NARROWS) | FORWARDS <= known
+
+
+def _with_many_tables(count: int) -> tuple[HwpxDocument, Any]:
+    document = HwpxDocument.new()
+    for _ in range(count):
+        table = document.add_table(2, 2)
+    return document, table
+
+
+_CELL_WRITES: dict[str, Callable[[Any], Any]] = {
+    "text": lambda table: setattr(table.cell(0, 0), "text", "값"),
+    "set_text": lambda table: table.cell(0, 0).set_text("한 줄\n두 줄", split_paragraphs=True),
+    "set_cell_text": lambda table: table.set_cell_text(0, 0, "값"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_CELL_WRITES))
+def test_what_a_cell_write_marks_does_not_grow_with_the_document(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    held: list[int] = []
+    shallow = ShallowMark.__init__
+
+    def counted(self: ShallowMark, node: Any) -> None:
+        shallow(self, node)
+        held.append(len(self._children))
+
+    monkeypatch.setattr(ShallowMark, "__init__", counted)
+    totals = []
+    for count in (2, 60):
+        _, table = _with_many_tables(count)
+        held.clear()
+        _CELL_WRITES[name](table)
+        totals.append((len(held), sum(held)))
+    assert totals[0] == totals[1]
+
+
+def test_setting_a_cells_text_marks_the_document_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, table = _with_many_tables(1)
+    cell = table.cell(0, 0)
+    made: list[CallMark] = []
+    start = CallMark.__init__
+
+    def counted(self: CallMark, **kwargs: Any) -> None:
+        made.append(self)
+        start(self, **kwargs)
+
+    monkeypatch.setattr(CallMark, "__init__", counted)
+    cell.text = "값"
+    assert len(made) == 1
+
+
+@pytest.mark.parametrize("name", sorted(_CELL_WRITES))
+@pytest.mark.parametrize("case", ["plain", "nested", "line cache above"])
+def test_a_refused_cell_write_changes_nothing_outside_the_cell(name: str, case: str) -> None:
+    document, table = _with_many_tables(3)
+    if case == "nested":
+        table = table.cell(1, 1).add_table(2, 2)
+    elif case == "line cache above":  # a cell's line caches go, and those of the paragraph holding its table
+        holder = next(table.element.iterancestors("{*}p"))
+        etree.SubElement(holder, holder.tag.replace("}p", "}linesegarray"))
+    section = document.sections[0]
+    roots = [part.element for part in (*document._root._sections, *document._root._headers)]
+    before = [etree.tostring(root) for root in roots], section.dirty
+
+    with pytest.raises(Refused):
+        _refused_at_the_end(document, lambda: _CELL_WRITES[name](table))
+    assert ([etree.tostring(root) for root in roots], section.dirty) == before
+
+    _CELL_WRITES[name](table)
+    assert [etree.tostring(root) for root in roots] != before[0]
+
+
+def test_a_cell_write_refused_inside_the_setter_is_put_back() -> None:
+    """``cell.text = ...`` leaves the marking to ``set_text``: an error half-way in is still undone."""
+
+    document, table = _with_many_tables(2)
+    cell = table.cell(0, 0)
+    cell.text = "처음"
+    before = etree.tostring(document.sections[0].element)
+    with pytest.MonkeyPatch.context() as patch:
+        def fail(self: Any) -> None:
+            raise Refused("half-way")
+
+        patch.setattr(type(cell), "_clear_own_layout_caches", fail)
+        with pytest.raises(Refused):
+            cell.text = "바뀜"
+    assert etree.tostring(document.sections[0].element) == before
+    assert cell.text == "처음"
