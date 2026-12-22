@@ -7,7 +7,7 @@ import re as _re
 from copy import deepcopy
 from datetime import datetime, timezone
 from random import Random
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Optional, TypeVar, cast
 from uuid import uuid4
 import xml.etree.ElementTree as ET
 
@@ -663,14 +663,6 @@ def _element_local_name(node: ET.Element) -> str:
     # callable such as ``etree.Comment``, not a string) yield ``""`` instead of
     # raising; ``""`` never matches a real OWPML tag, so such nodes are skipped.
     return tag_local_name(node.tag)
-
-
-def _every_paragraph(root: ET.Element) -> Iterator[ET.Element]:
-    """Every element under *root* (itself too) whose local name is ``p``, in document order."""
-
-    if hasattr(root, "getroottree"):  # lxml finds them without making an object of every other node
-        return root.iter("{*}p")
-    return (node for node in root.iter() if _element_local_name(node) == "p")
 
 
 def _definition_id_keys(raw: str | None) -> tuple[str, ...]:

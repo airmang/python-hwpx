@@ -21,7 +21,6 @@ from ._document_primitives import (
     _append_child,
     _char_height_from_points,
     _element_local_name,
-    _every_paragraph,
     _header_missing,
     _is_integer_literal,
     _lookup_keys,
@@ -47,6 +46,7 @@ from .header import (
 )
 from .header_part import HwpxOxmlHeader
 from .namespaces import tag_local_name
+from .utils import every_paragraph
 from .paragraph import HwpxOxmlParagraph
 from .run import CharPropertyCache, RunStyle
 from .section import HwpxOxmlSection
@@ -1092,7 +1092,7 @@ class HwpxOxmlDocument:
         replacements = 0
         for section in self._sections:
             section_replacements = 0
-            for paragraph in _every_paragraph(section.element):
+            for paragraph in every_paragraph(section.element):
                 style_id_ref = paragraph.get("styleIDRef")
                 if style_id_ref is None or _is_integer_literal(style_id_ref):
                     continue
