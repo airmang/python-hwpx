@@ -2027,6 +2027,26 @@ Saving could not write the target file: no permission (read-only, or open in ano
 
 A value was assigned to a name a paragraph, run, table, cell or object does not have.
 
+### 모듈 `hwpx.write_only`
+
+### `hwpx.write_only.WriteOnlyCell`
+
+One cell of `WriteOnlyDocument.add_table` that is more than its text.
+
+필드: `text`, `char_pr_id_ref`, `para_pr_id_ref`, `border_fill_id_ref`, `col_span`, `row_span`, `vertical_alignment`
+
+### `hwpx.write_only.WriteOnlyDocument`
+
+A document that is only added to and saved (see `hwpx.write_only`).
+
+- `WriteOnlyDocument.__init__(base=...)`
+- `WriteOnlyDocument.add_heading(text=..., level=..., *, page_break=...)` — Add a heading of outline *level* 1 to 10, as `HwpxDocument.add_heading` does.
+- `WriteOnlyDocument.add_paragraph(text=..., *, style=..., para_pr_id_ref=..., char_pr_id_ref=..., page_break=...)` — Add a paragraph: `HwpxDocument.add_paragraph` with `inherit_style=False`. `"\t"` and `"\n"` become a tab and a line break. *page_break* starts it on a new page.
+- `WriteOnlyDocument.add_table(rows, *, column_widths=..., width=..., header_rows=..., border_fill_id_ref=..., treat_as_char=..., page_split=...)` — Add a table of *rows*, each a sequence of `str` or `WriteOnlyCell`. *rows* may be a generator: it is read once. When it raises, or a row does not fit, nothing is added.
+- `WriteOnlyDocument.base` (읽기) → `HwpxDocument` — The ordinary document that gives the styles, the page and what comes before the report. Do not remove a definition the report uses: the save is refused then.
+- `WriteOnlyDocument.save(target)` — Write the HWPX file to *target*, a path or a binary stream. A file already at the path is replaced only once the new one passed its checks.
+- `WriteOnlyDocument.to_bytes()` → `bytes` — The HWPX file as bytes, checked as `HwpxDocument.to_bytes` checks its own.
+
 ### 모듈 `hwpx.body_patch`
 
 - `hwpx.body_patch.apply_body_ops(source, ops, *, output_path=..., dry_run=..., partial=...)` → `BodyOpsResult` — 섹션 직속 문단 op들을 바이트보존으로 적용한다 (모듈 docstring 참조).

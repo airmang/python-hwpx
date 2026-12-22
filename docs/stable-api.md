@@ -147,7 +147,7 @@ python-docx 의 `paragraph._p`·`run._r`와 같은 자리다. 이름에 밑줄�
 | `hwpx.model` 22개 클래스 — 계약 | 멤버의 서명 | 427 |
 | `hwpx.model` — 계약 밖 | 이름만(구현 세부, minor에서 바뀔 수 있다) | 184 |
 | `hwpx.objects` 88개 값 형식 | 필드 435 · 멤버 220 · enum 값 10 | 665 |
-| 모듈 수준 stable 이름(49개 모듈) | 서명(클래스는 멤버까지) | 195 |
+| 모듈 수준 stable 이름(50개 모듈) | 서명(클래스는 멤버까지) | 197 |
 <!-- public-surface-lock:end -->
 
 공개 이름을 바꾸면 잠금을 손으로 고치지 않고 다시 만든다. 바뀐 것마다
@@ -319,6 +319,9 @@ major 경계에서만 깨지는 이름들입니다. 7.0에서 7개(`HwpxMarkdown
   이름이 되었다 — `from hwpx.equation import latex_to_eqedit`로 쓴다. 최상위 `hwpx`와
   `hwpx.experimental`에는 없고, 그 자리에서 가져오면 `hwpx.equation`을 알려 주는
   `MovedToSubmodule`(ImportError)이 난다
+- **대량 보고서 쓰기**(7.5 신규, `hwpx.write_only`): `WriteOnlyDocument`, `WriteOnlyCell`. stable 이름이며
+  `from hwpx.write_only import WriteOnlyDocument`로 쓴다. 문단·제목·표를 순서대로 쓰기만 하고 쓴 것은 읽거나
+  고칠 수 없다. 사용법은 [사용 가이드](usage.md#대량-보고서를-한-번에-쓰기)
 - **편집 계획 실행기**(5.6.0 신규, `hwpx.plan`): `apply_edit_plan`,
   `validate_edit_plan`, `EditPlan`, `PlanReport`, `PlanValidationError`
 - **기계가독 자기서술**(5.6.0 신규, `hwpx.capabilities`):

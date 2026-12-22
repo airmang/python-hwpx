@@ -100,6 +100,11 @@ XML attribute name or Korean). Assigning to a name an object does not have
   click-here field (real-Hancom CLICKHERE contract; experimental tier);
   `document.fields.fill(value, name=...)` returns a FieldFillResult with
   `before` and `after` attributes; failure raises an exception.
+- Large generated reports (thousands of tables, written once):
+  `from hwpx.write_only import WriteOnlyDocument, WriteOnlyCell`;
+  `report = WriteOnlyDocument()`, then `report.add_heading(text, level)`,
+  `report.add_paragraph(text)`, `report.add_table(rows, header_rows=1)`,
+  `report.save(path)`. Styles come from `report.base.styles`. What was written cannot be read or changed.
 - Equations: `document.shapes.add_equation(script)` inserts a native
   `<hp:equation>` from a Hancom EqEdit script (experimental tier);
   `from hwpx.equation import latex_to_eqedit` converts LaTeX to EqEdit over a
