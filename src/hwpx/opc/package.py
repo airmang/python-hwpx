@@ -870,7 +870,7 @@ def _paragraph_layout_cache_is_stale(paragraph: etree._Element) -> bool:
     return False
 
 
-def _strip_section_layout_caches(payload: bytes) -> bytes:
+def _strip_section_layout_caches(payload: bytes) -> tuple[bytes, etree._Element | None]:
     """Drop only *stale* paragraph layout caches from a section payload.
 
     Valid caches are the authored layout of untouched paragraphs; removing
@@ -879,19 +879,20 @@ def _strip_section_layout_caches(payload: bytes) -> bytes:
     (specs/031 P0 receipt). The mutating APIs upstream clear the caches of
     exactly the paragraphs they touch, so this byte-boundary sweep only
     guards against writers that left a provably stale cache behind.
+
+    Returns the payload and, when nothing was dropped, the tree read from it, so that it need not be
+    parsed again.
     """
     root = parse_xml(payload)
     removed = False
-    for parent in root.iter():
-        if _local_name(parent).lower() != "p":
-            continue
+    for parent in root.iter("{*}p", "{*}P"):
         if not _paragraph_layout_cache_is_stale(parent):
             continue
         for child in list(parent):
             if _local_name(child).lower() in _LAYOUT_CACHE_ELEMENT_NAMES:
                 parent.remove(child)
                 removed = True
-    return _serialize_hwpml_root(root) if removed else payload
+    return (_serialize_hwpml_root(root), None) if removed else (payload, root)
 
 
 def _serialize_hwpml_root(root: etree._Element) -> bytes:
@@ -901,19 +902,23 @@ def _serialize_hwpml_root(root: etree._Element) -> bytes:
     return serialize_compat_root(root)
 
 
-def _normalize_hwpml_root_payload(path: str, payload: bytes) -> bytes:
+def _normalize_hwpml_root_payload(path: str, payload: bytes, root: etree._Element | None = None) -> bytes:
+    """*root* is the tree of *payload* when the caller has parsed it already."""
+
     if not (is_section_part_name(path) or is_header_part_name(path) or path == HwpxPackage.HEADER_PATH):
         return payload
-    root = parse_xml(payload)
+    if root is None:
+        root = parse_xml(payload)
     if _local_name(root) not in {"sec", "head"}:
         return payload
     return _serialize_hwpml_root(root)
 
 
 def _sanitize_part_for_write(path: str, payload: bytes) -> bytes:
+    root = None
     if is_section_part_name(path):
-        payload = _strip_section_layout_caches(payload)
-    return _normalize_hwpml_root_payload(path, payload)
+        payload, root = _strip_section_layout_caches(payload)
+    return _normalize_hwpml_root_payload(path, payload, root)
 
 
 @dataclass(frozen=True)

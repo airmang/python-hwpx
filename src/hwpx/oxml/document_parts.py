@@ -21,6 +21,7 @@ from ._document_primitives import (
     _append_child,
     _char_height_from_points,
     _element_local_name,
+    _every_paragraph,
     _header_missing,
     _is_integer_literal,
     _lookup_keys,
@@ -1091,9 +1092,7 @@ class HwpxOxmlDocument:
         replacements = 0
         for section in self._sections:
             section_replacements = 0
-            for paragraph in section.element.iter():
-                if _element_local_name(paragraph) != "p":
-                    continue
+            for paragraph in _every_paragraph(section.element):
                 style_id_ref = paragraph.get("styleIDRef")
                 if style_id_ref is None or _is_integer_literal(style_id_ref):
                     continue

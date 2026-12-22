@@ -71,6 +71,16 @@ def parse_section_xml(source: XmlSource, *, schema_path: Optional[SchemaPath] = 
     return body.parse_section_element(root)
 
 
+def check_section_xml(source: XmlSource, *, schema: Optional[etree.XMLSchema] = None) -> None:
+    """Raise what :func:`parse_section_xml` raises for *source*, without building the section's model."""
+
+    root, tree = coerce_xml_source(source)
+    if local_name(root) != "sec":
+        raise ValueError("Expected <sec> root element")
+    _validate(tree, None, schema)
+    body.check_section_element(root)
+
+
 __all__ = [
     "element_to_model",
     "parse_header_xml",
