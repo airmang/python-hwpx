@@ -2683,6 +2683,33 @@
     "members": {}
    }
   },
+  "hwpx.write_only": {
+   "WriteOnlyCell": {
+    "kind": "dataclass",
+    "fields": [
+     ["text", "str"],
+     ["char_pr_id_ref", "str | int | None"],
+     ["para_pr_id_ref", "str | int | None"],
+     ["border_fill_id_ref", "str | int | None"],
+     ["col_span", "int"],
+     ["row_span", "int"],
+     ["vertical_alignment", "str"]
+    ],
+    "members": {}
+   },
+   "WriteOnlyDocument": {
+    "kind": "class",
+    "members": {
+     "__init__": {"kind": "method", "params": [["base", "P", true]], "returns": "None"},
+     "add_heading": {"kind": "method", "params": [["text", "P", true], ["level", "P", true], ["page_break", "K", true]], "returns": "None"},
+     "add_paragraph": {"kind": "method", "params": [["text", "P", true], ["style", "K", true], ["para_pr_id_ref", "K", true], ["char_pr_id_ref", "K", true], ["page_break", "K", true]], "returns": "None"},
+     "add_table": {"kind": "method", "params": [["rows", "P", false], ["column_widths", "K", true], ["width", "K", true], ["header_rows", "K", true], ["border_fill_id_ref", "K", true], ["treat_as_char", "K", true], ["page_split", "K", true]], "returns": "None"},
+     "base": {"kind": "property", "settable": false, "returns": "HwpxDocument"},
+     "save": {"kind": "method", "params": [["target", "P", false]], "returns": "None"},
+     "to_bytes": {"kind": "method", "params": [], "returns": "bytes"}
+    }
+   }
+  },
   "hwpx.body_patch": {
    "apply_body_ops": {"kind": "function", "params": [["source", "P", false], ["ops", "P", false], ["output_path", "K", true], ["dry_run", "K", true], ["partial", "K", true]], "returns": "BodyOpsResult"},
    "direct_paragraph_spans": {"kind": "function", "params": [["section_xml", "P", false]], "returns": "list[tuple[int, int]]"},

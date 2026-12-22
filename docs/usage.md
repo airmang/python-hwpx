@@ -57,6 +57,39 @@ hwpx-page-guard --reference sample.hwpx --output edited.hwpx
 
 `hwpx-analyze-template --extract-dir`는 `mimetype`, `META-INF/container.xml`, rootfile, manifest 관련 파일, 중요 자산, `.hwpx-pack-metadata.json`을 포함한 작업 디렉터리를 만듭니다. 다시 묶고 구조를 점검하는 흐름을 돕기 위한 것이며, 렌더링 결과까지 보장하지는 않습니다.
 
+## 대량 보고서를 한 번에 쓰기
+
+표가 수천 개인 보고서를 데이터에서 찍어 낼 때는 `WriteOnlyDocument`를 쓴다. 칸을 객체로 남기지 않아 빠르다.
+쓴 것은 다시 읽거나 고칠 수 없다. 고쳐야 하면 저장한 파일을 `HwpxDocument.open`으로 연다.
+
+<!-- standalone-python-example -->
+```python
+from hwpx.write_only import WriteOnlyCell, WriteOnlyDocument
+
+doc = WriteOnlyDocument()
+bold = doc.base.styles.ensure_run(bold=True)
+gray = doc.base.styles.ensure_border_fill(fill_color="#EEEEEE")
+
+def title(text):
+    return WriteOnlyCell(text, char_pr_id_ref=bold, border_fill_id_ref=gray)
+
+doc.add_heading("점검 보고서", level=1)
+for number in range(1, 4):
+    doc.add_paragraph(f"자산 {number}")
+    rows = [[title("항목"), title("결과")], ["전원", "정상"], ["온도", "24도"]]
+    doc.add_table(rows, column_widths=[12000, 30000], header_rows=1)
+doc.save("write-only-report.hwpx")
+```
+
+- 서식, 용지, 머리말은 `doc.base`(보통의 `HwpxDocument`)에서 만든다. 표지가 있는 양식 뒤에 이어 쓰려면
+  `WriteOnlyDocument(HwpxDocument.open("template.hwpx"))`처럼 넘긴다.
+- `rows`에는 제너레이터를 줘도 된다. 한 번만 읽고, 도중에 실패하면 그 표는 들어가지 않는다.
+- 칸을 합치려면 `WriteOnlyCell(..., col_span=2, row_span=2)`로 쓰고, 덮인 자리는 행에서 뺀다.
+- 칸 값은 글(`str`)만 받는다. 숫자는 `str()`이나 서식 문자열로 바꿔 넣는다.
+- 표는 쪽을 넘어 이어진다(`treat_as_char=False`). `HwpxDocument.add_table`의 기본값과 다르다.
+- 문단, 제목, 표만 쓴다. 그림이나 각주가 필요하면 `doc.base`에 먼저 넣는다.
+- 저장할 때 파일 검사는 `HwpxDocument.save`와 같이 한다. 큰 문서에서는 이 검사가 쓰기보다 오래 걸린다.
+
 ## 빠른 예제 모음
 
 ### 예제 1: 문단 수 세기

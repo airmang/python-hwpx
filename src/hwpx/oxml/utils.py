@@ -9,7 +9,7 @@ import warnings
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Optional, Tuple, Union
+from typing import Any, Iterator, Optional, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,14 @@ def local_name(node: etree._Element) -> str:
     them (mirrors ``tag_local_name`` / ``_element_local_name``).
     """
     return tag_local_name(node.tag)
+
+
+def every_paragraph(root: Any) -> Iterator[Any]:
+    """Every element under *root* (itself too) whose local name is ``p``, in document order."""
+
+    if hasattr(root, "getroottree"):  # lxml finds them without making an object of every other node
+        return root.iter("{*}p")
+    return (node for node in root.iter() if local_name(node) == "p")
 
 
 def parse_int(value: Optional[str], *, allow_none: bool = True) -> Optional[int]:

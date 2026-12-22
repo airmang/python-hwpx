@@ -30,7 +30,7 @@ except HwpxError as exc:
 | 형태 | `style-not-found` | `VISUAL_COMPLETE_FAILED` |
 | 쓰임 | 예외 분기 | **발행된 영수증 스키마의 필드값** |
 | 관리 | major 경계 | 영수증 스키마 버전 |
-| 개수 | 421 | 11 |
+| 개수 | 427 | 11 |
 
 통합하지 않는 이유: quality 코드는 `hwpx.mutation-report/v1` 과
 `VisualCompleteReport` 에 이미 실려 나간 값이다. 이름을 바꾸면 영수증을 읽는
@@ -45,7 +45,7 @@ except HwpxError as exc:
 `<도메인>-<조건>`, 전부 소문자 kebab-case. 도메인은 6.0 네임스페이스와
 패키지 수준 관심사에서 온다:
 
-`body`, `capability`, `cell`, `contract`, `document`, `equation`, `field`, `header`, `heading`, `hwp5`, `hwpx`, `master`, `media`, `note`, `open`, `package`, `page`, `paragraph`, `parts`, `plan`, `preservation`, `quality`, `recover`, `ref`, `save`, `section`, `shape`, `story`, `style`, `table`, `text`, `toc`, `track`
+`body`, `capability`, `cell`, `contract`, `document`, `equation`, `field`, `header`, `heading`, `hwp5`, `hwpx`, `master`, `media`, `note`, `open`, `package`, `page`, `paragraph`, `parts`, `plan`, `preservation`, `quality`, `recover`, `ref`, `save`, `section`, `shape`, `story`, `style`, `table`, `text`, `toc`, `track`, `write`
 
 문법에 맞지 않는 코드는 없다. 7.0 에서 바뀐 코드(`hwpx.errors.RENAMED_CODES`):
 
@@ -639,3 +639,14 @@ except HwpxError as exc:
 | `track-paragraph-empty` | 지울 텍스트가 문단에 없다. |
 | `track-selector-conflict` | 수락·거절할 변경을 change 와 author 로 함께 골랐다(하나만 준다). |
 | `track-text-empty` | 변경추적 삽입 텍스트가 비어 있다. |
+
+### `write-*`
+
+| 코드 | 뜻 |
+|---|---|
+| `write-only-base-type` | ``WriteOnlyDocument(base)`` 에 HwpxDocument 가 아닌 것을 줬다. |
+| `write-only-cell-alignment` | ``WriteOnlyCell.vertical_alignment`` 가 TOP·CENTER·BOTTOM 이 아니다. |
+| `write-only-cell-type` | ``WriteOnlyDocument.add_table`` 의 칸이 str 도 WriteOnlyCell 도 아니다. |
+| `write-only-definition-missing` | 보고서가 쓰는 글자 모양·문단 모양·테두리 정의가 base 문서에 없다. |
+| `write-only-row-size` | 행의 칸이 표의 열 수와 맞지 않거나, 합친 칸이 표 밖으로 나가거나, 시작하는 칸이 없는 열이 있다. |
+| `write-only-row-type` | ``WriteOnlyDocument.add_table`` 의 행이 칸의 목록이 아니다. |

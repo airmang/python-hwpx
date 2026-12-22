@@ -121,6 +121,8 @@ def _file_number(element: Any, name: str) -> int | None:
     value = element.get(name)
     if value is None:
         return None
+    if len(value) <= 4 and value.isascii() and value.isdigit():
+        return int(value)  # nearly every value: too short to pass MAX_CELL_SPAN
     text = value.strip()
     negative = text.startswith("-")
     digits = text[1:] if text[:1] in ("+", "-") else text
@@ -135,6 +137,36 @@ def _file_number(element: Any, name: str) -> int | None:
     return int(significant)
 
 
+def _cells(table: Any) -> Iterator[tuple[Any, Any]]:
+    """The last ``cellAddr`` and ``cellSpan`` of each direct cell of *table*, ``None`` where it has none."""
+
+    for row in table:
+        if _local_name(row.tag) != "tr":
+            continue
+        for cell in row:
+            if _local_name(cell.tag) != "tc":
+                continue
+            address = span = None
+            for child in cell:
+                local = _local_name(child.tag)
+                if local == "cellAddr":
+                    address = child
+                elif local == "cellSpan":
+                    span = child
+            yield address, span
+
+
+def _lxml_cells(table: Any) -> Iterator[tuple[Any, Any]]:
+    """:func:`_cells` of an lxml table: only the elements asked for become Python objects."""
+
+    for row in table.iterchildren("{*}tr"):
+        for cell in row.iterchildren("{*}tc"):
+            yield (
+                next(cell.iterchildren("{*}cellAddr", reversed=True), None),
+                next(cell.iterchildren("{*}cellSpan", reversed=True), None),
+            )
+
+
 def guard_table_grids(root: Any) -> None:
     """Refuse a parsed part whose tables give sizes that do not describe a real table (088 S2).
 
@@ -146,32 +178,22 @@ def guard_table_grids(root: Any) -> None:
 
     if hasattr(root, "getroottree"):  # lxml: the walk stays in C
         tables = root.iter("{*}tbl")
+        cells_of = _lxml_cells
     else:
         tables = (element for element in root.iter() if _local_name(element.tag) == "tbl")
+        cells_of = _cells
     for table in tables:
         rows = _file_number(table, "rowCnt")
         columns = _file_number(table, "colCnt")
         if rows is not None and columns is not None and rows > 0 and columns > 0:
             check_grid(rows, columns)
         positions = GridPositions()
-        for row in table:
-            if _local_name(row.tag) != "tr":
-                continue
-            for cell in row:
-                if _local_name(cell.tag) != "tc":
-                    continue
-                address = span = None
-                for child in cell:
-                    local = _local_name(child.tag)
-                    if local == "cellAddr":
-                        address = child
-                    elif local == "cellSpan":
-                        span = child
-                for name in ("rowAddr", "colAddr"):
-                    number = _file_number(address, name)
-                    if number is not None and number >= MAX_CELL_SPAN:
-                        raise _grid_too_large(number + 1, 1)
-                positions.take(_file_number(span, "rowSpan") or 1, _file_number(span, "colSpan") or 1)
+        for address, span in cells_of(table):
+            for name in ("rowAddr", "colAddr"):
+                number = _file_number(address, name)
+                if number is not None and number >= MAX_CELL_SPAN:
+                    raise _grid_too_large(number + 1, 1)
+            positions.take(_file_number(span, "rowSpan") or 1, _file_number(span, "colSpan") or 1)
 
 
 def check_grid(rows: int, columns: int) -> None:

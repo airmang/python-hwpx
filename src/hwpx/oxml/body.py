@@ -914,12 +914,23 @@ def parse_comment_element(node: etree._Element) -> CommentElement:
     return CommentElement(kind="comment", text=node.text)
 
 
+#: The names :func:`parse_preserved_element` has a model for; everything else is a ``GenericElement``.
+_PRESERVED_WITH_A_MODEL = INLINE_OBJECT_NAMES | {
+    "linesegarray", "lineseg", "transMatrix", "scaMatrix", "rotMatrix", "edit", "comboBox", "listItem",
+    "compose", "dutmal", "parameters", "parameterset", "label",
+}
+
+
 def parse_preserved_element(node: etree._Element) -> PreservedElement:
     if not isinstance(node.tag, str):
         # Comment / processing-instruction node: ``local_name`` would return ""
         # and ``GenericElement`` cannot round-trip a callable tag.
         return parse_comment_element(node)
     name = local_name(node)
+    if name not in _PRESERVED_WITH_A_MODEL:
+        return GenericElement(
+            name, node.tag, dict(node.attrib), [parse_preserved_element(child) for child in node], node.text
+        )
     if name == "linesegarray":
         return parse_line_seg_array_element(node)
     if name == "lineseg":
@@ -940,20 +951,11 @@ def parse_preserved_element(node: etree._Element) -> PreservedElement:
         return parse_parameter_list_element(node)
     if name == "label":
         return parse_label_element(node)
-    if name in INLINE_OBJECT_NAMES:
-        # 실코퍼스 실측(cycle-6.3 트레인⑫): hp:container(등)가 최상위
-        # run 자식일 땐 InlineObject로 뜨지만, 그 컨테이너 *안에* 중첩된
-        # 개체(pic/line/rect 등, reader_writer__SimpleContainer.hwpx)는
-        # 이 함수로 재귀해 GenericElement로 강등돼 있었다 — 중첩 깊이와
-        # 무관하게 같은 타입으로 뜨도록 통일한다.
-        return parse_inline_object_element(node)
-    return GenericElement(
-        name=name,
-        tag=node.tag,
-        attributes={key: value for key, value in node.attrib.items()},
-        children=[parse_preserved_element(child) for child in node],
-        text=node.text if node.text is not None else None,
-    )
+    # INLINE_OBJECT_NAMES. 실코퍼스 실측(cycle-6.3 트레인⑫): hp:container(등)가 최상위 run 자식일 땐
+    # InlineObject로 뜨지만, 그 컨테이너 *안에* 중첩된 개체(pic/line/rect 등,
+    # reader_writer__SimpleContainer.hwpx)는 이 함수로 재귀해 GenericElement로 강등돼 있었다 — 중첩
+    # 깊이와 무관하게 같은 타입으로 뜨도록 통일한다.
+    return parse_inline_object_element(node)
 
 
 def _parse_text_markup(node: etree._Element) -> InlineMark:
@@ -1094,6 +1096,19 @@ def parse_paragraph_element(node: etree._Element) -> Paragraph:
             paragraph.content.append(element)
 
     return paragraph
+
+
+def check_section_element(node: etree._Element) -> None:
+    """Read *node* as :func:`parse_section_element` does, for the errors only.
+
+    Each paragraph's model is dropped as soon as it is made, so a long section is not held in memory a
+    second time. What cannot be read raises the same error, at the same place."""
+
+    for child in node:
+        if local_name(child) == "p":
+            parse_paragraph_element(child)
+        else:
+            parse_preserved_element(child)
 
 
 def parse_section_element(node: etree._Element) -> Section:

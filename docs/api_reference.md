@@ -1701,6 +1701,25 @@
 .. autoclass:: hwpx.errors.UnknownNameWarning
 ```
 
+### 모듈 `hwpx.write_only`
+
+#### `hwpx.write_only.WriteOnlyCell`
+
+```{eval-rst}
+.. autoclass:: hwpx.write_only.WriteOnlyCell
+   :members: text, char_pr_id_ref, para_pr_id_ref, border_fill_id_ref, col_span, row_span, vertical_alignment
+   :undoc-members:
+```
+
+#### `hwpx.write_only.WriteOnlyDocument`
+
+```{eval-rst}
+.. autoclass:: hwpx.write_only.WriteOnlyDocument
+   :members: add_heading, add_paragraph, add_table, base, save, to_bytes
+   :special-members: __init__
+   :undoc-members:
+```
+
 ### 모듈 `hwpx.body_patch`
 
 #### `hwpx.body_patch.apply_body_ops`

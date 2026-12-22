@@ -321,6 +321,9 @@ def validate_editor_open_safety(source: str | Path | bytes) -> EditorOpenSafetyR
             document_error = f"{type(exc).__name__}: {exc}"
         finally:
             reopened.close()
+            # The document's objects refer to one another, so its trees would stay in memory until the garbage
+            # collector next looks at them: a second save would then hold both copies.
+            reopened._root._sections.clear()
 
     return EditorOpenSafetyReport(
         validate_package=package_report,
@@ -729,6 +732,13 @@ _SHAPE_OPEN_SAFETY_TAGS = frozenset(
 )
 
 
+_DRAWING_TAGS = _SHAPE_OPEN_SAFETY_TAGS | {"pic"}
+
+
+def _holds_any(root: ET.Element, names: frozenset[str]) -> bool:
+    return any(_local_name(element) in names for element in root.iter())
+
+
 def _iter_shape_open_safety_risks(
     element: ET.Element, *, inside_container: bool = False
 ) -> Iterator[tuple[ET.Element, list[str]]]:
@@ -769,7 +779,8 @@ def _check_shape_open_safety_risks(
     if not is_section_part_name(part_name):
         return
 
-    for shape, missing in _iter_shape_open_safety_risks(root):
+    risks = _iter_shape_open_safety_risks(root) if _holds_any(root, _SHAPE_OPEN_SAFETY_TAGS) else iter(())
+    for shape, missing in risks:
         _error(
             issues,
             part_name,
@@ -1197,7 +1208,7 @@ def _check_required_drawing_structure(
 
     def visit(element: ET.Element, inside_container: bool) -> None:
         name = _local_name(element)
-        if name in (_SHAPE_OPEN_SAFETY_TAGS | {"pic"}) and not inside_container:
+        if name in _DRAWING_TAGS and not inside_container:
             rendering = _first_child_by_local(element, "renderingInfo")
             if rendering is None or any(_first_child_by_local(rendering, m) is None for m in _RENDERING_MATRICES):
                 _error(issues, part_name, f"hp:{name} missing hp:renderingInfo matrices; Hancom crashes on the document")
@@ -1222,7 +1233,8 @@ def _check_required_drawing_structure(
             if isinstance(child.tag, str):
                 visit(child, inside_container or name == "container")
 
-    visit(root, False)
+    if _holds_any(root, _DRAWING_TAGS):  # the walk below concerns drawing objects only
+        visit(root, False)
 
 
 def _check_container_rootfiles(container_root: ET.Element, issues: list[PackageValidationIssue]) -> None:

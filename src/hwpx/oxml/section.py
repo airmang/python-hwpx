@@ -33,6 +33,7 @@ from .memo import HwpxOxmlFieldMemo, HwpxOxmlMemo, HwpxOxmlMemoGroup, memo_field
 from .paragraph import HwpxOxmlParagraph
 from .section_format import HwpxOxmlSectionProperties
 from .namespaces import tag_local_name
+from .utils import every_paragraph
 from .section_story import HwpxOxmlSectionHeaderFooter, story_marks
 
 if TYPE_CHECKING:
@@ -885,9 +886,7 @@ class HwpxOxmlSection:
         # Both come from the document's headers alone, so a save that sweeps
         # every section reads them once and hands them in.
         squeezed, narrowed = _header_shapes or self._header_shapes()
-        for paragraph in self._element.iter():
-            if _element_local_name(paragraph) != "p":
-                continue
+        for paragraph in every_paragraph(self._element):
             if _remove_stale_paragraph_layout_cache(paragraph) or (
                 paragraph.get("paraPrIDRef") not in squeezed
                 and _remove_short_paragraph_layout_cache(paragraph, narrowed)
