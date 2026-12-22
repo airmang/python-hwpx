@@ -871,6 +871,17 @@ def test_members_of_a_resized_group_stand_where_all_their_matrices_draw_them(min
     assert first.unavailable == second.unavailable == ()
 
 
+def test_a_member_with_a_negative_scale_and_no_flip_has_its_box():
+    # As Hancom keeps a member dragged past its own edge: scaled by -0.5 down, moved back by what it reaches.
+    doc = HwpxDocument.new()
+    group = _stretched_group(doc, minus=True)
+    own = group.element.findall(f"{HP}rect")[1].find(f"{HP}renderingInfo")[3]
+    own.set("e5", "-0.5")
+    own.set("e6", "2500")
+    outer, _, member = estimate_layout(doc).objects
+    assert (member.x - outer.x, member.top - outer.top, member.width, member.height) == (6000, 2000, 9000, 3000)
+
+
 @pytest.mark.parametrize("align, inside", (("LEFT", 0), ("CENTER", 750), ("RIGHT", 1500), ("JUSTIFY", 0)))
 def test_a_group_wider_than_its_line_starts_at_the_lines_start(align, inside):
     # Hancom 2024: 1500 narrower than the line it stands as the paragraph is set; 1500 wider, always at the start.

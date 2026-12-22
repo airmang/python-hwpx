@@ -478,8 +478,9 @@ def _drawn_box(shape: Any) -> tuple[float, float, float, float] | None:
     How the scale and the move are shared among the matrices differs by how the group came to be resized: the
     outermost group's scaMatrix moves a member by its transMatrix times the factor less 1 in one document and by
     minus its transMatrix in another, whose member's own matrix carries the place instead. A member python-hwpx
-    made holds the group's scale in its only scaMatrix. Only the product says where each stands. ``None`` for a
-    shape turned, flipped or skewed."""
+    made holds the group's scale in its only scaMatrix. Only the product says where each stands. A member dragged
+    past its own edge before it was grouped has a negative scale and no flip: its box is the same either way.
+    ``None`` for a shape turned, flipped or skewed."""
 
     info, flip, original = shape.find(f"{_HP}rotationInfo"), shape.find(f"{_HP}flip"), shape.find(f"{_HP}orgSz")
     rendering = shape.find(f"{_HP}renderingInfo")
@@ -498,9 +499,9 @@ def _drawn_box(shape: Any) -> tuple[float, float, float, float] | None:
     for index in range(len(matrices) - 2, 0, -2):
         corners = [_apply(matrices[index + 1], _apply(matrices[index], corner)) for corner in corners]
     (left, top), (right, right_top), (left_foot, bottom), _ = [_apply(matrices[0], corner) for corner in corners]
-    if abs(right_top - top) > 1 or abs(left_foot - left) > 1 or right < left or bottom < top:
+    if abs(right_top - top) > 1 or abs(left_foot - left) > 1:
         return None
-    return left, top, right, bottom
+    return min(left, right), min(top, bottom), max(left, right), max(top, bottom)
 
 
 def _union(boxes: Sequence[tuple[float, float, float, float]]) -> tuple[float, float, float, float]:
