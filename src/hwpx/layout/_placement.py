@@ -21,7 +21,7 @@ from ..form_fit.measure import (
     _DEFAULT_TAB_STOP, _GLYPH_SPACE, _HANGING_SPACES, _LAYOUT_UNIT, _TYPED_NO_BREAK_SPACE, _line_origin, _style_number,
     auto_space_gap, char_advance, paragraph_label, tab_reach,
 )
-from ..oxml.container import _outermost_factors, _unturned_box
+from ..oxml.container import _drawn_box, _outermost_factors
 from ..oxml.namespaces import HH, HP
 from ..oxml.paragraph_heading import paragraph_heading
 from ..oxml.table_sizes import _grid_extents_of, cell_margins_of
@@ -1089,7 +1089,10 @@ def _line_pens(measure: _Measure, paragraph: Any, line: Any, measured: tuple[Any
     if used > room:
         return f"{subject} on a line whose spaces shrink to fit it: where it stands is not laid out"
     align = measure.align(paragraph.get("paraPrIDRef"))
-    spread = align in ("JUSTIFY", "DISTRIBUTE", "DISTRIBUTE_SPACE") and (align != "JUSTIFY" or stop < len(text))
+    # Set justified, Hancom spreads only the lines it broke itself: a forced break ends a line as the paragraph's
+    # end does. Set distributed, it spreads every line (measured in Hancom 2024).
+    spread = align in ("DISTRIBUTE", "DISTRIBUTE_SPACE") or (
+        align == "JUSTIFY" and stop < len(text) and not (stop > start and text[stop - 1] == "\n"))
     shift = 0.0
     if align in ("CENTER", "RIGHT"):
         gap = content < len(text) and text[content] != "\n" and auto_space_gap(
@@ -1103,11 +1106,11 @@ def _line_pens(measure: _Measure, paragraph: Any, line: Any, measured: tuple[Any
 
 def _group_member(placed: ObjectPlacement, obj: Any, others: dict[Any, ObjectPlacement]) -> ObjectPlacement:
     """*placed*, a member of a group (``hp:container``), with its rectangle in the outermost group's where that
-    group has its rectangle: the box python-hwpx reads for an unturned, unflipped member
-    (:func:`~hwpx.oxml.container._unturned_box`: its original size through its own scaling, moved by its
-    translation, in the outermost group's own space), drawn as the outermost group is scaled
-    (:func:`~hwpx.oxml.container._outermost_factors`). Unchanged for any other object; a member that box does not
-    say for keeps its page and says so."""
+    group has its rectangle: the box an unturned, unflipped member is drawn in
+    (:func:`~hwpx.oxml.container._drawn_box`: its original size through all its matrices, the outermost group's
+    scale among them). Unchanged for any other object; a member that box does not say for, or one of a group whose
+    own size its matrices do not say (:func:`~hwpx.oxml.container._outermost_factors`), keeps its page and says
+    so."""
 
     if obj.getparent() is None or _local(obj.getparent()) != "container":
         return placed
@@ -1121,16 +1124,15 @@ def _group_member(placed: ObjectPlacement, obj: Any, others: dict[Any, ObjectPla
                                                                   "object size not measured"))
     if group is None or None in (group.page, group.x, group.top):
         return placed
-    factors = _outermost_factors(outer)
-    box = _unturned_box(obj, factors) if factors is not None else None
+    box = _drawn_box(obj) if _outermost_factors(outer) is not None else None
     if box is None:
         kept = tuple(why for why in placed.unavailable if why != _OBJECT_HOLDERS["container"])
         return replace(placed, unavailable=("a member of a group: a group or member turned, flipped or stretched "
                                             "otherwise than by scaling is not placed in the group", *kept))
-    assert factors is not None and group.x is not None and group.top is not None
-    left, top = round(box[0] * factors[0]), round(box[1] * factors[1])
+    assert group.x is not None and group.top is not None
+    left, top = round(box[0]), round(box[1])
     return replace(placed, page=group.page, column=group.column, x=group.x + left, top=group.top + top,
-                   width=round(box[2] * factors[0]) - left, height=round(box[3] * factors[1]) - top, unavailable=rest)
+                   width=round(box[2]) - left, height=round(box[3]) - top, unavailable=rest)
 
 
 def _scope_place(frame: int, scope: _FrameTrace, first_page: int) -> tuple[int, int, int]:

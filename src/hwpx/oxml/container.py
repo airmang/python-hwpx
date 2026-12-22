@@ -470,6 +470,40 @@ def _unturned_box(shape: Any, factors: tuple[float, float] = (1.0, 1.0)) -> tupl
     return left, top, left + width * sca[0], top + height * sca[4]
 
 
+def _drawn_box(shape: Any) -> tuple[float, float, float, float] | None:
+    """The box an unturned, unflipped shape of a group is drawn in, in the outermost group's space as that group is
+    drawn (its scale included): its original size through all its matrices -- its transMatrix, then for each group
+    around it (the outermost first) and last for itself a scaMatrix followed by a rotMatrix -- as Hancom draws it.
+
+    How the scale and the move are shared among the matrices differs by how the group came to be resized: the
+    outermost group's scaMatrix moves a member by its transMatrix times the factor less 1 in one document and by
+    minus its transMatrix in another, whose member's own matrix carries the place instead. A member python-hwpx
+    made holds the group's scale in its only scaMatrix. Only the product says where each stands. A member dragged
+    past its own edge before it was grouped has a negative scale and no flip: its box is the same either way.
+    ``None`` for a shape turned, flipped or skewed."""
+
+    info, flip, original = shape.find(f"{_HP}rotationInfo"), shape.find(f"{_HP}flip"), shape.find(f"{_HP}orgSz")
+    rendering = shape.find(f"{_HP}renderingInfo")
+    if rendering is None or original is None or (info is not None and info.get("angle", "0") not in ("0", "")):
+        return None
+    if flip is not None and "1" in (flip.get("horizontal"), flip.get("vertical")):
+        return None
+    matrices = [_matrix(node) for node in rendering]
+    if len(matrices) < 3 or len(matrices) % 2 == 0:
+        return None
+    try:
+        width, height = float(original.get("width", "0")), float(original.get("height", "0"))
+    except ValueError:
+        return None
+    corners = [(0.0, 0.0), (width, 0.0), (0.0, height), (width, height)]
+    for index in range(len(matrices) - 2, 0, -2):
+        corners = [_apply(matrices[index + 1], _apply(matrices[index], corner)) for corner in corners]
+    (left, top), (right, right_top), (left_foot, bottom), _ = [_apply(matrices[0], corner) for corner in corners]
+    if abs(right_top - top) > 1 or abs(left_foot - left) > 1:
+        return None
+    return min(left, right), min(top, bottom), max(left, right), max(top, bottom)
+
+
 def _union(boxes: Sequence[tuple[float, float, float, float]]) -> tuple[float, float, float, float]:
     return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
 
