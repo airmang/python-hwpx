@@ -837,6 +837,68 @@ def test_members_of_a_group_stand_where_the_group_holds_them():
     assert first.unavailable == second.unavailable == ()
 
 
+def _stretched_group(doc, *, minus):
+    """A red 3000x5000 and a blue 6000x3000 at (4000, 1000), the group drawn 1.5 x 2 its size. *minus*: with the
+    matrices of a group Hancom resized another way, where the group's scale takes the member's move back and its own
+    matrix carries the place."""
+    from hwpx.oxml import ContainerMember
+
+    group = doc.shapes.add_container([ContainerMember.rect(0, 0, 3000, 5000), ContainerMember.rect(4000, 1000, 6000, 3000)],
+                                     paragraph=doc.add_paragraph(""))
+    group.resize(15000, 10000)
+    if minus:
+        for member, (x, y) in zip(group.element.findall(f"{HP}rect"), ((0, 0), (4000, 1000))):
+            rendering = member.find(f"{HP}renderingInfo")
+            _, scale, turn = rendering
+            own = [copy.deepcopy(scale), copy.deepcopy(turn)]
+            scale.set("e3", str(-x))
+            scale.set("e6", str(-y))
+            for key, value in {"e1": "1", "e3": str(x), "e5": "1", "e6": str(y)}.items():
+                own[0].set(key, value)
+            rendering.extend(own)
+    return group
+
+
+@pytest.mark.parametrize("minus", (False, True))
+def test_members_of_a_resized_group_stand_where_all_their_matrices_draw_them(minus):
+    # Hancom 2024 draws both forms the same: 4500 x 10000 at the group's corner, 9000 x 6000 at (6000, 2000).
+    doc = HwpxDocument.new()
+    _stretched_group(doc, minus=minus)
+    group, first, second = estimate_layout(doc).objects
+    assert (group.width, group.height) == (15000, 10000)
+    assert (first.x - group.x, first.top - group.top, first.width, first.height) == (0, 0, 4500, 10000)
+    assert (second.x - group.x, second.top - group.top, second.width, second.height) == (6000, 2000, 9000, 6000)
+    assert first.unavailable == second.unavailable == ()
+
+
+@pytest.mark.parametrize("align, inside", (("LEFT", 0), ("CENTER", 750), ("RIGHT", 1500), ("JUSTIFY", 0)))
+def test_a_group_wider_than_its_line_starts_at_the_lines_start(align, inside):
+    # Hancom 2024: 1500 narrower than the line it stands as the paragraph is set; 1500 wider, always at the start.
+    from hwpx.oxml import ContainerMember
+
+    for over, left in ((-1500, inside), (1500, 0)):
+        doc = HwpxDocument.new()
+        width = estimate_layout(doc).pages[0].body[2] + over
+        paragraph = doc.add_paragraph("")
+        paragraph.alignment = align
+        doc.shapes.add_container([ContainerMember.rect(0, 0, width, 5000)], paragraph=paragraph)
+        layout = estimate_layout(doc)
+        group, member = layout.objects
+        assert group.x == member.x == layout.pages[0].body[0] + left
+
+
+def test_a_justified_line_ended_by_a_forced_break_is_not_spread():
+    # Hancom 2024 spreads, set justified, only the lines it broke itself; set distributed, every line.
+    for align, placed in (("JUSTIFY", True), ("DISTRIBUTE", False), ("DISTRIBUTE_SPACE", False)):
+        doc = HwpxDocument.new()
+        paragraph = doc.add_paragraph("가나 다라 ")
+        paragraph.alignment = align
+        doc.shapes.add_rectangle(1000, 1000, paragraph=paragraph, treat_as_char=True)
+        paragraph.add_run("\n다음 줄")
+        found, = estimate_layout(doc).objects
+        assert (found.x is not None) is placed, (align, found.unavailable)
+
+
 def test_objects_held_by_a_cell_or_a_text_box_stand_on_its_page():
     doc = HwpxDocument.new()
     body = estimate_layout(doc).pages[0].body[3]

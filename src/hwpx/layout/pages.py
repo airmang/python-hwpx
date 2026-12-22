@@ -1959,7 +1959,9 @@ def _alone_on_its_line(measure: _Measure, paragraph: Any, obj: Any, line: int, s
     """Placement tracing only: an object set as a character that is all its line holds, with where it stands on
     that line (*start* right of the column's left edge, *room* across, *tall*): below its top outer margin and a
     caption above it when the line is as tall as the object with them, and across the line as the paragraph's
-    alignment sets it (see :func:`_on_its_line`). An object with a shadow, an effect taking room or a caption
+    alignment sets it (see :func:`_on_its_line`); one wider than the line starts at the line's start however the
+    paragraph is set, as Hancom 2024 draws it (a group 1500 wider than its line, set left, centred, right and
+    justified). An object with a shadow, an effect taking room or a caption
     beside it keeps its line only: where it stands in its box is not laid out."""
 
     source = measure.source_control(obj)
@@ -1973,8 +1975,9 @@ def _alone_on_its_line(measure: _Measure, paragraph: Any, obj: Any, line: int, s
             align = measure.align(paragraph.get("paraPrIDRef"))
             if align in ("LEFT", "JUSTIFY", "DISTRIBUTE", "DISTRIBUTE_SPACE"):
                 x = int(start) + _object_margin(obj, "left")
-            elif align in ("CENTER", "RIGHT") and wide <= room:
-                x = int(start + (room - wide) // (2 if align == "CENTER" else 1)) + _object_margin(obj, "left")
+            elif align in ("CENTER", "RIGHT"):
+                over = max(0, room - wide)
+                x = int(start + over // (2 if align == "CENTER" else 1)) + _object_margin(obj, "left")
         return (_ObjectAnchorTrace(source, line, y, x),)
     except Exception:  # noqa: BLE001 - tracing must not change whether the estimate answers
         return (_ObjectAnchorTrace(source, line),)
