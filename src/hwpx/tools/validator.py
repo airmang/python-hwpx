@@ -16,7 +16,8 @@ from ..document import HwpxDocument
 from ..opc.package import HwpxPackage
 from ..opc.relationships import is_linked_file, parse_manifest_relationships
 from ..opc.xml_utils import parse_untrusted_xml
-from ..oxml import load_schema, parse_header_xml, parse_section_xml
+from ..oxml import load_schema, parse_header_xml
+from ..oxml.parser import check_section_xml
 
 _DEFAULT_SCHEMA_DIR = Path(__file__).resolve().parent / "_schemas"
 
@@ -474,7 +475,7 @@ def validate_document(
     for part_name, payload, is_header in _iter_parts(document):
         validated_parts.append(part_name)
         schema = header_schema if is_header else section_schema
-        validator = parse_header_xml if is_header else parse_section_xml
+        validator = parse_header_xml if is_header else check_section_xml
         if full_schema:
             try:
                 issues.extend(_owpml_issues(part_name, payload, "header" if is_header else "section"))

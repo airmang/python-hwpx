@@ -8,6 +8,7 @@ import zlib
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import IO, Any, Iterable, Iterator
 from xml.etree import ElementTree as ET
@@ -721,6 +722,15 @@ def _prolog_has_doctype(payload: bytes) -> bool:
     return bool(found)
 
 
+@lru_cache(maxsize=4)
+def _deeper_than(max_depth: int) -> Any:
+    """Whether an lxml element has a node (not text) more than *max_depth* levels down, itself the first."""
+
+    from lxml import etree
+
+    return etree.XPath("boolean(" + "*/" * (max_depth - 1) + "node()[not(self::text())])")
+
+
 def guard_xml_depth(
     root: object,
     *,
@@ -729,6 +739,12 @@ def guard_xml_depth(
 ) -> None:
     """Reject extremely deep XML trees after parsing."""
 
+    if hasattr(root, "getroottree") and max_depth >= 1:  # lxml: the walk stays in C
+        try:
+            if not _deeper_than(max_depth)(root):
+                return
+        except Exception:  # noqa: BLE001 - libxml2 would not run it: the walk below decides
+            pass
     # One level at a time: the tree is too deep exactly when a level past
     # ``max_depth`` has a node in it.
     level: list[object] = [root]

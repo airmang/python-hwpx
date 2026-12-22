@@ -45,7 +45,7 @@ def test_non_schema_failure_is_a_hard_error(tmp_path, monkeypatch):
         raise ValueError("not well-formed")
 
     monkeypatch.setattr(v, "parse_header_xml", boom)
-    monkeypatch.setattr(v, "parse_section_xml", boom)
+    monkeypatch.setattr(v, "check_section_xml", boom)
 
     report = v.validate_document(path)
     assert any(i.severity == "error" for i in report.issues)
