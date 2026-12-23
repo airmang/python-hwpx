@@ -827,7 +827,7 @@ class Hyperlink:
 
     @text.setter
     def text(self, value: str) -> None:
-        from ..oxml._document_primitives import _clear_paragraph_layout_cache, _sanitize_text
+        from ..oxml._document_primitives import _clear_paragraph_layout_cache
         from ..oxml._paragraph_text_edit import set_text_with_tabs
 
         nodes = self._text_nodes()
@@ -841,7 +841,7 @@ class Hyperlink:
             for child in list(node):
                 node.remove(child)
             node.text = ""
-        set_text_with_tabs(nodes[0], _sanitize_text(str(value)))
+        set_text_with_tabs(nodes[0], str(value))
         _clear_paragraph_layout_cache(self.paragraph.element)
         self.paragraph.section.mark_dirty()
 
