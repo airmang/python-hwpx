@@ -1253,8 +1253,7 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         # Run 2: visible text content
         link_style = hyperlink_char_pr(self.section, char_pr_id_ref, surrounding)
         run2 = self._create_run_for_object(char_pr_id_ref=link_style)
-        t = _append_child(run2, f"{_HP}t", {})
-        t.text = _sanitize_text(display_text)
+        _append_text_with_tabs(run2, display_text)
 
         # Run 3: fieldEnd, in the link's own shape as Hangul writes it (it puts the fieldEnd in the
         # link text's run); text appended later still takes the paragraph's look, not this one.

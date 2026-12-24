@@ -8,6 +8,7 @@ pointed nowhere (Hancom added ``Category=HWPHYPERLINK_TYPE_HWP`` and no
 from __future__ import annotations
 
 import io
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -17,6 +18,7 @@ from hwpx.tools.check import check
 from hwpx.tools.text_extractor import AnnotationOptions, TextExtractor
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def _field_begin(paragraph):
@@ -155,3 +157,40 @@ def test_web_link_escapes_backslash_and_bar_in_its_command() -> None:
     params = _params(_field_begin(doc.paragraphs[-1]))
     assert params["Command"] == "https\\://example.com/a\\|b\\\\c;1;0;0;"
     assert params["Path"] == "https://example.com/a|b\\c"
+
+
+# #1029: the display text is written as a run's text is. Hancom puts a tab of a link inside its ``hp:t`` too
+# (the entries of its native table of contents are links).
+_DISPLAY_TEXTS = [
+    ("이름\t값\n끝", "이름<hp:tab/>값<hp:lineBreak/>끝", "이름\t값\n끝"),
+    ("\t\t가운데\n\n", "<hp:tab/><hp:tab/>가운데<hp:lineBreak/><hp:lineBreak/>", "\t\t가운데\n\n"),
+    ("\n가\r\n나\r다\x01\t", "<hp:lineBreak/>가<hp:lineBreak/>나<hp:lineBreak/>다<hp:tab/>", "\n가\n나\n다\t"),
+]
+
+
+@pytest.mark.parametrize("edited", [False, True], ids=["created", "edited"])
+@pytest.mark.parametrize(("text", "xml", "reopened"), _DISPLAY_TEXTS)
+def test_link_text_writes_tabs_and_line_breaks_as_a_run_does(text: str, xml: str, reopened: str, edited: bool) -> None:
+    doc = HwpxDocument.new()
+    cell = doc.add_table(1, 1).cell(0, 0)
+    nested = cell.add_table(1, 1).cell(0, 0)
+    for paragraph in (doc.add_paragraph(""), cell.paragraphs[0], nested.paragraphs[0]):
+        paragraph.add_run(text)
+        link = doc.refs.add_hyperlink("https://example.com", "옛 글" if edited else text, paragraph=paragraph)
+        if edited:
+            link.text = text
+    data = doc.to_bytes()
+
+    with ZipFile(io.BytesIO(data)) as archive:
+        section = archive.read("Contents/section0.xml").decode("utf-8")
+    assert section.count(f"<hp:t>{xml}</hp:t>") == 6  # the run and the link of each paragraph
+    links = HwpxDocument.open(data).refs.hyperlinks
+    assert [(link.url, link.text) for link in links] == [("https://example.com", reopened)] * 3
+
+
+def test_editing_a_hancom_saved_link_keeps_the_tab_of_its_text() -> None:
+    doc = HwpxDocument.open(FIXTURES / "m7_toc_gold" / "hancom-native-toc-A.hwpx")
+    link = doc.refs.hyperlinks[0]
+    assert link.text == "1. 개요 첫 번째\t1"
+    link.text = "1. 바꾼 개요\t1"
+    assert HwpxDocument.open(doc.to_bytes()).refs.hyperlinks[0].text == "1. 바꾼 개요\t1"
