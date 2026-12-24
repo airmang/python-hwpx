@@ -92,6 +92,11 @@ for the preserved-failed-tag record of trains that skipped one).
 8. `python -m hwpx.capabilities --verify`.
 9. Full test suite: `pytest -q --cov=hwpx --cov-report=term-missing
    --cov-fail-under=80`.
+   Then the checks that take every fixture, which a pull request runs on a
+   sample: `HWPX_EVERY_FIXTURE=1 pytest -q
+   tests/test_engine_rules_over_every_fixture.py
+   tests/test_fixes_that_had_no_test.py`. The `Every fixture` workflow runs
+   the same command once a day; check that its last run on `main` passed.
 10. **Record the size history.** `python scripts/size_ratchet.py` prints the
     working tree against the last recorded release, per subpackage, plus the
     `import hwpx` module count and time. Then `python scripts/size_ratchet.py
