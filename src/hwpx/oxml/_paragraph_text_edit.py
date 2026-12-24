@@ -32,9 +32,15 @@ if TYPE_CHECKING:
 
 
 def sanitize_keeping_tabs(value: str) -> str:
-    """``_sanitize_text``, but keep tabs for :func:`set_text_with_tabs`."""
+    """``_sanitize_text``, but keep tabs and line breaks for :func:`set_text_with_tabs`.
+
+    A line break typed as ``"\\r\\n"`` or ``"\\r"`` comes back as ``"\\n"``. ``_sanitize_text`` drops a
+    carriage return, so a lone one would be gone before the writer could make it an ``hp:lineBreak``, and
+    the two lines it stood between would run together.
+    """
 
     _require_text(value)
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
     return "\t".join(_sanitize_text(part) for part in value.split("\t"))
 
 

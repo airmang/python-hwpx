@@ -481,9 +481,10 @@ class HwpxOxmlTableCell(SameElement, TableCellFormat):
         preserve_format: bool = True,
         split_paragraphs: bool = False,
     ) -> None:
-        """Replace the cell's text. The same text changes nothing. ``split_paragraphs=True`` makes each line (``"\n"``) a
-        paragraph of the cell; ``preserve_format=False`` puts the text in the default character shape. A table or
-        object inside the cell keeps its own text."""
+        """Replace the cell's text. The same text changes nothing. A line break (``"\\n"``, ``"\\r\\n"`` or ``"\\r"``)
+        is written as an ``hp:lineBreak``; ``split_paragraphs=True`` makes each line a paragraph of the cell
+        instead. ``preserve_format=False`` puts the text in the default character shape. A table or object inside
+        the cell keeps its own text."""
 
         previous_text = self.text
         sanitized_value = sanitize_keeping_tabs(value)

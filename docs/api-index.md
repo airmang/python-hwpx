@@ -832,7 +832,7 @@ A table cell (`<hp:tc>`). Set it through the names below, not through `.element`
 - `TableCell.set_margins(*, left=..., right=..., top=..., bottom=...)` → `CellMargins` — Give this cell its own inner margins and return them.
 - `TableCell.set_size(width=..., height=...)` — Set the cell's width and/or height in HWPUNIT (`hp:cellSz`); an argument left `None` is not changed.
 - `TableCell.set_span(row_span, col_span)` — Write the cell's `hp:cellSpan` (values below 1 become 1). This writes the span alone: to merge cells use `table.merge_cells(...)`, which also takes care of the cells that…
-- `TableCell.set_text(value, *, preserve_format=..., split_paragraphs=...)` — Replace the cell's text. The same text changes nothing. `split_paragraphs=True` makes each line (`" "`) a paragraph of the cell;
+- `TableCell.set_text(value, *, preserve_format=..., split_paragraphs=...)` — Replace the cell's text. The same text changes nothing. A line break (`"\n"`, `"\r\n"` or `"\r"`) is written as an `hp:lineBreak`;
 - `TableCell.span` (읽기) → `tuple[int, int]` — `(row_span, col_span)` of the cell (`hp:cellSpan`); `(1, 1)` when the cell has none.
 - `TableCell.tables` (읽기) → `tuple[Table, ...]` — The tables nested inside this cell, in order.
 - `TableCell.text` (읽기·쓰기) → `str` — The text of the cell: its paragraphs joined with `" "`. Assigning replaces it (the same as `set_text(value)`).
