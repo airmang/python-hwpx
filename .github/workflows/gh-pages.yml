@@ -28,6 +28,25 @@ jobs:
           python -m pip install -r docs/requirements.txt
       - name: Build documentation
         run: sphinx-build -b html docs docs/_build/html
+      # sphinx-build succeeds with only a warning when autodoc cannot import hwpx, and the page then
+      # shows no class or method (#1054). One name of each kind of class stands for the rest.
+      - name: Check that the API reference shows the public methods
+        run: |
+          missing=0
+          for name in \
+            hwpx.document.HwpxDocument.add_picture \
+            hwpx._document.ns.media.MediaNamespace.add_image \
+            hwpx._document.ns.page.PageNamespace.set_page_number \
+            hwpx._document.ns.styles.StylesNamespace.ensure_run \
+            hwpx.oxml.paragraph.HwpxOxmlParagraph.add_picture \
+            hwpx.oxml.table.HwpxOxmlTableCell.add_table
+          do
+            if ! grep -qF "id=\"$name\"" docs/_build/html/api_reference.html; then
+              echo "::error::$name is not in api_reference.html"
+              missing=1
+            fi
+          done
+          exit "$missing"
       - name: Upload artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:

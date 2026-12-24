@@ -1,3 +1,5 @@
 sphinx>=8.1.3
 myst-parser>=4.0.1
 sphinx-rtd-theme>=3.1.1
+# autodoc imports hwpx from src/, and hwpx needs lxml. Without it the build succeeds and the API reference is empty.
+lxml>=4.9,<7
