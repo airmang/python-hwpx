@@ -316,6 +316,7 @@ markdown = to_markdown(doc, rich=True)                  # 6.x doc.text.markdown(
 | `doc.shapes.add_drop_cap(style=)` | `kind=`(`style=` 은 어디서나 문단 스타일) |
 | `doc.shapes.add_equation(script, base_unit=1100, size=(w, h))` | `add_equation(script, font_size=11.0, width=w, height=h)` |
 | `doc.shapes.add_chart(..., size=(w, h))` | `add_chart(..., width=w, height=h)` |
+| `doc.add_image(data, "png")`(6.0에서 옮김) → id 문자열 | `doc.media.add_image(data, "png")` → `BinaryItem`. 그대로 `paragraph.add_picture(item, ...)`에 준다([칸에 그림 넣기](usage.md#표의-칸에-그림-넣기)) |
 | `doc.media.replace_picture(picture_index=, binary_item_id_ref=)` | `replace_picture(index=, old_item_id=)` |
 | `doc.media.picture_references()` → `PictureRef` | `doc.media.pictures`(`Picture`: `item_id`·`width`·`height`, 몇 번째는 tuple 순서) |
 | `doc.notes.add_footnote(text, p)`·`add_endnote(text, p)` | `add_footnote(text, paragraph=p)`·`add_endnote(text, paragraph=p)` |

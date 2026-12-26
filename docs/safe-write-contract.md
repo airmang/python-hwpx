@@ -239,6 +239,51 @@ ZIP 기록도 없다: 두 수치는 `0/0`, `wholePackageIdentical`은 거짓, `z
 집계에서 `unexpected`로 드러난다. 보존 등급 플로어는 v1 어휘(전부 스플라이스)
 에서 항상 `patch`다.
 
+## 기존 문서에 문단·표·그림을 끼울 때
+
+`paragraph.copy_to(anchor)`와 `hwpx.tools.document_merge`의 `append_document`·`insert_document`는 다른 문서의 문단을 표·그림과
+함께 가져온다. 서식·글꼴·이미지 참조와 id도 받는 문서에 맞게 바꾼다. 저장하면 원래 XML은 그 자리에 그대로 있고 새 XML만
+끼어든다. 직접 XML을 이어 붙일 필요가 없다.
+
+| 파트 | 달라지는 것 |
+|---|---|
+| `Contents/section*.xml` | 끼운 자리에 새 문단. 아래의 예외 말고는 원래 바이트가 그대로다 |
+| `Contents/header.xml` | 새 정의가 목록 끝에 붙고 그 목록의 개수(`itemCnt`, `fontCnt`)가 바뀐다. 원래 정의는 그대로다 |
+| `Contents/content.hpf` | 그림을 가져올 때 이미지 항목이 더해진다. 빈 요소의 표기(`<a></a>`와 `<a/>`)와 요소 사이 줄바꿈은 달라질 수 있다 |
+| 나머지 | 압축을 푼 내용이 그대로다. 그림을 가져오면 `BinData/`에 파일이 더해진다 |
+
+구역 XML에서 끼운 곳 밖이 달라지는 경우는 셋이다. 뜻은 같다.
+
+- 글 안의 CRLF 줄바꿈이 LF가 된다(XML을 읽는 규칙이다). 그림 설명(`hp:shapeComment`)에서 나온다.
+- 내용과 맞지 않게 된 줄 배치 캐시(`hp:linesegarray`)를 지운다. 한/글이 열 때 다시 잡는다.
+- 빠진 이름공간 선언을 루트 요소에 더한다.
+
+글과 표만 가져오면 `mode="patch"`로 저장할 수 있다. 그림을 가져오면 파트와 이미지 목록이 늘어나므로 `mode="patch"`는
+`PreservationDowngradeError`로 거부하고, 기본 `auto`는 `rebuild` 등급으로 저장한다. 위 표는 이때도 같다.
+
+원래 내용이 그대로이므로, 끼운 뒤의 점검 결과에서 원본에 있던 것을 종류별 개수로 빼면 새로 생긴 것만 남는다.
+
+```python
+from collections import Counter
+
+from hwpx import HwpxDocument
+from hwpx.tools.check import check
+from hwpx.tools.document_merge import append_document
+
+
+def kinds(path: str) -> Counter:
+    return Counter((finding.level, finding.code, finding.part) for finding in check(path).findings)
+
+
+doc = HwpxDocument.open("신청서.hwpx")
+append_document(doc, "별첨.hwpx")
+doc.save("신청서-별첨.hwpx")
+added = kinds("신청서-별첨.hwpx") - kinds("신청서.hwpx")   # 비어 있으면 새로 생긴 것이 없다
+```
+
+이 비교는 끼우기에만 맞다. 원래 내용도 고쳤다면 한 곳의 오류가 없어지고 다른 곳에 같은 종류가 생겨도 개수가 같다. 표 구조
+오류처럼 `finding.where`가 비어 있는 항목은 위치로도 가려낼 수 없다.
+
 ## 관련 문서
 
 - [실측 코퍼스 메트릭](corpus-metrics.md) — 바이트 보존 497/497(patch 경로) 실측

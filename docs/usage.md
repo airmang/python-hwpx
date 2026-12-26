@@ -1212,6 +1212,45 @@ doc.save("문항지.hwpx")
 - 수식 글꼴은 7.0부터 `HancomEQN`입니다. 6.x 모양은 `add_equation(..., font="HYhwpEQ")`.
 
 
+### 표의 칸에 그림 넣기
+
+`doc.add_picture()`는 문서 끝에 새 문단을 만들어 그림을 놓습니다. 이미 있는 문단이나 표의 칸에 놓으려면 두 단계로
+합니다. `doc.media.add_image()`가 이미지를 문서에 등록하고, 문단의 `add_picture()`가 등록한 이미지를 그 자리에 놓습니다.
+
+```python
+from pathlib import Path
+
+from hwpx import HwpxDocument
+from hwpx.errors import HwpxValueError
+
+doc = HwpxDocument.new()
+table = doc.add_table(2, 2)
+data = Path("figure.png").read_bytes()
+
+try:
+    item = doc.media.add_image(data, "png")
+except HwpxValueError as error:
+    detected = error.context.get("detected")   # 확장자가 틀렸으면 실제 형식("jpeg" 등), 그림이 아니면 None
+    if detected is None:
+        raise
+    item = doc.media.add_image(data, detected)
+
+paragraph = table.cell(1, 0).paragraphs[0]
+paragraph.add_picture(item, width=8504, keep_aspect=True)   # 8504 HWPUNIT = 30 mm
+doc.save("그림표.hwpx")
+
+reopened = HwpxDocument.open("그림표.hwpx")
+(picture,) = reopened.media.pictures
+assert picture.item_id in [image.item_id for image in reopened.media.images]
+```
+
+- 문단의 `add_picture()`는 크기를 HWPUNIT(1 mm = 7200 / 25.4, 약 283.5)로만 받습니다. `width_mm`·`height_mm`는
+  `doc.add_picture()`에만 있습니다. `keep_aspect=True`면 너비와 높이 가운데 하나만 줍니다.
+- 칸에 있던 글과 다른 칸은 그대로입니다. 그림은 그 문단의 글 뒤에 놓입니다. 칸 안에 든 표의 칸도 같은 방법으로 씁니다.
+- 같은 이미지를 여러 칸에 놓을 때는 `add_image()`를 한 번만 부르고 돌려받은 `item`을 다시 씁니다.
+- 데이터의 첫 바이트가 형식 이름과 다르면 `media-image-invalid`로 거부하고 문서를 바꾸지 않습니다. 한/글은 그런
+  그림을 빈 틀로 보여 줍니다.
+
 ## 패키지 열기와 기본 점검
 
 `hwpx.opc.package.HwpxPackage`는 OPC 컨테이너 전체를 메모리에 적재하면서 필수 파트 존재 여부를 확인합니다. 루트 파일 목록과 `version.xml`에 기록된 메타데이터는 구조 검증과 후속 편집 단계에서 활용할 수 있습니다.

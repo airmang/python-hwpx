@@ -996,7 +996,9 @@ def _paragraph_add_picture(
     char_pr_id_ref: str | int | None = None,
 ) -> HwpxOxmlPicture:
     """Insert a corpus-shaped ``<hp:pic>`` showing the embedded image *item_id* (the
-    :class:`~hwpx.objects.BinaryItem` ``doc.media.add_image`` returns, or its id).
+    :class:`~hwpx.objects.BinaryItem` ``doc.media.add_image`` returns, or its id) at the end of this paragraph.
+    In a table cell: ``table.cell(row, col).paragraphs[0].add_picture(item, width=8504, height=5669)``.
+    Sizes are in HWPUNIT (1 mm is 283.5).
 
     With ``keep_aspect=True``, give a width or a height to scale the embedded PNG, JPEG, GIF, BMP or TIFF
     by its pixel ratio (default width 14400). Passing both dimensions, specifying a zero size or using

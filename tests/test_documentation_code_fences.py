@@ -40,9 +40,9 @@ PYTHON_FENCE = re.compile(
     r"^```(?:python|py)(?:[ \t]+[^\n]*)?\n(.*?)^```[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
-EXPECTED_FENCE_COUNT = 129
+EXPECTED_FENCE_COUNT = 131
 EXPECTED_FENCE_SHA256 = (
-    "ea0bd6cb3b969eb1cfd6689037f0aebd17cf8d4685213c8f098a17e79e36695c"
+    "c84365a6facd4a8fe34e570ffc5ec117b2cb6e966659700509cce4b056b3db47"
 )
 ALLOWED_IMPORT_ROOTS = frozenset(sys.stdlib_module_names) | {"hwpx"}
 LEDGER = Path("docs/python-example-ledger.json")
