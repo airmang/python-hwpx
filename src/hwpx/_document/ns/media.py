@@ -35,7 +35,11 @@ class MediaNamespace(_Namespace):
         *image_format* 은 ``png``·``jpg``(``jpeg``)·``gif``·``bmp``·``tif``(``tiff``)·
         ``svg``·``wmf``·``emf`` 중 하나이고, *image_data* 의 첫 바이트가 그 형식이어야
         한다. 아니면 아무것도 넣지 않고 ``HwpxValueError``(``media-image-invalid``)를
-        낸다. 한/글은 그림이 아닌 데이터를 빈 틀로 보여 준다.
+        낸다. 한/글은 그림이 아닌 데이터를 빈 틀로 보여 준다. ``error.context["detected"]``가
+        첫 바이트로 본 실제 형식이다(그림이 아니면 ``None``).
+
+        등록만 하고 본문에는 놓지 않는다. 돌려받은 항목을 문단에 준다. 표의 칸이면
+        ``table.cell(row, col).paragraphs[0].add_picture(item, width=8504, height=5669)``.
         """
 
         from .. import media as _media

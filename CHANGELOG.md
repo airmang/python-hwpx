@@ -11,8 +11,16 @@
   검사는 따로 약 7초). 쓴 것은 읽거나 고칠 수 없다. 서식과 용지는 `doc.base`에서 정하고, 합친 칸과 칸별 서식은
   `WriteOnlyCell`로 준다. 같은 내용을 `HwpxDocument`로 쓴 것과 본문·머리글 XML이 같다.
 
+### 문서
+
+- 표의 칸에 그림을 넣는 완성된 예제를 사용 가이드와 `llms.txt`에 싣고, 관련 메서드 설명을 서로 잇는다(#1055).
+- 기존 문서에 문단·표·그림을 끼울 때 원래 XML이 어디까지 그대로인지, 끼운 뒤 새로 생긴 점검 결과만 가려내는 방법을
+  [안전한 쓰기 계약](docs/safe-write-contract.md)에 적고 테스트로 고정했다(#1059, #970).
+
 ### 고침
 
+- header.xml이 없는 문서에 `append_document`·`insert_document`·`paragraph.copy_to`로 다른 문서의 내용을 끼우면(또는 그런 문서에서
+  가져오면) `IndexError`가 나던 것을 `HwpxStateError`(`document-header-missing`)로 거부한다(#1059). 문서는 그대로다.
 - 하이퍼링크 표시 문자열의 탭이 `add_hyperlink`로 만들 때도 `Hyperlink.text`로 고칠 때도 사라지던 것을 고쳤다(#1029). 한/글이 저장한
   차례 항목의 글을 고쳐도 제목과 쪽 번호 사이의 탭이 빠졌다. 이제 일반 런과 같이 탭은 `hp:tab`, 줄바꿈(`"\n"`, `"\r\n"`, `"\r"`)은
   `hp:lineBreak`로 `hp:t` 안에 쓴다. 전에는 `"\r"` 하나로 나눈 줄이 붙었고, `add_hyperlink`에 준 `"\n"`은 글자 그대로

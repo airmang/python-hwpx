@@ -96,6 +96,14 @@ XML attribute name or Korean). Assigning to a name an object does not have
   file. The full "XML attribute to public name" table is in
   [Known traps](https://airmang.github.io/python-hwpx/known-traps.html) and in
   `help(type(table))`.
+- Pictures: `document.add_picture(data, "png", width_mm=40, height_mm=30)`
+  puts one in a new paragraph at the end. In a table cell or an existing
+  paragraph, register then place:
+  `item = document.media.add_image(data, "png")`, then
+  `table.cell(row, col).paragraphs[0].add_picture(item, width=8504, keep_aspect=True)`
+  (HWPUNIT, 1 mm = 283.5; no `width_mm` here). Bytes that are not the named
+  format raise `HwpxValueError` (`media-image-invalid`) and
+  `error.context["detected"]` holds the real format or `None`.
 - Forms: `document.fields.add(name, prompt=...)` creates a native
   click-here field (real-Hancom CLICKHERE contract; experimental tier);
   `document.fields.fill(value, name=...)` returns a FieldFillResult with

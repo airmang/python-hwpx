@@ -56,7 +56,7 @@ from typing import Any, Iterator
 from .._checkpoint import all_or_nothing
 from .._document.media import _find_binary_item, add_image
 from ..document import HwpxDocument
-from ..errors import HwpxTypeError, HwpxValueError
+from ..errors import HwpxStateError, HwpxTypeError, HwpxValueError
 from ..opc.package import HwpxPackageError
 from ..oxml.field_marks import field_type_id
 from ..oxml.hyperlink_form import bookmark_links, bookmark_marks, retarget_bookmark_link
@@ -1696,6 +1696,15 @@ def _merge_paragraphs(
         }
         if omitted and (missing := omitted & _existing_bookmark_names(source)):
             raise _missing_reference("bookmark", min(missing))
+
+    for name, holder in (("target", target), ("source", source)):
+        if not holder.parts.headers:
+            raise HwpxStateError(
+                f"the {name} document has no header part, so shapes and styles cannot be carried over",
+                code="document-header-missing",
+                context={"document": name},
+                suggestion="Open the document in Hancom and save it again to give it a header.xml.",
+            )
 
     # Found (via _find_memo_field_ids) and cloned from the ORIGINAL,
     # uncopied paragraphs -- fieldBegin's own "ID" stringParam values are

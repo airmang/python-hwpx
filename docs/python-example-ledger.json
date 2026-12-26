@@ -13,19 +13,19 @@
     "docs/safe-write-contract.md",
     "docs/golden-api.md"
   ],
-  "fenceCount": 129,
-  "sourceSha256": "ea0bd6cb3b969eb1cfd6689037f0aebd17cf8d4685213c8f098a17e79e36695c",
+  "fenceCount": 131,
+  "sourceSha256": "c84365a6facd4a8fe34e570ffc5ec117b2cb6e966659700509cce4b056b3db47",
   "manualSha256": {
     "README.md": "21739d4ee6973c14bcbec2f3c8c29d245647c82263c1b683d818b422d752ac90",
     "README_EN.md": "d1e70fc477618883659b92918c3cf946cad42063bc09d2b39795cd77746592a6",
     "docs/quickstart.md": "2c7e292a511296e223a92715c73d7cc3d81ea019bc2605a4c217a7c3f2712b32",
     "docs/recipes-traversal.md": "ff39992ff94788eaf3351ee64611bd9c2519052bb63f1e38d7c0ba65f5fd1626",
     "docs/mutation-semantics.md": "56b92c0058d69497e28dec50ad0b40ed163430bc14ac63e98e31c98e8788fe8a",
-    "docs/usage.md": "2a4a1019125de52a2b071358fb66c4d975e2579f4d830c5c543ddfc176451952",
+    "docs/usage.md": "2db4fe0d485b0e2b0f6445eecb0332ecdd5e78e8c41e49357cd0b4e6da2a7fa9",
     "docs/examples.md": "3dfced5622fb0aab8e5152f2f43ea5e68ec43287dac00eb6c9eda64a87a07025",
     "docs/faq.md": "cfe4565c26288014eaae94eff1e832d6e957d3eb3ed57f49d4f983a63ac382af",
     "docs/index.md": "060478dcc6f9c6414b339a4bbefa4a40a337fba4fd7d49c7b210fba45ad8ea26",
-    "docs/safe-write-contract.md": "7318604e6be5468d33e910dd7ab68d54ba66b0a0db45ee304bb502c9d35c2edb",
+    "docs/safe-write-contract.md": "9ede8c3a009d84ddba04907d6849e9576f75b60ce48487c3be03d4c08d417525",
     "docs/golden-api.md": "ce02659e4db0b968365bc6ccdb2d927c29a249b2a65973f239e4e526ddf25e49"
   },
   "classifications": {
@@ -108,8 +108,8 @@
         "docs/usage.md#71",
         "docs/usage.md#72",
         "docs/usage.md#73",
-        "docs/usage.md#86",
-        "docs/usage.md#93",
+        "docs/usage.md#87",
+        "docs/usage.md#94",
         "docs/examples.md#1",
         "docs/examples.md#6",
         "docs/golden-api.md#1"
@@ -133,9 +133,10 @@
         "docs/recipes-traversal.md#7",
         "docs/usage.md#10",
         "docs/usage.md#75",
-        "docs/usage.md#77",
-        "docs/usage.md#89",
+        "docs/usage.md#76",
+        "docs/usage.md#78",
         "docs/usage.md#90",
+        "docs/usage.md#91",
         "docs/examples.md#2",
         "docs/examples.md#3",
         "docs/examples.md#4",
@@ -143,7 +144,8 @@
         "docs/faq.md#1",
         "docs/faq.md#3",
         "docs/index.md#1",
-        "docs/safe-write-contract.md#2"
+        "docs/safe-write-contract.md#2",
+        "docs/safe-write-contract.md#3"
       ],
       "requiredContext": [
         "Every path or stream read by the block must contain a valid HWPX document.",
@@ -156,8 +158,7 @@
         "docs/mutation-semantics.md#1",
         "docs/usage.md#36",
         "docs/usage.md#74",
-        "docs/usage.md#76",
-        "docs/usage.md#78",
+        "docs/usage.md#77",
         "docs/usage.md#79",
         "docs/usage.md#80",
         "docs/usage.md#81",
@@ -165,10 +166,11 @@
         "docs/usage.md#83",
         "docs/usage.md#84",
         "docs/usage.md#85",
-        "docs/usage.md#87",
+        "docs/usage.md#86",
         "docs/usage.md#88",
-        "docs/usage.md#91",
+        "docs/usage.md#89",
         "docs/usage.md#92",
+        "docs/usage.md#93",
         "docs/faq.md#2",
         "docs/faq.md#4",
         "docs/faq.md#5"
@@ -190,47 +192,47 @@
         "docs/usage.md#74": [
           "doc"
         ],
-        "docs/usage.md#76": [
+        "docs/usage.md#77": [
           "package"
         ],
-        "docs/usage.md#78": [
+        "docs/usage.md#79": [
           "document",
           "section"
-        ],
-        "docs/usage.md#79": [
-          "document"
         ],
         "docs/usage.md#80": [
           "document"
         ],
         "docs/usage.md#81": [
-          "document",
-          "section"
+          "document"
         ],
         "docs/usage.md#82": [
           "document",
           "section"
         ],
         "docs/usage.md#83": [
-          "document"
+          "document",
+          "section"
         ],
         "docs/usage.md#84": [
           "document"
         ],
         "docs/usage.md#85": [
+          "document"
+        ],
+        "docs/usage.md#86": [
           "document",
           "paragraph"
-        ],
-        "docs/usage.md#87": [
-          "document"
         ],
         "docs/usage.md#88": [
           "document"
         ],
-        "docs/usage.md#91": [
-          "finder"
+        "docs/usage.md#89": [
+          "document"
         ],
         "docs/usage.md#92": [
+          "finder"
+        ],
+        "docs/usage.md#93": [
           "document"
         ],
         "docs/faq.md#2": [
