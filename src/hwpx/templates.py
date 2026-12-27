@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import os
 import re
@@ -96,5 +97,8 @@ def new_document_bytes(created: datetime | None = None) -> bytes:
                         + stamp + b"</opf:meta>",
                         payload,
                     )
-            archive.writestr(info, payload, compress_type=info.compress_type)
+            # ``writestr`` rewrites CRC, sizes and header offset on the ZipInfo it
+            # is given. The member list is cached and shared, so hand it a fresh
+            # copy each time; otherwise concurrent builds race on the same object.
+            archive.writestr(copy.copy(info), payload, compress_type=info.compress_type)
     return out.getvalue()
