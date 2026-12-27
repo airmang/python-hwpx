@@ -16,6 +16,7 @@ dict or set it held is the one it holds afterwards, with the items it had.
 
 from __future__ import annotations
 
+import threading
 import weakref
 from contextlib import contextmanager
 from random import Random
@@ -346,13 +347,17 @@ def _is_lxml(node: Any) -> bool:
 #: Every XML document made in this process and still alive (:func:`remember_document`), so that the
 #: document an element is in can be found from the element (:func:`_owner_document`).
 _LIVE_DOCUMENTS: "weakref.WeakSet[Any]" = weakref.WeakSet()
+#: Held to add to that set and to list it: a document made in another thread while it is listed
+#: raised ``RuntimeError: Set changed size during iteration`` out of an edit of an unrelated document (#1061).
+_LIVE_DOCUMENTS_LOCK = threading.RLock()
 _DOCUMENT_OF_ROOT: dict[int, Any] = {}
 
 
 def remember_document(document: Any) -> None:
     """Note an XML document of a :class:`~hwpx.document.HwpxDocument` (it does so when it is made)."""
 
-    _LIVE_DOCUMENTS.add(document)
+    with _LIVE_DOCUMENTS_LOCK:
+        _LIVE_DOCUMENTS.add(document)
 
 
 def _part_roots(document: Any) -> list[Any]:
@@ -369,7 +374,9 @@ def _owner_document(element: Any) -> Any:
     document = held() if held is not None else None
     if document is not None and any(part is root for part in _part_roots(document)):
         return document
-    for document in list(_LIVE_DOCUMENTS):
+    with _LIVE_DOCUMENTS_LOCK:
+        live = list(_LIVE_DOCUMENTS)
+    for document in live:
         if any(part is root for part in _part_roots(document)):
             _DOCUMENT_OF_ROOT[id(root)] = weakref.ref(document)
             return document

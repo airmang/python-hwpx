@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import threading
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -302,6 +303,11 @@ def _deviation_signature(message: str) -> str:
     return f"{element}{'@' + attribute if attribute else ''}: {kind}"
 
 
+#: Held from a validation until its errors are read: the cached schema object keeps the errors of its
+#: last run, so two threads sharing it read each other's, or none (#1061).
+_OWPML_SCHEMA_LOCK = threading.Lock()
+
+
 @lru_cache(maxsize=None)
 def _owpml_schema(kind: str) -> etree.XMLSchema:
     return load_schema(_DEFAULT_SCHEMA_DIR / _OWPML_SCHEMAS[kind])
@@ -325,8 +331,10 @@ def _owpml_violations(payload: bytes, kind: str) -> list[tuple[str, int | None]]
                 sec_pr.remove(child)  # comments and instructions go too; the schema check skips them anyway
             sec_pr.extend(ordered)
     schema = _owpml_schema(kind)
-    schema.validate(root)
-    return [(_deviation_signature(entry.message), getattr(entry, "line", None)) for entry in schema.error_log]
+    with _OWPML_SCHEMA_LOCK:
+        schema.validate(root)
+        errors = schema.error_log  # a copy: a later run does not change it
+    return [(_deviation_signature(entry.message), getattr(entry, "line", None)) for entry in errors]
 
 
 def _owpml_issues(part_name: str, payload: bytes, kind: str) -> list[ValidationIssue]:

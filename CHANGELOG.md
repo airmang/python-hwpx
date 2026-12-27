@@ -10,6 +10,10 @@
   즉시 XML로 만들고 칸을 객체로 남기지 않는다. 표 1,858개, 칸 32,440개를 쓰는 데 0.4초쯤 걸린다(저장 때의 파일
   검사는 따로 약 7초). 쓴 것은 읽거나 고칠 수 없다. 서식과 용지는 `doc.base`에서 정하고, 합친 칸과 칸별 서식은
   `WriteOnlyCell`로 준다. 같은 내용을 `HwpxDocument`로 쓴 것과 본문·머리글 XML이 같다.
+- `doc.to_bytes()`도 `doc.save()`처럼, 고친 구역에 한/글이 쪽 끝에서 잘라 그릴 표가 있으면 `UserWarning`
+  (`table-taller-than-page`)으로 알린다(#1062). `save()` 없이 바이트만 돌려주는 웹 서버는 이 경고를 볼 길이 없었다.
+  표와 바이트는 그대로이고, 뒤이은 `save()`의 경고도 그대로 나온다. 바이트만 돌려주는 순서를
+  [사용 가이드](docs/usage.md)에 적었다.
 
 ### 문서
 
@@ -19,6 +23,12 @@
 
 ### 고침
 
+- 여러 스레드에서 `HwpxDocument.new()`를 동시에 부르면 `HwpxSecurityError`나 `BadZipFile`이 나던 것을 고쳤다(#1061, jay23606 님
+  수정 #1063). 새 문서의 틀을 캐시한 `ZipInfo`를 모든 호출이 나눠 쓰며 고쳐 썼다. 이제 호출마다 사본을 쓴다.
+- 서로 다른 문서를 여러 스레드에서 함께 다룰 때 엔진이 나눠 쓰던 상태 두 곳을 고쳤다(#1061). 한 스레드가 표를 고치는 사이
+  다른 스레드가 문서를 만들면 드물게 `RuntimeError: Set changed size during iteration`이 났다. `doc.validate()`와
+  `hwpx-validate`는 스레드끼리 상대 문서의 스키마 위반을 받거나 자기 위반을 잃어, 위반이 있는 문서가 위반 없음으로
+  나올 수도 있었다.
 - header.xml이 없는 문서에 `append_document`·`insert_document`·`paragraph.copy_to`로 다른 문서의 내용을 끼우면(또는 그런 문서에서
   가져오면) `IndexError`가 나던 것을 `HwpxStateError`(`document-header-missing`)로 거부한다(#1059). 문서는 그대로다.
 - 하이퍼링크 표시 문자열의 탭이 `add_hyperlink`로 만들 때도 `Hyperlink.text`로 고칠 때도 사라지던 것을 고쳤다(#1029). 한/글이 저장한
