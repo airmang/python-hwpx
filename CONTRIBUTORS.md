@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- jay23606 ([@jay23606](https://github.com/jay23606)) — 여러 스레드에서 새 문서를 동시에 만들면 캐시한 `ZipInfo`를 나눠 써 파일이 깨지던 문제의 수정과 회귀 테스트 (#1061, #1063).
 - searchformyusername ([@searchformyusername](https://github.com/searchformyusername)) — 하이퍼링크 표시 문자열의 탭이 사라지고 줄바꿈이 잘못 저장되던 문제의 수정과 회귀 테스트 (#1029, #1056).
 - Heewon Chae ([@heeoneie](https://github.com/heeoneie)) — `export_text(list_labels=True)`가 시작 번호 0을 읽는 자리의 결함 제보와 수정안·회귀 테스트 (#1035, #1036, #1037로 반영).
 - Aleteria031 ([@Aleteria031](https://github.com/Aleteria031)) — `doc.text.plain(tracked_deletions="drop")`이 짝 없는 `hp:deleteBegin` 뒤 글을 섹션 끝까지 지우던 문제의 재현·수정과 회귀 테스트 (#1018, #1019).
