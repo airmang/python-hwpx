@@ -99,7 +99,7 @@ class RefsNamespace(_Namespace):
         ``"headings"`` 에 ``"tables"``·``"pictures"``·``"equations"`` 를 더하면 표·그림·수식 차례도
         요청한다. 개요 문단 없이도 ``lists=("tables",)``, ``("pictures",)``, ``("tables", "pictures")``
         로 표나 그림 차례를 만들 수 있다. 캡션 항목은 비워 두고 ``dirty="1"`` 로 갱신을 요청한다.
-        문서를 열 때 자동으로 채워지는지 확인되지 않았다. 필요하면 한/글에서 ‘차례 새로 고침’을 실행한다.
+        한/글 2024는 문서를 열 때 캡션과 쪽 번호를 채우고, *title* 을 ``<표 차례>``·``<그림 차례>`` 로 바꾼다.
         모르는 이름은 ``toc-lists-value``, 제목 차례 없이 수식을 요청하거나 *lists* 와 *styles* 를
         모두 비우면 ``toc-lists-unmeasured`` 로 거부한다.
 
