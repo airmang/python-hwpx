@@ -50,6 +50,9 @@ _GRID_TR, _GRID_TC, _GRID_ADDR, _GRID_SPAN, _GRID_SIZE = (
 #: Hancom draws a table column at least its cells' left and right margins and this wide, the table as much
 #: wider (it keeps the narrower width written in the cells).
 COLUMN_FLOOR_EXTRA = 283
+#: Hancom draws a column only merged cells cross at least this wide, whatever the margins, each such column on
+#: its own (measured in Hancom 2024). The cells keep the narrower width written in them here too.
+MERGED_COLUMN_FLOOR = 100
 
 
 def _cell_width_floor(margins: CellMargins | None) -> int:
@@ -328,12 +331,21 @@ def check_new_table_height(height: object) -> int | None:
     return whole
 
 
+def _merged_column_floors(cols: int, starts: set[int]) -> list[int]:
+    """:data:`MERGED_COLUMN_FLOOR` for each column with a cell edge on both sides (*starts*: the columns a
+    cell starts at), 0 for one some edge is missing from: it is no column of its own."""
+
+    edges = starts | {cols}
+    return [MERGED_COLUMN_FLOOR if {column, column + 1} <= edges else 0 for column in range(cols)]
+
+
 def _column_floors(table: "HwpxOxmlTable") -> list[int]:
     """The narrowest Hancom draws each grid column: the widest left and right margins and
-    :data:`COLUMN_FLOOR_EXTRA` of its cells one column wide."""
+    :data:`COLUMN_FLOOR_EXTRA` of its cells one column wide, or :data:`MERGED_COLUMN_FLOOR` without one."""
 
-    floors = [0] * table.column_count
-    for entry in table.iter_grid():
+    entries = list(table.iter_grid())
+    floors = _merged_column_floors(table.column_count, {entry.column for entry in entries if entry.is_anchor})
+    for entry in entries:
         if entry.is_anchor and entry.span[1] == 1:
             margins = cell_margins_of(entry.cell.element, table.element)
             floors[entry.column] = max(floors[entry.column], _cell_width_floor(margins))
@@ -407,7 +419,8 @@ def check_column_widths(
     # merge_cells drops boundaries no cell starts at. set_column_widths treats the
     # proposed lengths as weights, which reproduce them only at their own total.
     starts = singles | {column for column, _ in merged}
-    minimums = tuple(floor if column in singles else 0 for column in range(cols))
+    minimums = tuple(floor if column in singles else merged_floor
+                     for column, merged_floor in enumerate(_merged_column_floors(cols, starts)))
     preserved = (len(starts) == cols and creation_width == width == sum(widths)
                  and all(value >= minimum for value, minimum in zip(widths, minimums)))
     return TableWidthCheck(
@@ -1163,7 +1176,8 @@ def _resize_line(table: "HwpxOxmlTable", axis: str, index: int, delta: int) -> N
 def set_column_width(table: "HwpxOxmlTable", col: int, width: int) -> None:
     """Give grid column *col* the width *width* (HWPUNIT): every cell crossing it grows or shrinks by
     the difference, and so does the table (the other columns keep theirs). A width below the
-    narrowest Hancom draws the column (its cells' side margins plus 283) is refused
+    narrowest Hancom draws the column (its cells' side margins plus 283, or 100 for a column only
+    merged cells cross) is refused
     (``table-column-width-value``), as is one leaving a nested table wider than its cell."""
 
     from ..errors import HwpxValueError
@@ -1173,7 +1187,8 @@ def set_column_width(table: "HwpxOxmlTable", col: int, width: int) -> None:
     floor = _column_floors(table)[col]
     if width < floor:
         raise HwpxValueError(
-            f"column {col} cannot be narrower than {floor} (its cells' side margins plus {COLUMN_FLOOR_EXTRA})",
+            f"column {col} cannot be narrower than {floor} (its cells' side margins plus {COLUMN_FLOOR_EXTRA}, "
+            f"or {MERGED_COLUMN_FLOOR} for a column only merged cells cross)",
             code="table-column-width-value",
             context={"col": col, "width": width, "floor": floor},
             suggestion=f"Pass at least {floor}, or narrow the cells' margins first.",

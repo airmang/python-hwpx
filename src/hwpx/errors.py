@@ -487,7 +487,7 @@ ERROR_CODES: dict[str, str] = {
     "table-no-adjust-value": "noAdjust 값이 bool 이 아니다.",
     "table-border-value": "칸 테두리의 면·선 종류·굵기·색 지정이 잘못됐거나 문서 머리 정보가 없다.",
     "table-shading-value": "칸 배경색이 #RRGGBB 나 None 이 아니다.",
-    "table-column-width-value": "열 폭이 양의 int(HWPUNIT)가 아니거나 한/글이 그리는 최소 폭(칸 좌우 여백+283)보다 좁다.",
+    "table-column-width-value": "열 폭이 양의 int(HWPUNIT)가 아니거나 한/글이 그리는 최소 폭(칸 좌우 여백+283, 병합 칸만 걸친 열은 100)보다 좁다.",
     "table-row-height-value": "행 높이가 양의 int(HWPUNIT)가 아니다.",
     "table-rows-invalid": "옮기거나 복사할 행 번호(rows)가 표 밖이거나 이어지지 않았거나, 넣을 자리(to)가 0..행 수 밖이다.",
     "table-rows-merge-crossed": "병합 칸이 옮기거나 복사할 행 묶음의 위·아래 경계나 넣을 자리를 가로지른다.",

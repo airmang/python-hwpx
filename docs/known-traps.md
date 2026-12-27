@@ -140,9 +140,9 @@ if check.fits:
     table.set_column_widths(widths)
 ```
 
-`minimum_widths`는 한 열짜리 칸이 요구하는 열별 하한이다. 그런 칸이 없는 열은 0이다.
+`minimum_widths`는 한 열짜리 칸이 요구하는 열별 하한이다. 병합 칸만 걸친 열은 100이다(한/글 2024에서 쟀다).
 `span_minimums`의 각 항목은 `(시작 열, 열 수, 최소 합계)`다. 시작 열은 0부터 세며, 병합 칸의 좌우 여백은
-합계에 한 번만 들어간다. 여백을 바꿀 때는 양쪽 호출에 같은 `in_margins=hwpx.objects.CellMargins(...)`를 준다.
+합계에 한 번만 들어간다. 이 하한도 한/글 2024에서 잰 값이다. 여백을 바꿀 때는 양쪽 호출에 같은 `in_margins=hwpx.objects.CellMargins(...)`를 준다.
 
 `creation_width`는 새 표가 기본 여백으로 먼저 확보하는 총폭이다. `widths_preserved`는 병합 후
 `set_column_widths`까지 적용했을 때 요청한 총폭과 각 열의 너비가 유지되는지를 알려 준다.

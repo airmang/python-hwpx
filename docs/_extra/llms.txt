@@ -85,7 +85,9 @@ XML attribute name or Korean). Assigning to a name an object does not have
 - Table and cell settings have public names; do not write the XML through
   `.element`. `table.numbering_type = "NONE"` (keep a decorative table out of
   the table numbering), `table.set_width(w)`, `table.set_row_heights([...])`,
-  `table.set_column_widths(weights)` (relative weights, not widths),
+  `table.set_column_widths(weights)` (relative weights, not widths; check widths
+  in HWPUNIT before making the table with
+  `document.tables.check_column_widths(cols, width=..., column_widths=[...])`),
   `table.alignment = "CENTER"` (a new table is treated as a character, so its
   place is the paragraph's alignment; `table.set_position(...)` is for a table
   that is not), `table.page_split`, `table.repeat_header`,

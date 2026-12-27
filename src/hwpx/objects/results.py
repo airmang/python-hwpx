@@ -329,7 +329,8 @@ class TableWidthCheck:
     """Width limits and verdict for a proposed table grid, in HWPUNIT.
 
     ``creation_width`` is the total ``add_table`` would initially write. ``minimum_widths``
-    gives each column's own floor (zero if no single-column cell occupies it).
+    gives each column's own floor: 100 for a column only merged cells cross, zero for one the
+    merges leave no edge of its own.
     Each ``span_minimums`` entry is a distinct ``(column, col_span, minimum_sum)``,
     with the first column numbered zero. The sum is for the whole merged cell.
 

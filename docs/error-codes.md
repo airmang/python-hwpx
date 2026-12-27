@@ -566,7 +566,7 @@ except HwpxError as exc:
 | `table-cell-zone-border-fill-unknown` | 칸 영역에 줄 테두리/배경(border_fill_id_ref)이 문서 머리에 없는 id 이거나 id 형식이 아니다. |
 | `table-cell-zone-grid-mismatch` | 셀 영역(hp:cellzone)이 새 열 격자에서 같은 셀들을 덮을 수 없어 열 너비를 바꾸지 않았다. |
 | `table-cell-zone-not-found` | 그 번호의 칸 영역이 표에 없다(table.cell_zones 로 본다). |
-| `table-column-width-value` | 열 폭이 양의 int(HWPUNIT)가 아니거나 한/글이 그리는 최소 폭(칸 좌우 여백+283)보다 좁다. |
+| `table-column-width-value` | 열 폭이 양의 int(HWPUNIT)가 아니거나 한/글이 그리는 최소 폭(칸 좌우 여백+283, 병합 칸만 걸친 열은 100)보다 좁다. |
 | `table-columns-differ` | 행을 복사해 올 표와 받는 표의 열(열 수, 칸의 colAddr·colSpan)이 다르다. |
 | `table-fix-page-overflow-scope` | fix_page_overflow 의 scope 가 'all'·'edited' 가 아니다. |
 | `table-grid-too-large` | 파일이 적은 칸 병합(rowSpan·colSpan)이나 표의 행·열 수가 한 칸에 65,535, 표 하나에 격자 100만 자리를 넘는다(실제 표가 아니다). |

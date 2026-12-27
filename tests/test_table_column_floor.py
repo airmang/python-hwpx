@@ -206,21 +206,21 @@ def test_width_check_only_single_cells_constrain_individual_columns(unmerged_row
     spans = [(2, 1), (1, 2)]
     if unmerged_row:
         spans.append((1, 1, 1))
-    widths = (2000, 1, 3000)
-    check = document.tables.check_column_widths(3, width=5001, column_widths=widths, col_spans=spans)
-    assert check.minimum_widths == (1303, 1303 if unmerged_row else 0, 1303)
+    widths = (2000, 100, 3000)
+    check = document.tables.check_column_widths(3, width=5100, column_widths=widths, col_spans=spans)
+    assert check.minimum_widths == (1303, 1303 if unmerged_row else 100, 1303)
     assert check.span_minimums == ((0, 2, 1303), (1, 2, 1303))
     assert check.spans_fit
     assert check.fits is not unmerged_row
 
-    table = document.add_table(len(spans), 3, width=5001)
+    table = document.add_table(len(spans), 3, width=5100)
     table.merge_cells("A1:B1")
     table.merge_cells("B2:C2")
     table.set_column_widths(widths)
     saved = HwpxDocument.open(document.to_bytes()).tables[0]
     assert saved.cell(0, 0).width == sum(saved.column_widths[:2])
     assert saved.cell(1, 1).width == sum(saved.column_widths[1:])
-    assert check.widths_preserved == (saved.width == 5001 and saved.column_widths == widths)
+    assert check.widths_preserved == (saved.width == 5100 and saved.column_widths == widths)
 
 
 @pytest.mark.parametrize("delta", [-1, 0, 1])
@@ -232,7 +232,7 @@ def test_width_check_separates_a_short_span_from_what_the_writer_preserves(delta
     check = document.tables.check_column_widths(
         4, width=8000, column_widths=widths, in_margins=margins, col_spans=((1, 2, 1), (2, 2))
     )
-    assert check.minimum_widths == (1383, 0, 0, 1383)
+    assert check.minimum_widths == (1383, 100, 100, 1383)
     assert (1, 2, 1383) in check.span_minimums
     assert check.widths_preserved
     assert check.fits is check.spans_fit is (delta >= 0)
@@ -286,3 +286,69 @@ def test_width_check_rejects_malformed_grids(options: dict, code: str) -> None:
         document.tables.check_column_widths(**{"cols": 3, "width": 9000, **options})
     assert caught.value.code == code
     assert not document.tables
+
+
+# Columns only merged cells cross, as Hancom 2024 saved the table: (margins left and right, each row's
+# spans, widths written, table width saved). The cells kept the widths written.
+_TWO = ((2, 1), (1, 2))
+_THREE = ((3, 1), (2, 2), (1, 3))
+_MIDDLE = ((1, 2, 1), (2, 2))
+
+
+@pytest.mark.parametrize(("margin", "spans", "widths", "drawn"), [
+    (510, _TWO, (4000, 1, 5000), 9100),
+    (510, _TWO, (4000, 50, 5000), 9100),
+    (510, _TWO, (4000, 99, 5000), 9100),
+    (510, _TWO, (4000, 100, 5000), 9100),
+    (510, _TWO, (4000, 101, 5000), 9101),
+    (0, _TWO, (4000, 1, 5000), 9100),
+    (0, _TWO, (4000, 100, 5000), 9100),
+    (1000, _TWO, (4000, 99, 5000), 9100),
+    (1000, _TWO, (4000, 100, 5000), 9100),
+    (510, _THREE, (4000, 1, 1, 5000), 9200),
+    (510, _THREE, (4000, 1, 500, 5000), 9600),
+    (510, _THREE, (4000, 100, 100, 5000), 9200),
+    (0, _MIDDLE, (4000, 50, 283, 5000), 9383),
+    (0, _MIDDLE, (4000, 1, 282, 5000), 9382),
+    (0, _MIDDLE, (4000, 100, 183, 5000), 9283),
+])
+def test_a_column_only_merged_cells_cross_is_written_as_wide_as_hancom_draws_it(
+    margin: int, spans: tuple, widths: tuple, drawn: int
+) -> None:
+    document = HwpxDocument.new()
+    margins = CellMargins(margin, margin, 141, 141)
+    total = sum(widths)
+    check = document.tables.check_column_widths(
+        len(widths), width=total, column_widths=widths, in_margins=margins, col_spans=spans)
+    assert check.fits is check.widths_preserved is (drawn == total)
+
+    table = document.add_table(len(spans), len(widths), width=total, in_margins=margins)
+    for row, row_spans in enumerate(spans):
+        column = 0
+        for span in row_spans:
+            if span > 1:
+                table.merge_cells(row, column, row, column + span - 1)
+            column += span
+    table.set_column_widths(widths)
+    saved = HwpxDocument.open(document.to_bytes()).tables[0]
+    assert saved.width == sum(saved.column_widths) == drawn
+
+
+def test_a_short_merged_cell_is_reported_at_the_floor_hancom_draws_it() -> None:
+    # Hancom saved the 10651-wide table 11303 wide, and the 11303-wide one as it was.
+    check = HwpxDocument.new().tables.check_column_widths
+    for middle, fits in (((325, 326), False), ((651, 651), False), ((651, 652), True)):
+        widths = (4000, *middle, 6000)
+        assert check(4, width=sum(widths), column_widths=widths, col_spans=_MIDDLE).fits is fits
+
+
+def test_one_column_only_merged_cells_cross_cannot_be_set_below_its_floor() -> None:
+    table = HwpxDocument.new().add_table(2, 3, width=9000)
+    table.merge_cells("A1:B1")
+    table.merge_cells("B2:C2")
+
+    with pytest.raises(HwpxValueError) as caught:
+        table.set_column_width(1, 99)
+    assert caught.value.code == "table-column-width-value"
+    table.set_column_width(1, 100)
+    assert table.column_widths == (3000, 100, 3000)
