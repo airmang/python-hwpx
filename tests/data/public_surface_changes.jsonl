@@ -975,3 +975,5 @@
 {"date": "2026-12-17", "version": "7.3.2", "kind": "additive", "change": "hwpx.capabilities.find_names: 생김", "reason": "#1016: UnknownNameWarning, hwpx.capabilities.find_names (추가만)"}
 {"date": "2026-12-22", "version": "7.4.0", "kind": "additive", "change": "hwpx.write_only.WriteOnlyCell: 생김", "reason": "#1049: hwpx.write_only (WriteOnlyDocument, WriteOnlyCell) 새 stable 모듈"}
 {"date": "2026-12-22", "version": "7.4.0", "kind": "additive", "change": "hwpx.write_only.WriteOnlyDocument: 생김", "reason": "#1049: hwpx.write_only (WriteOnlyDocument, WriteOnlyCell) 새 stable 모듈"}
+{"date": "2026-12-27", "version": "7.4.0", "kind": "additive", "change": "doc.tables.check_column_widths: 생김", "reason": "#1030: check column and merged-cell widths before doc.add_table"}
+{"date": "2026-12-27", "version": "7.4.0", "kind": "additive", "change": "objects.TableWidthCheck: hwpx.objects에 생김", "reason": "#1030: check column and merged-cell widths before doc.add_table"}

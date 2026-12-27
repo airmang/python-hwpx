@@ -2,7 +2,7 @@
 """`doc.tables` — 표 탐색·매핑·병합·구조 편집.
 
 표를 **만드는** 것은 루트에 남았다(`doc.add_table` — python-docx 대응이자
-automation 최다 사용 저작 동사 중 하나). 만든 다음에 하는 일들이 여기 모인다.
+automation 최다 사용 저작 동사 중 하나). 만들기 전 너비 확인과 만든 뒤의 편집은 여기 모인다.
 
 `merge_table_cells` 는 이름의 `table_` 접두사를 네임스페이스가 흡수해
 `merge_cells` 가 됐고, 반환 주석 `Any` 도 함께 고쳤다 — 5.x 는 런타임에
@@ -16,9 +16,10 @@ automation 최다 사용 저작 동사 중 하나). 만든 다음에 하는 일�
 from __future__ import annotations
 
 from types import ModuleType
-from typing import TYPE_CHECKING, Iterable, Iterator, overload
+from typing import TYPE_CHECKING, Iterable, Iterator, Sequence, overload
 
 from ...model import Table, TableCell
+from ...objects import CellMargins, TableWidthCheck
 from ._base import _LazyModule, _Namespace
 
 
@@ -42,6 +43,39 @@ class TablesNamespace(_Namespace):
 
     __slots__ = ()
     _path = "doc.tables"
+
+    def check_column_widths(
+        self,
+        cols: int,
+        *,
+        width: int,
+        column_widths: Sequence[int] | None = None,
+        in_margins: CellMargins | None = None,
+        col_spans: Sequence[Sequence[int]] | None = None,
+    ) -> TableWidthCheck:
+        """표를 만들기 전에 열마다 필요한 최소 너비와 병합 칸의 합산 조건을 확인한다.
+
+        *width* 는 표 전체 너비, *column_widths* 는 각 열의 너비(양의 정수, HWPUNIT)다.
+        생략하면 새 표처럼 고르게 나눈다. *in_margins* 는 ``add_table`` 에 줄
+        :class:`~hwpx.objects.CellMargins` 다. *col_spans* 는 각 행의 칸이 왼쪽부터
+        몇 열씩 차지하는지 적는다. 예를 들어 ``((2, 1), (1, 1, 1))`` 은 첫 행의
+        앞 두 칸만 합친 3열 표다. 생략하면 병합이 없다.
+
+        ``add_table`` 은 기본 여백으로 총폭의 하한을 적용한 뒤 지정한 여백을 쓴다.
+        병합 뒤 ``set_column_widths`` 에 예정한 열 너비를 그대로 주면 합이 표 너비와
+        같을 때만 그 비율이 원래 길이가 된다. 모든 행에서 병합으로 사라지는 경계가
+        있어도 ``widths_preserved`` 는 거짓이다. 병합 칸의 너비 합은 ``spans_fit`` 으로
+        따로 확인한다. 두 조건이 다 맞으면 ``fits`` 가 참이다.
+
+        새 표의 가로 병합과 공통 안 여백만 다룬다. 칸별 여백, 세로 병합, 칸 간격,
+        중첩 표와 글 배치, 한/글 화면에서의 실측은 판정 범위 밖이다.
+        """
+
+        from ...oxml.table_sizes import check_column_widths
+
+        return check_column_widths(
+            cols, width=width, column_widths=column_widths, in_margins=in_margins, col_spans=col_spans
+        )
 
     @property
     def all(self) -> tuple["Table", ...]:

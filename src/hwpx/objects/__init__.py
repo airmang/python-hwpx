@@ -64,6 +64,7 @@ from .results import (
     PageSize,
     ParagraphFormatResult,
     PictureReplacement,
+    TableWidthCheck,
     Units,
 )
 from .results import (  # 쪽·구역 설정의 읽기 값 (doc.page / doc.parts)
@@ -242,6 +243,7 @@ __all__ = [
     "ParagraphFormatResult",
     "PictureReplacement",
     "TableOfContents",
+    "TableWidthCheck",
     "TextMatch",
     "TocEntry",
     "TrackedChange",
