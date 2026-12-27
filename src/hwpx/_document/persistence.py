@@ -148,7 +148,8 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> tuple[str, ...]:
     Hancom draws a table set as a character, or set not to split, on one page and does not draw the
     rows that start past the paper's bottom edge (Hangul 2024). The edited sections are those with
     pending edits and those a ``to_bytes()`` serialized since the last save, so a preview before saving
-    does not hide the warning.
+    does not hide the warning. ``to_bytes()`` warns the same way: a server that hands the bytes back
+    and never calls ``save()`` hears of it too (#1062).
     """
 
     import warnings
@@ -176,7 +177,7 @@ def _warn_about_tables_cut_at_page_end(doc: "HwpxDocument") -> tuple[str, ...]:
         )
         warnings.warn(
             notices[-1], UserWarning,
-            stacklevel=5,  # this, save, the archive-read wrapper, HwpxDocument.save
+            stacklevel=5,  # this, save or to_bytes, the archive-read wrapper, the HwpxDocument method
         )
     return tuple(notices)
 
@@ -912,6 +913,8 @@ def to_bytes(
     patch-grade. There is no receipt — the enforcement is via the typed
     exception, so the byte return stays unchanged. ``format="hwp"`` returns an
     HWP 5.0 file instead; the document stays unsaved when that cannot be written.
+    A table Hancom will cut at a page end gets the ``table-taller-than-page``
+    ``UserWarning`` :func:`save` gives, and is not changed.
     """
 
     _check_format(format)
@@ -924,6 +927,7 @@ def to_bytes(
     try:
         _mark_changed_parts(doc._root, doc._package)  # before the checks that look at changed parts only
         _run_pre_save_validation(doc)
+        _warn_about_tables_cut_at_page_end(doc)
         _check_what_hancom_reads_differently(doc)
         archive_bytes, measurement, _open_safety = _build_measured(doc, reset_dirty=False)
         _resolve_grade(mode, fallback, measurement)

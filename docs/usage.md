@@ -1676,6 +1676,35 @@ with open("result.hwpx", "wb") as fp:
     fp.write(raw)
 ```
 
+### 파일로 저장하지 않고 바이트로 돌려주기 (웹 서버)
+
+내려받기 응답처럼 `save()` 없이 `to_bytes()`만 쓰는 코드도 순서는 같습니다. 칸을 다 채운 뒤
+`doc.tables.fix_page_overflow(scope="edited")`를 부르고 바이트를 받습니다. 채운 글이나 늘린 행 때문에 쪽보다 높아진
+표를 한/글이 쪽 끝에서 잘라 그리지 않고 다음 쪽으로 이어 그립니다.
+
+<!-- standalone-python-example -->
+```python
+from hwpx import HwpxDocument
+
+doc = HwpxDocument.new()
+doc.add_paragraph("반응 목록")
+table = doc.add_table(2, 2)
+table.insert_rows(1, 80)                               # 채우다 보니 쪽을 넘게 된 표
+for row in range(1, 82):
+    table.cell(row, 0).text = f"{row}번 반응"
+
+fixed = doc.tables.fix_page_overflow(scope="edited")   # 이번에 쪽을 넘게 된 표만 고친다
+body = doc.to_bytes()                                  # 응답 본문. 형식은 application/hwp+zip
+print(len(fixed), table.treat_as_char)                 # 1 False
+```
+
+길어질 표인 줄 처음부터 알면 `doc.add_table(..., treat_as_char=False)`로 만들어도 됩니다. 고치지 않은 채 부르면
+`to_bytes()`도 `save()`처럼 그 표를 `UserWarning`(`table-taller-than-page`)으로 알리고 표는 그대로 둡니다. 기관에서 받은
+양식에 원래 있던 잘리는 표는 `scope="edited"`가 건드리지 않습니다.
+
+서로 다른 문서는 여러 스레드에서 동시에 만들고 고치고 저장해도 됩니다. 문서 하나를 여러 스레드가 함께 고치는 것은
+지원하지 않습니다.
+
 저장 API는 결과 HWPX를 편집기에서 열 수 있는지 확인하기 위해 패키지 검증, document validation, 재오픈 검증을 수행합니다. 별도 pack/repack 파이프라인에서 같은 증거가 필요하면 `hwpx.validate_editor_open_safety(path)` 또는 `hwpx.tools.validate_editor_open_safety(path)`를 호출해 `EditorOpenSafetyReport`를 확인하세요.
 
 패키지 수준에서 바로 작업하고 싶다면 `HwpxPackage.set_part()`/`save()`를 사용해 XML 조각을 교체할 수도 있습니다. 이 경우에도 최종 출력은 반드시 `HwpxPackage.save()`를 거쳐야 합니다. `_write_archive()`나 `_write_zip_entry()` 같은 raw ZIP writer는 내부 구현 세부사항이며, safety 검증을 건너뛴 산출물을 만들 수 있으므로 직접 호출하지 마세요.

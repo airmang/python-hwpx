@@ -1213,6 +1213,10 @@ class HwpxDocument(metaclass=_DocumentType):
         :class:`~hwpx.mutation_report.PreservationDowngradeError` before
         returning when the archive is not patch-grade; the byte return itself is
         unchanged. ``format="hwp"`` returns an HWP 5.0 file instead.
+
+        Like :meth:`save`, it changes no table and warns (``UserWarning``,
+        ``table-taller-than-page``) about one in an edited section that Hancom will cut at a
+        page end; ``doc.tables.fix_page_overflow(scope="edited")`` before the call lets it flow.
         """
 
         return _persistence.to_bytes(self, mode=mode, fallback=fallback, format=format)

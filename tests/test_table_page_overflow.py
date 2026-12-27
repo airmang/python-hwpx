@@ -1,5 +1,5 @@
 """Tables Hancom cuts at a page end: ``doc.tables.fix_page_overflow()`` lets them run across pages
-(``scope="edited"``: only those this session's edits made too tall), and ``doc.save()`` warns about
+(``scope="edited"``: only those this session's edits made too tall), and ``doc.save()`` and ``doc.to_bytes()`` warn about
 them in an edited section and changes nothing (Mac Hancom, 2026-11-30: a table set
 as a character never splits; ``NONE`` moves whole; ``TABLE`` splits only between rows; ``CELL`` also
 inside a row)."""
@@ -449,3 +449,43 @@ def test_ambiguous_table_sharing_an_old_cut_id_is_preserved() -> None:
         doc.tables[1].cell(0, 0).text = _LINES
         assert doc.tables.fix_page_overflow(scope="edited") == ()
         assert all(table.treat_as_char for table in doc.tables.all)
+
+
+def test_to_bytes_warns_about_a_table_that_grew_past_the_page_and_leaves_it() -> None:
+    """A server that hands bytes back never calls ``save()`` (#1062): it hears of the table all the
+    same, at its own line, each time, and the save after it still warns."""
+
+    doc = _filled(treat_as_char=True, page_split="NONE")
+    table = doc.tables.all[0]
+    for _ in range(2):
+        with pytest.warns(UserWarning, match="table-taller-than-page") as caught:
+            data = doc.to_bytes()
+        assert [warning.filename for warning in caught] == [__file__]
+    assert (table.treat_as_char, table.page_split) == (True, "NONE")
+    assert len(_taller(data)) == 1
+    with pytest.warns(UserWarning, match="table-taller-than-page"):
+        doc.save(io.BytesIO())
+
+
+def test_to_bytes_is_quiet_about_fixed_tables_and_sections_it_did_not_change(tmp_path: Path) -> None:
+    source = _read_with_a_cut_table(tmp_path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with HwpxDocument.open(source) as opened:
+            opened.to_bytes()  # read cut, nothing edited
+        doc = _filled(treat_as_char=True, page_split="NONE")
+        assert len(doc.tables.fix_page_overflow(scope="edited")) == 1
+        data = doc.to_bytes()
+    assert _taller(data) == []
+    reopened = HwpxDocument.open(io.BytesIO(data)).tables.all[0]
+    assert (reopened.treat_as_char, reopened.page_split) == (False, "CELL")
+
+
+def test_a_to_bytes_warning_promoted_to_an_error_leaves_the_document_ready_to_save() -> None:
+    doc = _filled(treat_as_char=True, page_split="NONE")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(UserWarning, match="table-taller-than-page"):
+            doc.to_bytes()
+        doc.tables.fix_page_overflow(scope="edited")
+        assert _taller(doc.to_bytes()) == []

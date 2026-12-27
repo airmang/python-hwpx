@@ -151,7 +151,7 @@ class TablesNamespace(_Namespace):
           모양이다). 표는 구역과 ``id``로 맞춘다: 읽은 파일에서 잘리던 표와 ``id``가 같은(또는 둘 다 없는)
           표도 그대로 둔다. 기준은 처음 읽은 파일이다: 중간에 저장했거나 ``to_bytes()``로 미리 봤어도 같다.
 
-        ``doc.save()``는 표를 바꾸지 않고 잘릴 표를 ``UserWarning``(``table-taller-than-page``)으로만 알린다.
+        ``doc.save()``와 ``doc.to_bytes()``는 표를 바꾸지 않고 잘릴 표를 ``UserWarning``(``table-taller-than-page``)으로만 알린다.
         """
 
         from .. import layout as _layout

@@ -182,7 +182,7 @@
   취급 그대로다. **칸을 채운 뒤에는 저장 전에 `doc.tables.fix_page_overflow(scope="edited")`를
   부른다.** 이번 편집으로 잘리게 된 본문 표만 골라 흐르게 고치고 고친 표를 돌려준다. 받은
   문서에서 이미 잘리던 표는 그대로 둔다(문서 전체를 고치려면 `scope` 없이 부른다).
-  `doc.save()`는 표를 바꾸지 않고 고친 구역의 잘릴 표를 경고한다(`table-taller-than-page`).
+  `doc.save()`와 `doc.to_bytes()`는 표를 바꾸지 않고 고친 구역의 잘릴 표를 경고한다(`table-taller-than-page`).
   채울 줄 알면 `doc.add_table(..., treat_as_char=False)`로 처음부터 흐르는 표로 만든다.
   흐르는 표의 쪽 경계 동작은 `table.page_split`이다(한/글 표 속성 → 쪽 경계에서).
   `"CELL"`(셀 단위로 나눔, 새 표의 기본)은 행 사이와 행 안의 줄 사이에서 나눈다.
