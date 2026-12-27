@@ -23,6 +23,8 @@
 
 ### 고침
 
+- 여러 스레드에서 `HwpxDocument.new()`를 동시에 부르면 `HwpxSecurityError`나 `BadZipFile`이 나던 것을 고쳤다(#1061, jay23606 님
+  수정 #1063). 새 문서의 틀을 캐시한 `ZipInfo`를 모든 호출이 나눠 쓰며 고쳐 썼다. 이제 호출마다 사본을 쓴다.
 - 서로 다른 문서를 여러 스레드에서 함께 다룰 때 엔진이 나눠 쓰던 상태 두 곳을 고쳤다(#1061). 한 스레드가 표를 고치는 사이
   다른 스레드가 문서를 만들면 드물게 `RuntimeError: Set changed size during iteration`이 났다. `doc.validate()`와
   `hwpx-validate`는 스레드끼리 상대 문서의 스키마 위반을 받거나 자기 위반을 잃어, 위반이 있는 문서가 위반 없음으로
