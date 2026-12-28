@@ -237,7 +237,7 @@
 
 ```{eval-rst}
 .. autoclass:: hwpx._document.ns.tables.TablesNamespace
-   :members: all, delete_columns, delete_rows, fix_page_overflow, insert_columns, insert_rows, map, merge_cells, split_cell, with_nested
+   :members: all, check_column_widths, delete_columns, delete_rows, fix_page_overflow, insert_columns, insert_rows, map, merge_cells, split_cell, with_nested
    :special-members: __getitem__, __iter__, __len__
    :undoc-members:
 ```
@@ -1100,6 +1100,14 @@
 ```{eval-rst}
 .. autoclass:: hwpx.objects.form_field.TableOfContents
    :members: element, entries, hyperlink, leader, levels, lists, paragraph, rebuild, refresh_on_open, remove, styles, title, to_dict
+   :undoc-members:
+```
+
+### `hwpx.objects.TableWidthCheck`
+
+```{eval-rst}
+.. autoclass:: hwpx.objects.results.TableWidthCheck
+   :members: creation_width, minimum_widths, span_minimums, widths_preserved, spans_fit, fits, to_dict
    :undoc-members:
 ```
 

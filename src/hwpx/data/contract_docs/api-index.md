@@ -123,6 +123,7 @@
 - `doc.tables.__iter__()`
 - `doc.tables.__len__()`
 - `doc.tables.all` (읽기) → `tuple[Table, ...]` — 본문 문단에 바로 놓인 표를 문서 순서로.
+- `doc.tables.check_column_widths(cols, *, width, column_widths=..., in_margins=..., col_spans=...)` → `TableWidthCheck` — 표를 만들기 전에 열마다 필요한 최소 너비와 병합 칸의 합산 조건을 확인한다.
 - `doc.tables.delete_columns(table, cols)` — 열을 지우고 그 폭을 남은 열에 나눈다. 모든 열은 지울 수 없다.
 - `doc.tables.delete_rows(table, rows)` — 행을 지운다. 모든 행은 지울 수 없다(표 삭제를 쓴다).
 - `doc.tables.fix_page_overflow(*, scope=...)` → `tuple[Table, ...]` — 한/글이 쪽 끝에서 잘라 그릴 본문 표를 쪽을 넘어 흐르게 고치고, 고친 표를 돌려준다.
@@ -1555,6 +1556,15 @@ A live view over one table of contents (`<hp:fieldBegin type="TABLEOFCONTENTS">`
 - `TableOfContents.styles` (읽기) → `tuple[str, ...]` — The paragraph styles it collects (Hancom's 스타일로 모으기, `ContentsStyles`) as Hancom lists them -- the outline styles first when it collects outline paragraphs too;
 - `TableOfContents.title` (읽기) → `str` — The title shown above the entries.
 - `TableOfContents.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
+
+### `hwpx.objects.TableWidthCheck`
+
+Width limits and verdict for a proposed table grid, in HWPUNIT.
+
+필드: `creation_width`, `minimum_widths`, `span_minimums`, `widths_preserved`, `spans_fit`
+
+- `TableWidthCheck.fits` (읽기) → `bool` — Whether the grid is preserved and every merged cell has enough width.
+- `TableWidthCheck.to_dict()` → `dict[str, Any]` — This value as a plain `dict`, for JSON output.
 
 ### `hwpx.objects.TextBlock`
 

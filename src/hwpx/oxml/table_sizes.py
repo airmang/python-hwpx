@@ -14,7 +14,7 @@ from dataclasses import replace
 from math import lcm
 from typing import TYPE_CHECKING, Any, Iterator, Mapping, Sequence, overload
 
-from ..objects.results import CellMargins
+from ..objects.results import CellMargins, TableWidthCheck
 from ._document_primitives import (
     _HP,
     _clear_paragraph_layout_cache,
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 __all__ = [
     "cell_margins",
     "cell_margins_of",
+    "check_column_widths",
     "equalize_column_widths",
     "equalize_row_heights",
     "set_cell_margins",
@@ -49,10 +50,17 @@ _GRID_TR, _GRID_TC, _GRID_ADDR, _GRID_SPAN, _GRID_SIZE = (
 #: Hancom draws a table column at least its cells' left and right margins and this wide, the table as much
 #: wider (it keeps the narrower width written in the cells).
 COLUMN_FLOOR_EXTRA = 283
+
+
+def _cell_width_floor(margins: CellMargins | None) -> int:
+    sides = 0 if margins is None else margins.left + margins.right
+    return sides + COLUMN_FLOOR_EXTRA
+
+
 #: The floor of a new table's column: its cells take the new table's margins (510 left and right).
-NEW_TABLE_COLUMN_FLOOR = sum(
-    int(_default_cell_inner_margin_attributes()[side]) for side in ("left", "right")
-) + COLUMN_FLOOR_EXTRA
+NEW_TABLE_COLUMN_FLOOR = _cell_width_floor(
+    CellMargins(**{side: int(value) for side, value in _default_cell_inner_margin_attributes().items()})
+)
 
 
 #: The most rows or columns one cell may cover: HWP 5.0 keeps a table's row and column counts in 16 bits.
@@ -257,10 +265,12 @@ def new_table_width(width: object, cols: int) -> int | None:
     :data:`NEW_TABLE_COLUMN_FLOOR` a column, as Hancom draws it. A width that is not an int in
     ``0 < width < 2**31`` is refused."""
 
+    return None if width is None else _fixed_table_width(width, cols)
+
+
+def _fixed_table_width(width: object, cols: int) -> int:
     from ..errors import HwpxValueError
 
-    if width is None:
-        return None
     if isinstance(width, bool) or not isinstance(width, int) or not 0 < width < 2**31:
         raise HwpxValueError(
             f"width must be an int in 0 < width < 2**31 (HWPUNIT); got {width!r}",
@@ -326,9 +336,87 @@ def _column_floors(table: "HwpxOxmlTable") -> list[int]:
     for entry in table.iter_grid():
         if entry.is_anchor and entry.span[1] == 1:
             margins = cell_margins_of(entry.cell.element, table.element)
-            sides = 0 if margins is None else margins.left + margins.right
-            floors[entry.column] = max(floors[entry.column], sides + COLUMN_FLOOR_EXTRA)
+            floors[entry.column] = max(floors[entry.column], _cell_width_floor(margins))
     return floors
+
+
+def _planned_spans(cols: int, col_spans: Sequence[Sequence[int]] | None) -> tuple[set[int], set[tuple[int, int]]]:
+    """Columns with a cell of their own, and distinct (start, span) pairs for the merged cells."""
+
+    from ..errors import HwpxValueError
+
+    def invalid(row: int | None = None) -> HwpxValueError:
+        return HwpxValueError(
+            f"col_spans must give each row's positive integer spans adding up to {cols}",
+            code="table-merge-range-invalid",
+            context={"row": row, "cols": cols},
+            suggestion="Include unmerged cells as 1, e.g. ((2, 1), (1, 1, 1)) for three columns.",
+        )
+
+    if col_spans is None:
+        GridPositions().take(1, cols)
+        return set(range(cols)), set()
+    if isinstance(col_spans, (str, bytes)) or not isinstance(col_spans, Sequence) or not col_spans:
+        raise invalid()
+    GridPositions().take(len(col_spans), cols)
+    singles: set[int] = set()
+    merged: set[tuple[int, int]] = set()
+    for row, spans in enumerate(col_spans):
+        if isinstance(spans, (str, bytes)) or not isinstance(spans, Sequence):
+            raise invalid(row)
+        column = 0
+        for span in spans:
+            if isinstance(span, bool) or not isinstance(span, int) or not 1 <= span <= cols - column:
+                raise invalid(row)
+            if span == 1:
+                singles.add(column)
+            else:
+                merged.add((column, span))
+            column += span
+        if column != cols:
+            raise invalid(row)
+    return singles, merged
+
+
+def check_column_widths(
+    cols: int, *, width: int, column_widths: Sequence[int] | None,
+    in_margins: CellMargins | None, col_spans: Sequence[Sequence[int]] | None,
+) -> TableWidthCheck:
+    """Check a proposed grid without constructing a table or redistributing any width."""
+
+    from ..errors import HwpxValueError
+
+    validate_table_size(1, cols)
+    creation_width = _fixed_table_width(width, cols)
+    margins = checked_in_margins(in_margins)
+    floor = NEW_TABLE_COLUMN_FLOOR if margins is None else _cell_width_floor(margins)
+    singles, merged = _planned_spans(cols, col_spans)
+    if column_widths is None:
+        widths = _distribute_size(width, cols)
+    else:
+        if (isinstance(column_widths, (str, bytes)) or not isinstance(column_widths, Sequence)
+                or len(column_widths) != cols):
+            raise HwpxValueError(
+                f"column_widths must contain {cols} widths",
+                code="table-column-width-value",
+                context={"cols": cols},
+                suggestion="Pass one positive integer in HWPUNIT per column.",
+            )
+        widths = [_size_value(value, "column_width", "table-column-width-value") for value in column_widths]
+
+    # merge_cells drops boundaries no cell starts at. set_column_widths treats the
+    # proposed lengths as weights, which reproduce them only at their own total.
+    starts = singles | {column for column, _ in merged}
+    minimums = tuple(floor if column in singles else 0 for column in range(cols))
+    preserved = (len(starts) == cols and creation_width == width == sum(widths)
+                 and all(value >= minimum for value, minimum in zip(widths, minimums)))
+    return TableWidthCheck(
+        creation_width=creation_width,
+        minimum_widths=minimums,
+        span_minimums=tuple((column, span, floor) for column, span in sorted(merged)),
+        widths_preserved=preserved,
+        spans_fit=all(sum(widths[column:column + span]) >= floor for column, span in merged),
+    )
 
 
 def _keeping_nested_fit(edit: Any) -> Any:

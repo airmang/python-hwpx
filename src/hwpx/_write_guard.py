@@ -654,7 +654,7 @@ READS: dict[str, frozenset[str]] = {
         "tab_property values"
     ),
     "namespaces.tables": _names(
-        "map"
+        "check_column_widths map"
     ),
     "namespaces.page": _names(
         "auto_numbers columns endnote_shape footer footers footnote_shape grid header headers "

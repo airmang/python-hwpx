@@ -325,6 +325,45 @@ class CellMargins:
 
 
 @dataclass(frozen=True)
+class TableWidthCheck:
+    """Width limits and verdict for a proposed table grid, in HWPUNIT.
+
+    ``creation_width`` is the total ``add_table`` would initially write. ``minimum_widths``
+    gives each column's own floor (zero if no single-column cell occupies it).
+    Each ``span_minimums`` entry is a distinct ``(column, col_span, minimum_sum)``,
+    with the first column numbered zero. The sum is for the whole merged cell.
+
+    ``widths_preserved`` says whether creation, merging and ``set_column_widths``
+    keep the proposed grid and total. ``spans_fit`` checks the sums separately:
+    the writer can preserve a merged cell narrower than its own floor.
+    """
+
+    creation_width: int
+    minimum_widths: tuple[int, ...]
+    span_minimums: tuple[tuple[int, int, int], ...]
+    widths_preserved: bool
+    spans_fit: bool
+
+    @property
+    def fits(self) -> bool:
+        """Whether the grid is preserved and every merged cell has enough width."""
+
+        return self.widths_preserved and self.spans_fit
+
+    def to_dict(self) -> dict[str, Any]:
+        """This value as a plain ``dict``, for JSON output."""
+
+        return {
+            "creationWidth": self.creation_width,
+            "minimumWidths": list(self.minimum_widths),
+            "spanMinimums": [list(span) for span in self.span_minimums],
+            "widthsPreserved": self.widths_preserved,
+            "spansFit": self.spans_fit,
+            "fits": self.fits,
+        }
+
+
+@dataclass(frozen=True)
 class CellZone:
     """One cell zone of a table (``hp:cellzone``, ``table.cell_zones``): the rectangle of cells from
     (``row``, ``col``) to (``end_row``, ``end_col``), both included, drawn with the border fill
@@ -1276,5 +1315,6 @@ __all__ = [
     "PageSize",
     "ParagraphFormatResult",
     "PictureReplacement",
+    "TableWidthCheck",
     "Units",
 ]

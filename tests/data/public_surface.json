@@ -127,6 +127,7 @@
    "__iter__": {"kind": "method", "params": [], "returns": "Iterator[Table]"},
    "__len__": {"kind": "method", "params": [], "returns": "int"},
    "all": {"kind": "property", "settable": false, "returns": "tuple[Table, ...]"},
+   "check_column_widths": {"kind": "method", "params": [["cols", "P", false], ["width", "K", false], ["column_widths", "K", true], ["in_margins", "K", true], ["col_spans", "K", true]], "returns": "TableWidthCheck"},
    "delete_columns": {"kind": "method", "params": [["table", "P", false], ["cols", "P", false]], "returns": "None"},
    "delete_rows": {"kind": "method", "params": [["table", "P", false], ["rows", "P", false]], "returns": "None"},
    "fix_page_overflow": {"kind": "method", "params": [["scope", "K", true]], "returns": "tuple[Table, ...]"},
@@ -2067,6 +2068,20 @@
     "remove": {"kind": "method", "params": [], "returns": "None"},
     "styles": {"kind": "property", "settable": false, "returns": "tuple[str, ...]"},
     "title": {"kind": "property", "settable": false, "returns": "str"},
+    "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
+   }
+  },
+  "TableWidthCheck": {
+   "kind": "dataclass",
+   "fields": [
+    ["creation_width", "int"],
+    ["minimum_widths", "tuple[int, ...]"],
+    ["span_minimums", "tuple[tuple[int, int, int], ...]"],
+    ["widths_preserved", "bool"],
+    ["spans_fit", "bool"]
+   ],
+   "members": {
+    "fits": {"kind": "property", "settable": false, "returns": "bool"},
     "to_dict": {"kind": "method", "params": [], "returns": "dict[str, Any]"}
    }
   },

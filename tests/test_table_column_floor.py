@@ -18,6 +18,7 @@ from lxml import etree
 
 from hwpx import HwpxDocument
 from hwpx.errors import HwpxValueError
+from hwpx.objects import CellMargins
 
 HP = "{http://www.hancom.co.kr/hwpml/2011/paragraph}"
 FIXTURES = Path(__file__).parent / "fixtures" / "hancom_saved"
@@ -117,3 +118,171 @@ def test_a_column_takes_the_floor_of_its_own_cell_margins() -> None:
 
     assert [table.cell(0, column).width for column in range(2)] == [283, 20000]
     assert _table_width(table.element) == _table_width(_saved_table("table_column_floor_m0_282.hwpx"))
+
+
+def test_width_check_before_creation_uses_only_the_public_document() -> None:
+    document = HwpxDocument.new()
+    before = document.to_bytes()
+    check = document.tables.check_column_widths(3, width=9000)
+
+    assert check.minimum_widths == (1303,) * 3
+    assert check.span_minimums == ()
+    assert check.fits
+    assert not document.tables
+    assert document.to_bytes() == before
+
+
+def test_width_check_reports_each_span_once_in_the_public_result() -> None:
+    from hwpx.objects import TableWidthCheck
+
+    document = HwpxDocument.new()
+    check = document.tables.check_column_widths(3, width=9001, col_spans=((2, 1), (2, 1), (1, 1, 1)))
+    assert isinstance(check, TableWidthCheck)
+    assert check.to_dict() == {
+        "creationWidth": 9001,
+        "minimumWidths": [1303, 1303, 1303],
+        "spanMinimums": [[0, 2, 1303]],
+        "widthsPreserved": True,
+        "spansFit": True,
+        "fits": True,
+    }
+
+
+@pytest.mark.parametrize("delta", [-1, 0, 1])
+@pytest.mark.parametrize(("margins", "minimum"), [
+    (None, 1303),
+    (CellMargins(0, 0, 0, 0), 283),
+    (CellMargins(1000, 100, 10, 20), 1383),
+    (CellMargins(1000, 700, 10, 20), 1983),
+])
+def test_width_check_matches_a_fixed_width_round_trip(margins: CellMargins | None, minimum: int, delta: int) -> None:
+    document = HwpxDocument.new()
+    check = document.tables.check_column_widths
+    first = check(3, width=9000, in_margins=margins).minimum_widths[0] + delta
+    widths = (first, 3000, 6000 - first)
+    result = check(3, width=9000, in_margins=margins, column_widths=widths)
+    assert result.minimum_widths == (minimum,) * 3
+    assert result.fits is (delta >= 0)
+
+    table = document.add_table(2, 3, width=9000, in_margins=margins)
+    table.set_column_widths(widths)
+    saved = HwpxDocument.open(document.to_bytes()).tables[0]
+    assert saved.column_widths == (max(first, minimum), *widths[1:])
+    assert saved.width == sum(saved.column_widths)
+    assert result.widths_preserved == (saved.width == 9000 and saved.column_widths == widths)
+    if margins is not None:
+        assert saved.in_margins == margins
+
+
+@pytest.mark.parametrize("margins", [None, CellMargins(0, 0, 0, 0)])
+def test_width_check_includes_the_creation_floor_before_custom_margins(margins: CellMargins | None) -> None:
+    document = HwpxDocument.new()
+    check = document.tables.check_column_widths(3, width=3908, in_margins=margins)
+    table = document.add_table(1, 3, width=3908, in_margins=margins)
+    saved = HwpxDocument.open(document.to_bytes()).tables[0]
+    assert check.creation_width == table.width == saved.width == 3909
+    assert not check.widths_preserved and not check.fits
+
+
+def test_width_check_distinguishes_creation_from_applying_widths_with_large_margins() -> None:
+    document = HwpxDocument.new()
+    margins = CellMargins(1000, 1000, 0, 0)
+    check = document.tables.check_column_widths(3, width=5000, in_margins=margins)
+    assert check.minimum_widths == (2283,) * 3
+    assert not check.widths_preserved and not check.fits
+
+    table = document.add_table(1, 3, width=5000, in_margins=margins)
+    assert check.creation_width == table.width == 5000
+    assert table.column_widths == (1667, 1667, 1666)
+    table.set_column_widths(table.column_widths)
+    saved = HwpxDocument.open(document.to_bytes()).tables[0]
+    assert saved.column_widths == check.minimum_widths
+    assert saved.width == 6849
+
+
+@pytest.mark.parametrize("unmerged_row", [False, True])
+def test_width_check_only_single_cells_constrain_individual_columns(unmerged_row: bool) -> None:
+    document = HwpxDocument.new()
+    spans = [(2, 1), (1, 2)]
+    if unmerged_row:
+        spans.append((1, 1, 1))
+    widths = (2000, 1, 3000)
+    check = document.tables.check_column_widths(3, width=5001, column_widths=widths, col_spans=spans)
+    assert check.minimum_widths == (1303, 1303 if unmerged_row else 0, 1303)
+    assert check.span_minimums == ((0, 2, 1303), (1, 2, 1303))
+    assert check.spans_fit
+    assert check.fits is not unmerged_row
+
+    table = document.add_table(len(spans), 3, width=5001)
+    table.merge_cells("A1:B1")
+    table.merge_cells("B2:C2")
+    table.set_column_widths(widths)
+    saved = HwpxDocument.open(document.to_bytes()).tables[0]
+    assert saved.cell(0, 0).width == sum(saved.column_widths[:2])
+    assert saved.cell(1, 1).width == sum(saved.column_widths[1:])
+    assert check.widths_preserved == (saved.width == 5001 and saved.column_widths == widths)
+
+
+@pytest.mark.parametrize("delta", [-1, 0, 1])
+def test_width_check_separates_a_short_span_from_what_the_writer_preserves(delta: int) -> None:
+    # Neither middle column has a cell of its own. Only their sum has to fit B1:C1.
+    document = HwpxDocument.new()
+    margins = CellMargins(500, 600, 0, 0)
+    widths = (3000, 600, 783 + delta, 3617 - delta)
+    check = document.tables.check_column_widths(
+        4, width=8000, column_widths=widths, in_margins=margins, col_spans=((1, 2, 1), (2, 2))
+    )
+    assert check.minimum_widths == (1383, 0, 0, 1383)
+    assert (1, 2, 1383) in check.span_minimums
+    assert check.widths_preserved
+    assert check.fits is check.spans_fit is (delta >= 0)
+
+    table = document.add_table(2, 4, width=8000, in_margins=margins)
+    for region in ("B1:C1", "A2:B2", "C2:D2"):
+        table.merge_cells(region)
+    table.set_column_widths(widths)
+    saved = HwpxDocument.open(document.to_bytes()).tables[0]
+    assert saved.column_widths == widths and saved.width == 8000
+    assert saved.cell(0, 1).width == 1383 + delta
+
+
+def test_width_check_cannot_preserve_a_boundary_removed_by_every_row() -> None:
+    document = HwpxDocument.new()
+    check = document.tables.check_column_widths(3, width=9000, col_spans=((2, 1),))
+    assert not check.widths_preserved and not check.fits
+    table = document.add_table(1, 3, width=9000)
+    table.merge_cells("A1:B1")
+    assert HwpxDocument.open(document.to_bytes()).tables[0].column_widths == (6000, 3000)
+
+
+def test_width_check_does_not_rescale_widths_or_treat_them_as_weights() -> None:
+    check = HwpxDocument.new().tables.check_column_widths(3, width=9000, column_widths=[2000] * 3)
+    assert not check.fits
+    assert not check.widths_preserved
+
+
+@pytest.mark.parametrize(("options", "code"), [
+    ({"cols": 0}, "table-size-invalid"),
+    ({"cols": True}, "table-size-invalid"),
+    ({"cols": 65536}, "table-grid-too-large"),
+    ({"width": False}, "table-width-value"),
+    ({"width": None}, "table-width-value"),
+    ({"width": 2**31}, "table-width-value"),
+    ({"column_widths": [3000, 6000]}, "table-column-width-value"),
+    ({"column_widths": [True, 3000, 5999]}, "table-column-width-value"),
+    ({"in_margins": CellMargins(0, -1, 0, 0)}, "table-margin-value"),
+    ({"col_spans": []}, "table-merge-range-invalid"),
+    ({"col_spans": [3]}, "table-merge-range-invalid"),
+    ({"col_spans": [(2,)]}, "table-merge-range-invalid"),
+    ({"col_spans": [(2, 2)]}, "table-merge-range-invalid"),
+    ({"col_spans": [(0, 3)]}, "table-merge-range-invalid"),
+    ({"col_spans": [(True, 2)]}, "table-merge-range-invalid"),
+])
+def test_width_check_rejects_malformed_grids(options: dict, code: str) -> None:
+    from hwpx import HwpxError
+
+    document = HwpxDocument.new()
+    with pytest.raises(HwpxError) as caught:
+        document.tables.check_column_widths(**{"cols": 3, "width": 9000, **options})
+    assert caught.value.code == code
+    assert not document.tables
