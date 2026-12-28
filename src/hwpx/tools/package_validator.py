@@ -494,14 +494,12 @@ def _simple_paragraph_text(paragraph: ET.Element) -> str | None:
     return "".join(pieces)
 
 
-def _simple_paragraph_text_length(paragraph: ET.Element) -> int | None:
-    """Length in Hancom's text positions, the unit of ``hp:lineseg@textpos``.
+def _simple_paragraph_text_length(paragraph: ET.Element) -> int:
+    """Length of a paragraph already accepted by :func:`_simple_paragraph_text`.
 
     An inline element of ``hp:t`` takes its Hancom width (a tab takes 8); a
     run-level control counts one, as in :func:`_simple_paragraph_text`.
     """
-    if _simple_paragraph_text(paragraph) is None:
-        return None
     total = 0
     for run in paragraph:
         if _local_name(run).lower() != "run":
@@ -641,13 +639,14 @@ def _check_line_seg_text_positions(
     for paragraph_index, paragraph in enumerate(
         element for element in root.iter() if _local_name(element) == "p"
     ):
-        text = _simple_paragraph_text(paragraph)
-        text_length = _simple_paragraph_text_length(paragraph)
-        if text is None or text_length is None:
+        arrays = [child for child in paragraph if _local_name(child).lower() == "linesegarray"]
+        if not arrays:
             continue
-        for child in paragraph:
-            if _local_name(child).lower() != "linesegarray":
-                continue
+        text = _simple_paragraph_text(paragraph)
+        if text is None:
+            continue
+        text_length = _simple_paragraph_text_length(paragraph)
+        for child in arrays:
             line_segs: list[ET.Element] = []
             for line_seg in child:
                 if _local_name(line_seg).lower() != "lineseg":
@@ -693,8 +692,9 @@ def _check_table_editor_acceptance(
     for table_index, table in enumerate(
         element for element in root.iter() if _local_name(element) == "tbl"
     ):
+        present = {_local_name(child) for child in table}
         for child_name in required_table_children:
-            if _first_child_by_local(table, child_name) is None:
+            if child_name not in present:
                 _error(
                     issues,
                     part_name,
@@ -703,8 +703,9 @@ def _check_table_editor_acceptance(
         for cell_index, cell in enumerate(
             element for element in table.iter() if _local_name(element) == "tc"
         ):
+            present = {_local_name(child) for child in cell}
             for child_name in required_cell_children:
-                if _first_child_by_local(cell, child_name) is None:
+                if child_name not in present:
                     _error(
                         issues,
                         part_name,

@@ -1006,6 +1006,19 @@ def parse_table_element(node: etree._Element) -> Table:
     )
 
 
+def _check_table_children(node: etree._Element) -> None:
+    """Follow parse_preserved_element in order, without copying generic cell XML.
+
+    A generic element just holds its attributes, text and children. A specialised
+    reader owns its whole subtree, including which children it interprets.
+    """
+    for child in node:
+        if not isinstance(child.tag, str) or local_name(child) in _PRESERVED_WITH_A_MODEL:
+            parse_preserved_element(child)
+        elif len(child):
+            _check_table_children(child)
+
+
 _LABEL_INT_ATTRS = (
     "topmargin", "leftmargin", "boxwidth", "boxlength", "boxmarginhor",
     "boxmarginver", "labelcols", "labelrows", "pagewidth", "pageheight",
@@ -1024,6 +1037,10 @@ def parse_tab_element(node: etree._Element) -> Tab:
 
 
 def parse_run_element(node: etree._Element) -> Run:
+    return _read_run(node, check_only=False)
+
+
+def _read_run(node: etree._Element, *, check_only: bool) -> Run:
     attributes = {key: value for key, value in node.attrib.items()}
     char_pr_id_ref = parse_int(attributes.pop("charPrIDRef", None))
 
@@ -1048,6 +1065,9 @@ def parse_run_element(node: etree._Element) -> Run:
             run.tabs.append(tab)
             run.content.append(tab)
         elif name == "tbl":
+            if check_only:
+                _check_table_children(child)
+                continue
             table = parse_table_element(child)
             run.tables.append(table)
             run.content.append(table)
@@ -1072,6 +1092,10 @@ def parse_run_element(node: etree._Element) -> Run:
 
 
 def parse_paragraph_element(node: etree._Element) -> Paragraph:
+    return _read_paragraph(node, check_only=False)
+
+
+def _read_paragraph(node: etree._Element, *, check_only: bool) -> Paragraph:
     attributes = {key: value for key, value in node.attrib.items()}
 
     paragraph = Paragraph(
@@ -1087,7 +1111,7 @@ def parse_paragraph_element(node: etree._Element) -> Paragraph:
 
     for child in node:
         if local_name(child) == "run":
-            run = parse_run_element(child)
+            run = _read_run(child, check_only=check_only)
             paragraph.runs.append(run)
             paragraph.content.append(run)
         else:
@@ -1101,12 +1125,12 @@ def parse_paragraph_element(node: etree._Element) -> Paragraph:
 def check_section_element(node: etree._Element) -> None:
     """Read *node* as :func:`parse_section_element` does, for the errors only.
 
-    Each paragraph's model is dropped as soon as it is made, so a long section is not held in memory a
-    second time. What cannot be read raises the same error, at the same place."""
+    Each paragraph's model is dropped as soon as it is made. Its tables are
+    checked in place so the model never holds another copy of all their cells."""
 
     for child in node:
         if local_name(child) == "p":
-            parse_paragraph_element(child)
+            _read_paragraph(child, check_only=True)
         else:
             parse_preserved_element(child)
 
