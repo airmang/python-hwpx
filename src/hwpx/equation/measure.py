@@ -2048,9 +2048,11 @@ class _SavedBox:
             return above + (upper.tall if upper else 0.0), below + (lower.tall if lower else 0.0)
         script = self._box_size(level + 1)
         if base.kind == "int":
-            half = _line_height(script, False) / 2
-            return (above + (upper.tall - half - 0.25 if upper else 0.0),
-                    below + (lower.tall - half + 0.25 if lower else 0.0))
+            script_middle = self._middle(level + 1)
+            return (
+                above + (upper.box[0] - script_middle - 0.25 if upper and upper.box else 0.0),
+                below + (lower.box[1] + script_middle + 0.25 if lower and lower.box else 0.0),
+            )
         middle, script_middle = (above - below) / 2, self._middle(level + 1)
         top, bottom = above, below
         nested_sub = lower.sub if lower is not None else 0
@@ -2427,7 +2429,7 @@ class _SavedBox:
         for delimiter, side in ((opening, "left_open"), (closing, "right_close")):
             if delimiter in ("(", ")"):
                 width += self._width(side, level)
-            elif delimiter in ("[", "]", "|"):
+            elif delimiter in ("[", "]", "|", "{", "}"):
                 width += self._width("left_bar", level)
             elif delimiter in ("lbrace", "rbrace"):
                 if self._fractions != fractions:  # a brace grows wider around a fraction; by how much is not known
