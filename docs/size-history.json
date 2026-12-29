@@ -431,6 +431,28 @@
    },
    "importedModules": 98,
    "importMs": 795
+  },
+  {
+   "version": "7.5.0",
+   "commit": "d59d550f",
+   "totalLines": 133497,
+   "packages": {
+    ".": 15310,
+    "_document": 16632,
+    "_pyinstaller": 39,
+    "equation": 4479,
+    "form_fit": 4401,
+    "hwp5": 12031,
+    "layout": 11168,
+    "objects": 3634,
+    "opc": 4919,
+    "oxml": 44096,
+    "plan": 949,
+    "quality": 1465,
+    "tools": 14374
+   },
+   "importedModules": 98,
+   "importMs": 212
   }
  ]
 }
