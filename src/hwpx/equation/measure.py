@@ -2039,8 +2039,10 @@ class _SavedBox:
         (a fifth above the bottom); of three or four standing on one another, the size of the smallest
         (#1014). Where the base has both scripts, the superscript decides for the two: under a superscript
         that has one itself the subscript stands out as far as if it had one of that size, and under a plain
-        superscript a subscript with its own stays where a plain one is. Limits sit whole over and under a ``sum`` or ``lim``, and half out of
-        an integral sign."""
+        superscript a subscript with its own stays where a plain one is. Limits sit whole over and under a
+        ``sum`` or ``lim``. Those of an integral sign have the middle of their row at the sign's top and bottom,
+        but neither goes past the height of the base's fraction rule: a fraction in a fraction stands further
+        out (#1072)."""
         if base.box is None or any(part is not None and part.box is None for part in (upper, lower)):
             return self._unknown()
         above, below = base.box
@@ -2048,11 +2050,13 @@ class _SavedBox:
             return above + (upper.tall if upper else 0.0), below + (lower.tall if lower else 0.0)
         script = self._box_size(level + 1)
         if base.kind == "int":
-            script_middle = self._middle(level + 1)
-            return (
-                above + (upper.box[0] - script_middle - 0.25 if upper and upper.box else 0.0),
-                below + (lower.box[1] + script_middle + 0.25 if lower and lower.box else 0.0),
-            )
+            script_middle, axis = self._middle(level + 1), _AXIS * self._bu
+            top, bottom = above, below
+            if upper is not None and upper.box is not None:
+                top = max(above + upper.box[0] - script_middle - 0.25, axis + upper.tall)
+            if lower is not None and lower.box is not None:
+                bottom = max(below + lower.box[1] + script_middle + 0.25, lower.tall - axis)
+            return top, bottom
         middle, script_middle = (above - below) / 2, self._middle(level + 1)
         top, bottom = above, below
         nested_sub = lower.sub if lower is not None else 0
