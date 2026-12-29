@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [7.5.0] - 2026-12-30
+
 ### 더함
 
 - `hwpx.write_only.WriteOnlyDocument`: 표가 아주 많은 보고서를 순서대로 한 번에 쓴다(#1049). 문단, 제목, 표를 쓰는
@@ -32,6 +34,7 @@
   맞춰 줄지 않는다는 것도 한/글 2024에서 확인해 적었다.
 - 표·그림 차례(`lists=("tables",)` 등)는 한/글 2024가 문서를 열 때 채우고, 이때 `title`을 `<표 차례>`·`<그림 차례>`로
   바꾼다는 실측을 [목차 필드](docs/internals/toc-dirty.md) 문서와 메서드 설명에 적었다(#961).
+- 문서 사이트의 공개 API 참조에 클래스와 메서드가 다시 나온다(#1054).
 
 ### 고침
 
@@ -49,6 +52,9 @@
   나올 수도 있었다.
 - header.xml이 없는 문서에 `append_document`·`insert_document`·`paragraph.copy_to`로 다른 문서의 내용을 끼우면(또는 그런 문서에서
   가져오면) `IndexError`가 나던 것을 `HwpxStateError`(`document-header-missing`)로 거부한다(#1059). 문서는 그대로다.
+- 칸의 글(`cell.text`·`cell.set_text`·`table.set_cell_text`)과 필드·하이퍼링크가 든 문단의 `paragraph.text`에 쓴 `"\r"` 하나를
+  `"\n"`처럼 줄바꿈으로 쓴다(#1038). 전에는 지워져 두 줄이 붙었으므로 **`"\r"`만으로 줄을 나눈 값은 저장 결과가 달라진다**.
+  필드가 걸친 칸에 `split_paragraphs=True`로 쓰면 `"\n"`일 때와 같이 거부한다(`ref-text-range-unsupported`).
 - 하이퍼링크 표시 문자열의 탭이 `add_hyperlink`로 만들 때도 `Hyperlink.text`로 고칠 때도 사라지던 것을 고쳤다(#1029). 한/글이 저장한
   차례 항목의 글을 고쳐도 제목과 쪽 번호 사이의 탭이 빠졌다. 이제 일반 런과 같이 탭은 `hp:tab`, 줄바꿈(`"\n"`, `"\r\n"`, `"\r"`)은
   `hp:lineBreak`로 `hp:t` 안에 쓴다. 전에는 `"\r"` 하나로 나눈 줄이 붙었고, `add_hyperlink`에 준 `"\n"`은 글자 그대로
@@ -177,9 +183,6 @@
 
 ### 고침
 
-- 칸의 글(`cell.text`·`cell.set_text`·`table.set_cell_text`)과 필드·하이퍼링크가 든 문단의 `paragraph.text`에 쓴 `"\r"` 하나를
-  `"\n"`처럼 줄바꿈으로 쓴다(#1038). 전에는 지워져 두 줄이 붙었으므로 **`"\r"`만으로 줄을 나눈 값은 저장 결과가 달라진다**.
-  필드가 걸친 칸에 `split_paragraphs=True`로 쓰면 `"\n"`일 때와 같이 거부한다(`ref-text-range-unsupported`).
 - `export_text(list_labels=True)`·`doc.text.plain(list_labels=True)`: 1수준 시작 번호(`hh:paraHead@start`)가 0이거나 없는
   번호 문단을 번호 정의의 시작 번호(`hh:numbering@start`)부터 센다(#1035). 전에는 늘 1부터 셌다. 한/글 2024는 수준의
   시작 번호가 0이 아니면 그 값, 0이거나 없으면 번호 정의의 시작 번호, 둘 다 0이면 1부터 그린다(0부터 그리지 않는다).
