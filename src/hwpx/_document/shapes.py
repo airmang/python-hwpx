@@ -10,7 +10,7 @@ from ..errors import HwpxStateError, HwpxValueError, argument_type_error
 from ._resolve import home_paragraph, note_home_paragraph, refused_leaves_no_paragraph
 from ..oxml.objects import HwpxOxmlEquation, _closed_points
 from ..oxml.shape_position import (
-    equation_base_unit, validate_box_size, validate_equation_font, validate_equation_script,
+    equation_base_unit, validate_box_size, validate_equation_base_line, validate_equation_font, validate_equation_script,
     validate_original_size, validate_rect_ratio, validate_shape_size,
 )
 
@@ -521,6 +521,7 @@ def add_equation(
     font: str = "HancomEQN",
     width: int | None = None,
     height: int | None = None,
+    base_line: int | None = None,
 ) -> HwpxOxmlEquation:
     """Insert an inline equation and prove the standard reader recognizes it.
 
@@ -530,6 +531,9 @@ def add_equation(
     creation fails loudly if the script did not land verbatim (no
     special-casing by design). *font_size* is in pt (``baseUnit`` keeps 1/100 pt); a box side
     (*width*, *height*, HWPUNIT) left out is estimated from the script at that size.
+    *base_line* (integer 0–100) overrides the measured percentage from the top
+    of the box. Editing the script or font size measures it again; changing
+    the font keeps it.
     """
     from ..equation.eqedit import MAX_SOURCE_LENGTH
     from ..equation.measure import _measure
@@ -554,6 +558,7 @@ def add_equation(
     validate_equation_script(text)  # before a paragraph is added for it
     base_unit = equation_base_unit(font_size)
     font = validate_equation_font(font)
+    base_line = validate_equation_base_line(base_line)
     if width is not None and height is not None:
         width, height = validate_box_size((width, height), kind="equation")
     else:
@@ -573,6 +578,7 @@ def add_equation(
         )
     inline_object = paragraph.add_equation(
         text, font_size=base_unit / 100, width=width, height=height, char_pr_id_ref=char_pr_id_ref, font=font,
+        base_line=base_line,
     )
 
     created_id = inline_object.element.get("id", "")

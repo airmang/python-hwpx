@@ -1211,6 +1211,17 @@ doc.save("문항지.hwpx")
   거부합니다. 지원 범위는 [지원 매트릭스](support-matrix.md)에 있습니다.
 - 수식 글꼴은 7.0부터 `HancomEQN`입니다. 6.x 모양은 `add_equation(..., font="HYhwpEQ")`.
 
+한/글에서 잰 수식 상자의 너비·높이(HWPUNIT)와 기준선(상자 위에서부터의 백분율)을 함께 줄 수 있습니다.
+
+```python
+question.add_equation(
+    "{a} over {b}", width=5700, height=3180, base_line=72, font_size=11.0, font="HYhwpEQ",
+)
+```
+
+`doc.shapes.add_equation()`에도 같은 인자를 줄 수 있습니다. 기준선은 0~100의 정수이며, 생략하면 수식으로 잰 값을
+씁니다. 너비나 높이 중 하나만 주면 나머지 쪽을 재고, 기준선은 따로 지정할 수 있습니다. 나중에 `script`나
+`font_size`를 바꾸면 상자와 기준선을 다시 잽니다. `font`만 바꾸면 기준선은 유지됩니다.
 
 ### 표의 칸에 그림 넣기
 

@@ -88,7 +88,8 @@ from .curves import _paragraph_add_connector, _paragraph_add_curve
 from .run import HwpxOxmlRun
 from .section_format import column_shares, validate_column_gap
 from .shape_position import (
-    equation_base_unit, stack_new_object, unique_object_ids, validate_box_size, validate_equation_font,
+    equation_base_unit, stack_new_object, unique_object_ids, validate_box_size, validate_equation_base_line,
+    validate_equation_font,
     validate_equation_script, validate_shape_size,
 )
 from .table import HwpxOxmlTable
@@ -1512,6 +1513,7 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         font: str = "HancomEQN",
         width: int | None = None,
         height: int | None = None,
+        base_line: int | None = None,
     ) -> HwpxOxmlEquation:
         """Insert an inline ``<hp:equation>`` carrying an EqEdit *script*.
 
@@ -1532,6 +1534,10 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
                 equation editor writes; ``HYhwpEQ`` is the older, lighter
                 face python-hwpx wrote before 7.0. The measured box is
                 wide enough for either.
+            base_line: Percentage of the box height from the top (integer 0–100).
+                If omitted, use the measured value, even with an explicit box
+                size. Editing the script or font size measures it again.
+                Changing the font keeps it.
         """
         from ..errors import HwpxValueError, argument_type_error
 
@@ -1547,6 +1553,7 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
         validate_equation_script(text)  # LaTeX or unpaired braces: Hancom would not draw it as an equation
         base_unit = equation_base_unit(font_size)
         font = validate_equation_font(font)
+        base_line = validate_equation_base_line(base_line)
         from ..equation.measure import _measure
 
         measured = _measure(text, base_unit, font)  # the box Hangul saves depends on the font
@@ -1568,7 +1575,7 @@ class HwpxOxmlParagraph(SameElement, ParagraphFormats):
             "lock": "0",
             "dropcapstyle": "None",
             "version": "Equation Version 60",
-            "baseLine": str(measured.base_line),
+            "baseLine": str(measured.base_line if base_line is None else base_line),
             "textColor": "#000000",
             "baseUnit": str(base_unit),
             "lineMode": "CHAR",
