@@ -665,6 +665,9 @@ OLE·수식 등, 뒤집고 돌린 높이 0 선을 다시 뒤집기, 비스듬한
 자른 값으로 쓰고(0.12 mm = 33, 0.5 mm = 141) 읽을 때는 0.01 mm까지 돌려줍니다.
 `model.Equation`(`add_equation`·`paragraph.equations`·`doc.shapes.equations`)은 읽고 쓰는 `script`(쓰면 상자를
 `add_equation`처럼 다시 잽니다), `font`, `font_size`, `base_line`을 더합니다.
+`Equation.base_line`은 읽기 전용입니다. 기준선은 만들 때 `add_equation`의 `base_line=`(상자 위에서부터의 백분율,
+0~100 정수)으로 정할 수 있고, 생략하면 수식으로 잽니다.
+`script`나 `font_size`를 바꾸면 기준선도 다시 잽니다.
 `Equation.font_size`(글자 크기, pt — 파일의 `baseUnit`은 1/100 pt)는 쓰면 상자를 그 크기로 `add_equation`처럼 다시 재고,
 `Equation.font`는 쓰면 상자는 그대로 두고(측정은 글꼴에 매이지 않는다) 줄 배치 캐시를 지웁니다(7.0).
 모든 개체는 `out_margins`(`hp:outMargin`, `CellMargins`, 표의 `out_margins`와 같은 형식)와

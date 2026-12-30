@@ -13,15 +13,15 @@
     "docs/safe-write-contract.md",
     "docs/golden-api.md"
   ],
-  "fenceCount": 132,
-  "sourceSha256": "1568be8552d32e8c4e440dfcf09a5470099d578dd5850bfa93bded63291ae00b",
+  "fenceCount": 133,
+  "sourceSha256": "6b9bd84e9278ae3f1bd66ef7fae7b234737816119c6f1865fca9e224675afa93",
   "manualSha256": {
     "README.md": "21739d4ee6973c14bcbec2f3c8c29d245647c82263c1b683d818b422d752ac90",
     "README_EN.md": "d1e70fc477618883659b92918c3cf946cad42063bc09d2b39795cd77746592a6",
     "docs/quickstart.md": "2c7e292a511296e223a92715c73d7cc3d81ea019bc2605a4c217a7c3f2712b32",
     "docs/recipes-traversal.md": "ff39992ff94788eaf3351ee64611bd9c2519052bb63f1e38d7c0ba65f5fd1626",
     "docs/mutation-semantics.md": "56b92c0058d69497e28dec50ad0b40ed163430bc14ac63e98e31c98e8788fe8a",
-    "docs/usage.md": "c107746aa2302bd4619593112f097e09d81b81c4069e31a3effe481f23581521",
+    "docs/usage.md": "1336f0d1471c494e619d71e3ad6d5c1932386ddc279eecfc8bb306399a8a7df0",
     "docs/examples.md": "3dfced5622fb0aab8e5152f2f43ea5e68ec43287dac00eb6c9eda64a87a07025",
     "docs/faq.md": "cfe4565c26288014eaae94eff1e832d6e957d3eb3ed57f49d4f983a63ac382af",
     "docs/index.md": "060478dcc6f9c6414b339a4bbefa4a40a337fba4fd7d49c7b210fba45ad8ea26",
@@ -108,9 +108,9 @@
         "docs/usage.md#71",
         "docs/usage.md#72",
         "docs/usage.md#73",
-        "docs/usage.md#87",
-        "docs/usage.md#94",
+        "docs/usage.md#88",
         "docs/usage.md#95",
+        "docs/usage.md#96",
         "docs/examples.md#1",
         "docs/examples.md#6",
         "docs/golden-api.md#1"
@@ -133,11 +133,11 @@
         "docs/recipes-traversal.md#6",
         "docs/recipes-traversal.md#7",
         "docs/usage.md#10",
-        "docs/usage.md#75",
         "docs/usage.md#76",
-        "docs/usage.md#78",
-        "docs/usage.md#90",
+        "docs/usage.md#77",
+        "docs/usage.md#79",
         "docs/usage.md#91",
+        "docs/usage.md#92",
         "docs/examples.md#2",
         "docs/examples.md#3",
         "docs/examples.md#4",
@@ -159,8 +159,8 @@
         "docs/mutation-semantics.md#1",
         "docs/usage.md#36",
         "docs/usage.md#74",
-        "docs/usage.md#77",
-        "docs/usage.md#79",
+        "docs/usage.md#75",
+        "docs/usage.md#78",
         "docs/usage.md#80",
         "docs/usage.md#81",
         "docs/usage.md#82",
@@ -168,10 +168,11 @@
         "docs/usage.md#84",
         "docs/usage.md#85",
         "docs/usage.md#86",
-        "docs/usage.md#88",
+        "docs/usage.md#87",
         "docs/usage.md#89",
-        "docs/usage.md#92",
+        "docs/usage.md#90",
         "docs/usage.md#93",
+        "docs/usage.md#94",
         "docs/faq.md#2",
         "docs/faq.md#4",
         "docs/faq.md#5"
@@ -193,47 +194,50 @@
         "docs/usage.md#74": [
           "doc"
         ],
-        "docs/usage.md#77": [
+        "docs/usage.md#75": [
+          "question"
+        ],
+        "docs/usage.md#78": [
           "package"
         ],
-        "docs/usage.md#79": [
+        "docs/usage.md#80": [
           "document",
           "section"
-        ],
-        "docs/usage.md#80": [
-          "document"
         ],
         "docs/usage.md#81": [
           "document"
         ],
         "docs/usage.md#82": [
-          "document",
-          "section"
+          "document"
         ],
         "docs/usage.md#83": [
           "document",
           "section"
         ],
         "docs/usage.md#84": [
-          "document"
+          "document",
+          "section"
         ],
         "docs/usage.md#85": [
           "document"
         ],
         "docs/usage.md#86": [
+          "document"
+        ],
+        "docs/usage.md#87": [
           "document",
           "paragraph"
-        ],
-        "docs/usage.md#88": [
-          "document"
         ],
         "docs/usage.md#89": [
           "document"
         ],
-        "docs/usage.md#92": [
-          "finder"
+        "docs/usage.md#90": [
+          "document"
         ],
         "docs/usage.md#93": [
+          "finder"
+        ],
+        "docs/usage.md#94": [
           "document"
         ],
         "docs/faq.md#2": [

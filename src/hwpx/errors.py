@@ -676,6 +676,7 @@ ERROR_CODES: dict[str, str] = {
     "shape-picture-border-value": "그림 테두리·도형 선 굵기(line_width_mm)가 0 이상의 유한한 mm 수가 아니다(bool 도 거부, 0 은 선 없음; 저장 값은 mm × 283 의 정수 HWPUNIT).",
     "shape-rect-ratio-value": "사각형 모서리 곡률(ratio)이 0 이상 2**31 미만의 int(%)가 아니다(bool 도 거부).",
     "shape-equation-base-unit-value": "수식 글자 크기(font_size)가 0.01 pt 이상의 유한한 pt 수가 아니다(bool 도 거부; 저장 값 baseUnit 은 1/100 pt 정수).",
+    "shape-equation-base-line-value": "수식 기준선(base_line)이 0 이상 100 이하의 int(백분율)가 아니다(bool 도 거부).",
     "shape-equation-font-empty": "수식 글꼴(font)이 비어 있거나 문자열이 아니다.",
     "shape-position-value": "도형 오프셋이 signed 32-bit 정수(HWPUNIT)가 아니다.",
     "shape-position-unsupported": "위치를 바꿀 도형이 떠 있는 개체가 아니거나 hp:pos 가 없다.",

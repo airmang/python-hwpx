@@ -491,12 +491,15 @@ class ShapesNamespace(_Namespace):
         font: str = "HancomEQN",
         width: int | None = None,
         height: int | None = None,
+        base_line: int | None = None,
     ) -> "Equation":
         """EqEdit 스크립트를 수식 개체로 넣는다.
 
         ``font_size``는 수식 글자 크기(pt)다. ``width``·``height``는 수식 상자(HWPUNIT)이고, 주지 않은
         쪽은 스크립트를 *font_size* 로 재어 정한다. ``font``는 수식 글꼴이다. 기본값 ``HancomEQN``은
         한/글 수식 편집기가 쓰는 글꼴이고, 7.0 전의 모양을 원하면 ``font="HYhwpEQ"``를 준다.
+        ``base_line``은 상자 위에서부터 기준선까지의 백분율(0~100 정수)이다. 생략하면 수식으로
+        잰 값을 쓴다. 나중에 ``script``나 ``font_size``를 바꾸면 다시 재고, ``font``만 바꾸면 유지한다.
         """
 
         from .. import shapes as _shapes
@@ -511,6 +514,7 @@ class ShapesNamespace(_Namespace):
             font=font,
             width=width,
             height=height,
+            base_line=base_line,
         )
 
     @property

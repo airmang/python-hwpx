@@ -2292,6 +2292,24 @@ def validate_equation_script(text: str) -> str:
     return text
 
 
+def validate_equation_base_line(base_line: object) -> int | None:
+    """The equation's optional base line percentage (EquationType/@baseLine)."""
+
+    if base_line is None:
+        return None
+    value = None
+    if isinstance(base_line, int) and not isinstance(base_line, bool):
+        value = int(base_line)  # an int subclass may print as something else
+    if value is None or not 0 <= value <= 100:
+        raise HwpxValueError(
+            f"equation base_line must be an int from 0 to 100; got {base_line!r}",
+            code="shape-equation-base-line-value",
+            context={"argument": "base_line", "value": repr(base_line)},
+            suggestion="Leave base_line out to have it measured, or pass an int from 0 to 100.",
+        )
+    return value
+
+
 def validate_equation_font(font: object) -> str:
     """An equation's *font*, checked to be a non-empty font name."""
 
