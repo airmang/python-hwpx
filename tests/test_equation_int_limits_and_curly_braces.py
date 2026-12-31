@@ -116,17 +116,42 @@ def test_public_measure_equation_covers_both_fixes() -> None:
 _HANCOM_2024 = json.loads(
     (Path(__file__).parent / "data" / "equation_hancom_2024_issue_1072.json").read_text(encoding="utf-8")
 )["equations"]
-#: A sum with limits inside a limit has no measured height yet.
-_HEIGHT_NOT_MODELLED = {"int _{sum _{1} ^{2} x} ^{3} x"}
 
 
 @pytest.mark.parametrize("font", FONTS)
 @pytest.mark.parametrize("row", _HANCOM_2024, ids=lambda row: row["script"])
 def test_heights_match_hangul_2024(row: dict, font: str) -> None:
     """Also a fraction in a fraction as a limit, which does not go past the height of the fraction rule."""
-    if row["script"] in _HEIGHT_NOT_MODELLED:
-        pytest.skip("height not modelled")
     for base_unit, (_width, height, base_line) in row[font].items():
         got = _measure(row["script"], int(base_unit), font)
         assert abs(got.height - height) <= 7, (base_unit, got)
         assert abs(got.base_line - base_line) <= 1, (base_unit, got)
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize(
+    ("script", "base_unit"),
+    [
+        ("x ^{sum _{1} ^{2} y}", 1100),
+        ("sum _{sum _{1} ^{2} x} ^{3} x", 1100),
+        ("int _{x ^{sum _{1} ^{2} y}} x", 1100),
+        ("int _{1} ^{2} x ^{sum _{1} ^{2} y}", 1100),
+        ("int _{sum _{1} ^{2} x} ^{3} x", 1200),
+    ],
+)
+def test_unmeasured_script_sums_keep_estimate(font: str, script: str, base_unit: int) -> None:
+    """Only a ``sum``/``prod`` at level 1 in an integral's limit at a measured size uses ``_SCRIPT_SUMS``."""
+    saved = _stored_box(script, base_unit, font)
+    assert saved is not None
+    assert saved[2] is None
+
+
+@pytest.mark.parametrize("font", FONTS)
+@pytest.mark.parametrize("base_unit", [700, 1000, 1100, 1600])
+def test_sum_in_the_upper_limit_is_worked_out_too(font: str, base_unit: int) -> None:
+    """Derived from the box of the sum in the lower limit; Hangul was not measured for this script."""
+    upper = "int _{3} ^{sum _{1} ^{2} x} x"
+    saved = _stored_box(upper, base_unit, font)
+    assert saved is not None and saved[2] is not None
+    lower = _measure("int _{sum _{1} ^{2} x} ^{3} x", base_unit, font)
+    assert _measure(upper, base_unit, font).height >= lower.height - 1
