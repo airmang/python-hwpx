@@ -617,7 +617,10 @@ class PageNamespace(_Namespace):
     ) -> None:
         """이 절이 바탕쪽(``doc.parts.add_master_page``가 돌려준 ``MasterPage`` 나 그 id)을
         참조하도록 등록한다(6.13 트레인㊻). 이미 참조 중이면 아무 일도
-        안 한다(멱등). 연결을 끊는 쪽은 :meth:`remove_master_page_reference`."""
+        안 한다(멱등). 연결을 끊는 쪽은 :meth:`remove_master_page_reference`.
+
+        여러 절에 연결한 바탕쪽은 저장할 때 절마다 파트 하나씩으로 나뉜다. 한 파트를 함께 가리키는
+        파일은 한/글 2024가 열다가 종료된다."""
 
         self._apply(
             section, "set_master_page",

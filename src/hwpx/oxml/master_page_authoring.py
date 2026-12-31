@@ -21,15 +21,14 @@ read=none 해소만 목표한 의도적 스코프 축소). 이 모듈이 그 쓰
 그 공식을 역산할 근거가 1건으로는 없어 다른 subList 빌더의 정직한
 기본값(``"0"``)을 그대로 둔다(curve와 같은 원칙, 무근거 추정 금지).
 
-**신규 바탕쪽이 여러 절 사이에서 어떻게 공유/독립되는 게 관행인지는
-실증 근거가 없다** -- 이 모듈은 "바탕쪽 하나를 만들고, 호출자가 지정한
-절(들)에서 참조하게 배선한다"는 최소 계약만 제공한다(`add_master_page`
-+ `SectionProperties.add_master_page_reference` 조합, 후자는 호출자가
-원하는 절마다 명시적으로 호출).
+**여러 절이 바탕쪽 하나를 함께 가리키는 파일은 한/글 2024가 여는 도중
+종료된다**(2026-12-31 실측) -- 편집하는 동안에는 함께 쓰되, 저장할 때
+:func:`give_each_section_its_master_pages`가 절마다 파트를 하나씩 준다.
 """
 
 from __future__ import annotations
 
+from copy import deepcopy
 import re
 from typing import TYPE_CHECKING, Any, Sequence, cast
 
@@ -141,6 +140,97 @@ def _refuse_wanted_pages(
     )
 
 
+def _next_master_page_id(document: "HwpxOxmlDocument") -> str:
+    """A master page id no part and no manifest item has: ``masterpageN`` after the last one."""
+
+    names = [page.part_name for page in document._master_pages]
+    names += [item.get("id") or "" for item in _manifest_element(document).findall(f"{{{_OPF_NS}}}item")]
+    indices = [int(match.group(1)) for name in names if (match := _PART_INDEX_RE.search(name))]
+    return f"masterpage{max(indices, default=-1) + 1}"
+
+
+def _register_master_page(document: "HwpxOxmlDocument", master_page_id: str, root: _etree._Element) -> None:
+    """Add the part *root* to the document and its manifest under *master_page_id*."""
+
+    part_name = f"Contents/{master_page_id}.xml"
+    manifest_el = _manifest_element(document)
+    item = manifest_el.makeelement(
+        f"{{{_OPF_NS}}}item",
+        {"id": master_page_id, "href": part_name, "media-type": "application/xml"},
+    )
+    manifest_el.append(item)
+    # add_section's exact idiom (_add_section_to_manifest) -- serialize()
+    # only re-writes content.hpf when this flag is set (document_parts.py's
+    # save pipeline checks it, not just "was self._manifest mutated").
+    document._manifest_dirty = True
+
+    new_master_page = HwpxOxmlMasterPage(part_name, root, document)
+    # The save refuses a master page made here that no section is linked to by then (Hancom drops it).
+    new_master_page._created_in_session = True  # type: ignore[attr-defined]
+    new_master_page.mark_dirty()
+    document._master_pages.append(new_master_page)
+
+
+def give_each_section_its_master_pages(document: "HwpxOxmlDocument") -> None:
+    """Before a save, copy a master page several sections link to, one part for each section after the first.
+
+    Hancom 2024 (13.0.0.653) crashes opening a file whose sections name the same master page, even one
+    holding only text; the same pages as separate parts open. Until the save the sections share the page,
+    so an edit of it reaches all of them. A document nobody changed is written as it was read.
+    :func:`share_master_pages_again` takes the copies back.
+    """
+
+    copies: list[tuple[_etree._Element, str, str]] = []
+    document._master_page_copies = copies  # type: ignore[attr-defined]
+
+    changed = any(section.dirty for section in document._sections) or any(
+        page.dirty for page in document._master_pages)
+    if not changed or not document._master_pages:
+        return
+    seen: set[str] = set()
+    for section in document._sections:
+        properties = section._section_properties_element()
+        for link in properties.findall(f"{_HP}masterPage") if properties is not None else ():
+            id_ref = link.get("idRef", "")
+            page = next((page for page in document._master_pages if page.id == id_ref), None)
+            if page is None or id_ref not in seen:
+                seen.add(id_ref)
+                continue
+            copy_id = _next_master_page_id(document)
+            root = deepcopy(cast(Any, page.element))
+            root.set("id", copy_id)
+            _register_master_page(document, copy_id, root)
+            link.set("idRef", copy_id)
+            copies.append((cast(Any, link), id_ref, copy_id))
+            seen.add(copy_id)
+            section.mark_dirty()
+
+
+def share_master_pages_again(document: "HwpxOxmlDocument") -> None:
+    """Undo the last :func:`give_each_section_its_master_pages`: a validation, or a save that
+    fails, leaves the document as it was."""
+
+    copies: list[tuple[_etree._Element, str, str]] = getattr(document, "_master_page_copies", [])
+    document._master_page_copies = []  # type: ignore[attr-defined]
+    for link, id_ref, copy_id in copies:
+        link.set("idRef", id_ref)
+        document._master_pages[:] = [page for page in document._master_pages if page.id != copy_id]
+        manifest_el = _manifest_element(document)
+        for item in [item for item in manifest_el if item.get("id") == copy_id]:
+            manifest_el.remove(item)
+
+
+def settle_before_save(document: "HwpxOxmlDocument") -> None:
+    """What a save puts right across parts: a master page for each section, then the caption numbers,
+    which count the objects on those pages."""
+
+    from .note_authoring import refresh_caption_numbers
+
+    give_each_section_its_master_pages(document)
+    if document._sections:
+        refresh_caption_numbers(document._sections[0])
+
+
 def add_master_page(
     document: "HwpxOxmlDocument",
     *,
@@ -179,14 +269,7 @@ def add_master_page(
     body_lines = (list(paragraphs) if paragraphs is not None else [text or ""]) or [""]
     number = max(_default_page_number(page_type) if page_number is None else page_number, 0)
 
-    existing_indices: list[int] = []
-    for master_page in document._master_pages:
-        match = _PART_INDEX_RE.search(master_page.part_name)
-        if match:
-            existing_indices.append(int(match.group(1)))
-    next_index = (max(existing_indices) + 1) if existing_indices else 0
-    master_page_id = f"masterpage{next_index}"
-    part_name = f"Contents/{master_page_id}.xml"
+    master_page_id = _next_master_page_id(document)
 
     if section is not None:
         # Check the link before the part exists, so a refused link leaves nothing behind.
@@ -216,22 +299,7 @@ def add_master_page(
             text_el.text = line
         _append_child(para, f"{_HP}linesegarray")
 
-    manifest_el = _manifest_element(document)
-    item = manifest_el.makeelement(
-        f"{{{_OPF_NS}}}item",
-        {"id": master_page_id, "href": part_name, "media-type": "application/xml"},
-    )
-    manifest_el.append(item)
-    # add_section's exact idiom (_add_section_to_manifest) -- serialize()
-    # only re-writes content.hpf when this flag is set (document_parts.py's
-    # save pipeline checks it, not just "was self._manifest mutated").
-    document._manifest_dirty = True
-
-    new_master_page = HwpxOxmlMasterPage(part_name, root, document)
-    # The save refuses a master page made here that no section is linked to by then (Hancom drops it).
-    new_master_page._created_in_session = True  # type: ignore[attr-defined]
-    new_master_page.mark_dirty()
-    document._master_pages.append(new_master_page)
+    _register_master_page(document, master_page_id, root)
 
     if section is not None:
         section.properties.add_master_page_reference(master_page_id)
