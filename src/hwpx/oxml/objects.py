@@ -29,6 +29,7 @@ from ._document_primitives import (
     _paragraph_id,
 )
 from ._paragraph_text_edit import live_holder, live_paragraph
+from . import note_authoring
 from .shape_position import (
     DRAWING_SHAPE_NAMES, PLACED_OBJECT_NAMES, ObjectPlacement, equation_font_size, fill_color_of, keep_ratio,
     line_width_mm_of, line_width_units, object_size, own_size,
@@ -156,6 +157,7 @@ class HwpxOxmlInlineObject(SameElement, ObjectPlacement):
         self,
         text: str,
         *,
+        number: str | None = None,
         side: str = "TOP",
         full_size: bool = False,
         width: int | None = None,
@@ -163,6 +165,8 @@ class HwpxOxmlInlineObject(SameElement, ObjectPlacement):
         char_pr_id_ref: str | int | None = None,
     ) -> "Caption":
         """Create (or replace the text of) this object's ``hp:caption``.
+
+        *number* is an optional prefix with one ``{n}`` for the automatic caption number.
 
         *side*/*full_size* (``fullSz``)/*gap* default to the real-corpus majority
         convention (15-sample: side=TOP 14/15, fullSz=false 15/15,
@@ -174,7 +178,7 @@ class HwpxOxmlInlineObject(SameElement, ObjectPlacement):
         return _write_caption(
             self.element, text, section=self.paragraph.section,
             side=side, full_sz=full_size, width=width, gap=gap,
-            char_pr_id_ref=char_pr_id_ref,
+            char_pr_id_ref=char_pr_id_ref, number=number,
         )
 
     def remove_caption(self) -> bool:
@@ -1400,13 +1404,11 @@ def _replace_sublist_text(
 
     sublist = container.find(f"{_HP}subList")
     if sublist is not None:
-        from .note_authoring import note_kinds_in_all, renumber_note_kinds
-
         gone = list(sublist.findall(f"{_HP}p"))
-        note_kinds = note_kinds_in_all(section, gone)  # notes in the text that goes: the rest count again
+        note_kinds = note_authoring.note_kinds_in_all(section, gone)  # notes in the text that goes: the rest count again
         for existing in gone:
             sublist.remove(existing)
-        renumber_note_kinds(section, note_kinds)
+        note_authoring.renumber_note_kinds(section, note_kinds)
     return _add_sublist_paragraph(
         container, text, section=section, vert_align=vert_align,
         char_pr_id_ref=char_pr_id_ref, para_pr_id_ref=para_pr_id_ref,
@@ -1458,9 +1460,15 @@ class Caption:
 
     @property
     def text(self) -> str:
-        """The caption's text: its paragraphs joined with ``"\n"``."""
+        """The caption's paragraphs joined with newlines, omitting automatic numbers."""
 
         return "\n".join(paragraph.text or "" for paragraph in self.paragraphs)
+
+    @property
+    def number(self) -> int | None:
+        """The first automatic caption number stored in the caption, or ``None``."""
+
+        return note_authoring._caption_number(self.element)
 
     def add_paragraph(
         self,
@@ -1567,6 +1575,7 @@ def _write_caption(
     text: str,
     *,
     section: "HwpxOxmlSection",
+    number: str | None,
     side: str,
     full_sz: bool,
     width: int | None,
@@ -1575,6 +1584,10 @@ def _write_caption(
 ) -> Caption:
     normalized_side = validate_caption_side(side)
     gap = validate_caption_gap(gap)  # before anything changes: Hancom keeps a signed 16-bit gap
+
+    kind = prefix = suffix = ""
+    if number is not None:
+        kind, prefix, suffix = note_authoring._prepare_caption_number(host, number)
 
     element = host.find(f"{_HP}caption")
     if element is None:
@@ -1589,9 +1602,11 @@ def _write_caption(
     if sz is not None and sz.get("width"):
         element.set("lastWidth", sz.get("width", ""))
 
-    _replace_sublist_text(
-        element, text, section=section, vert_align="TOP", char_pr_id_ref=char_pr_id_ref
+    paragraph = _replace_sublist_text(
+        element, suffix + text if kind else text, section=section, vert_align="TOP", char_pr_id_ref=char_pr_id_ref
     )
+    if kind:
+        note_authoring._insert_caption_number(paragraph, kind, prefix)
     section.mark_dirty()
     return Caption(element, section)
 
@@ -1600,11 +1615,9 @@ def _remove_caption(host: ET.Element, section: "HwpxOxmlSection") -> bool:
     element = host.find(f"{_HP}caption")
     if element is None:
         return False
-    from .note_authoring import note_kinds_in_document, renumber_note_kinds
-
-    note_kinds = note_kinds_in_document(section, element)  # notes in the caption: the rest count again
+    note_kinds = note_authoring.note_kinds_in_document(section, element)  # notes in the caption: the rest count again
     host.remove(element)
-    renumber_note_kinds(section, note_kinds)
+    note_authoring.renumber_note_kinds(section, note_kinds)
     section.mark_dirty()
     return True
 
@@ -1672,11 +1685,9 @@ def _remove_draw_text(host: ET.Element, section: "HwpxOxmlSection") -> bool:
     element = host.find(f"{_HP}drawText")
     if element is None:
         return False
-    from .note_authoring import note_kinds_in_document, renumber_note_kinds
-
-    note_kinds = note_kinds_in_document(section, element)  # notes in the text that goes: the rest count again
+    note_kinds = note_authoring.note_kinds_in_document(section, element)  # notes in the text that goes: the rest count again
     host.remove(element)
-    renumber_note_kinds(section, note_kinds)
+    note_authoring.renumber_note_kinds(section, note_kinds)
     section.mark_dirty()
     return True
 
@@ -1908,6 +1919,7 @@ class HwpxOxmlShape(SameElement, ObjectPlacement):
         self,
         text: str,
         *,
+        number: str | None = None,
         side: str = "TOP",
         full_size: bool = False,
         width: int | None = None,
@@ -1915,6 +1927,8 @@ class HwpxOxmlShape(SameElement, ObjectPlacement):
         char_pr_id_ref: str | int | None = None,
     ) -> "Caption":
         """Create (or replace the text of) this shape's ``hp:caption``.
+
+        *number* is an optional prefix with one ``{n}`` for the automatic caption number.
 
         See :meth:`HwpxOxmlInlineObject.set_caption` for the real-corpus
         default rationale (*side*/*full_size*/*gap*).
@@ -1924,7 +1938,7 @@ class HwpxOxmlShape(SameElement, ObjectPlacement):
         return _write_caption(
             self.element, text, section=self.paragraph.section,
             side=side, full_sz=full_size, width=width, gap=gap,
-            char_pr_id_ref=char_pr_id_ref,
+            char_pr_id_ref=char_pr_id_ref, number=number,
         )
 
     def remove_caption(self) -> bool:

@@ -832,6 +832,7 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         self,
         text: str,
         *,
+        number: str | None = None,
         side: str = "TOP",
         full_size: bool = False,
         width: int | None = None,
@@ -840,22 +841,26 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
     ) -> "Caption":
         """Create (or replace the text of) this table's ``hp:caption`` (*full_size*: ``fullSz``).
 
+        *number* is an optional prefix with one ``{n}`` for the automatic caption number.
+
         실코퍼스 15건 전수 관행(93%가 표 캡션): ``side="TOP"``·``fullSz=False``
         가 사실상 유일한 조합, ``gap`` 은 850(다수) 또는 566. See
         ``hwpx.oxml.objects`` 모듈 상단 주석의 실측 근거.
         """
 
         _require_text(text)  # not text: refused before anything is written
+        section = self.paragraph.section if self.paragraph is not None else self._section
         return _write_caption(
-            self.element, text, section=self.paragraph.section,
+            self.element, text, section=section,  # type: ignore[arg-type]
             side=side, full_sz=full_size, width=width, gap=gap,
-            char_pr_id_ref=char_pr_id_ref,
+            char_pr_id_ref=char_pr_id_ref, number=number,
         )
 
     def remove_caption(self) -> bool:
         """Remove this table's ``hp:caption`` if present. Returns whether one was removed."""
 
-        return _remove_caption(self.element, self.paragraph.section)
+        section = self.paragraph.section if self.paragraph is not None else self._section
+        return _remove_caption(self.element, section)  # type: ignore[arg-type]
 
     # --- label (hp:label) -----------------------------------------
 
@@ -1856,8 +1861,10 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         if not removal_elements and target.span == (new_row_span, new_col_span):
             return target
 
+        from .note_authoring import note_kinds_in, renumber_note_kinds
         from .table_merge import merged_field_name
 
+        kinds = note_kinds_in(list(removal_elements))
         name = merged_field_name(region)
         if name:
             target.element.set("name", name)
@@ -1872,6 +1879,8 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         collapse_merged_grid(self.element)
         self._invalidate_grid()
         self.mark_dirty()
+        if kinds:
+            renumber_note_kinds(self.paragraph.section, kinds)
         return target
 
 __all__ = ["HwpxOxmlTable", "HwpxOxmlTableCell", "HwpxOxmlTableRow", "HwpxTableGridPosition"]

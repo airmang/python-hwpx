@@ -42,7 +42,7 @@ PYTHON_FENCE = re.compile(
 )
 EXPECTED_FENCE_COUNT = 133
 EXPECTED_FENCE_SHA256 = (
-    "6b9bd84e9278ae3f1bd66ef7fae7b234737816119c6f1865fca9e224675afa93"
+    "c2d46842434fd0e088da1ed1d841eb191431c6e310eb509de651c2b78e06851f"
 )
 ALLOWED_IMPORT_ROOTS = frozenset(sys.stdlib_module_names) | {"hwpx"}
 LEDGER = Path("docs/python-example-ledger.json")

@@ -1203,9 +1203,17 @@ doc.save("문항지.hwpx")
 from pathlib import Path
 
 picture = doc.add_picture(Path("figure.png").read_bytes(), "png", width_mm=40, height_mm=30)
-picture.set_caption("[그림 1] 실험 장치", side="BOTTOM")
+picture.set_caption("실험 장치", number="[그림 {n}] ", side="BOTTOM")
 doc.save("문항지.hwpx")
 ```
+
+`number="표 {n}. "`처럼 본문 앞에 붙일 서식에 `{n}`을 한 번 쓰면 표·그림·수식의 종류별로 문서 순서대로
+번호를 매기고, 표나 그림을 넣거나 지우거나 옮기면 다시 셉니다. 캡션 안의 번호만 세고 본문에 직접 넣은 표·그림 번호는
+그대로 둡니다. `apply_table_ops`·`apply_body_ops`·`apply_model`·묶음 풀기·변경 내용 적용은 각주 번호처럼 캡션 번호도
+다시 세지 않습니다. `caption.number`는 저장된 자동 번호(없으면 `None`)입니다. `caption.text`는 자동 번호를
+뺀 글을 돌려줍니다. 위 예에서는 `"[그림 ] 실험 장치"`입니다. `number`를 생략해 캡션을 다시 쓰면 일반
+텍스트 캡션으로 바뀝니다. `add_table_of_contents(lists=("tables", "pictures"))`는 빈 차례 필드를 만들고
+새로 고침을 요청합니다. 캡션 목록은 Python에서 채우지 않습니다.
 
 - `latex_to_eqedit`는 한/글에서 그려 보고 확인한 표기만 바꾸고, 그 밖의 명령은 `UnsupportedLatexError`로
   거부합니다. 지원 범위는 [지원 매트릭스](support-matrix.md)에 있습니다.

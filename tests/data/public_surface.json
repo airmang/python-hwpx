@@ -1131,6 +1131,7 @@
     "add_paragraph": {"kind": "method", "params": [["text", "P", true], ["style", "K", true], ["para_pr_id_ref", "K", true], ["char_pr_id_ref", "K", true]], "returns": "Paragraph"},
     "full_size": {"kind": "property", "settable": false, "returns": "bool"},
     "gap": {"kind": "property", "settable": false, "returns": "int"},
+    "number": {"kind": "property", "settable": false, "returns": "int | None"},
     "paragraphs": {"kind": "property", "settable": false, "returns": "tuple[Paragraph, ...]"},
     "side": {"kind": "property", "settable": false, "returns": "str"},
     "text": {"kind": "property", "settable": false, "returns": "str"},

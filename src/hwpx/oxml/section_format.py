@@ -761,6 +761,7 @@ class HwpxOxmlSectionProperties:
             start_num.set("pageStartsOn", page_starts_on)
             changed = True
 
+        changed_counts = set()
         for name, value in numbers:
             if value is None:
                 continue
@@ -768,9 +769,17 @@ class HwpxOxmlSectionProperties:
             if start_num.get(name) != safe_value:
                 start_num.set(name, safe_value)
                 changed = True
+                changed_counts.add(name)
 
         if changed:
             self.section.mark_dirty()
+
+        if changed_counts - {"page"}:
+            from .note_authoring import CAPTION_START_ATTRS, renumber_note_kinds
+
+            renumber_note_kinds(self.section, {
+                kind for kind, attr in CAPTION_START_ATTRS.items() if attr in changed_counts
+            })
 
     # -- grid / visibility / line numbering ----------------------------------
     # ``<hp:grid>``, ``<hp:visibility>``, ``<hp:lineNumberShape>`` are direct
