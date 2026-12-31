@@ -1851,12 +1851,16 @@ _TALL_SIGNS = {
     1600: (1950.0, 2137.5, 3043.0, 2.0),
 }
 #: By script size: the height of the box of ``sum`` and ``prod`` in an integral's limit, worked out from
-#: the heights Hangul 2024 saved for ``int _{sum _{1} ^{2} x} ^{3} x`` (#1077). Like the base sizes in
-#: ``_TALL_SIGNS``, each is a whole multiple of 56.25 (11, 16, 18 and 26); no rule was found across sizes.
+#: the heights Hangul 2024 saved for integrals with such a limit (#1077). Like the base sizes in
+#: ``_TALL_SIGNS``, each is a whole multiple of 56.25 (11, 13, 15, 16, 18, 20 and 26); no rule was found
+#: across sizes.
 _SCRIPT_SUMS = {
     476: 618.75,
+    544: 731.25,
+    612: 843.75,
     680: 900.0,
     748: 1012.5,
+    816: 1125.0,
     1088: 1462.5,
 }
 #: Signs Hangul 2024 on Windows saved in a box higher than a line when the font is HYhwpEQ (1200, 1350 and
