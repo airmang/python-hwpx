@@ -947,7 +947,7 @@ Live view of an object's `hp:caption` — table/figure caption text.
 - `Caption.add_paragraph(text=..., *, style=..., para_pr_id_ref=..., char_pr_id_ref=...)` → `Paragraph` — Append a paragraph holding *text* to the caption and return it. *style* (a name, an id or a `Style`) also gives it that style's paragraph and character shapes unless they…
 - `Caption.full_size` (읽기) → `bool` — Whether the caption spans the object and its margins (`fullSz`).
 - `Caption.gap` (읽기) → `int` — Gap between the caption and its object in HWPUNIT.
-- `Caption.number` (읽기) → `int | None` — The first automatic caption number stored in the caption, or `None`.
+- `Caption.number` (읽기) → `int | None` — The caption's first automatic number, as Hancom counts it, or `None`.
 - `Caption.paragraphs` (읽기) → `tuple[Paragraph, ...]` — The caption's paragraphs.
 - `Caption.side` (읽기) → `str` — Where the caption sits relative to its object: `"LEFT"`, `"RIGHT"`, `"TOP"` or `"BOTTOM"` (`"LEFT"` when the file does not say).
 - `Caption.text` (읽기) → `str` — The caption's paragraphs joined with newlines, omitting automatic numbers.

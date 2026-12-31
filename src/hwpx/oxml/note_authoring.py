@@ -377,6 +377,14 @@ _RESTART_KINDS = {num_type: tag for tag, num_type in _NOTE_NUM_TYPES.items()} | 
 _NUMBERING_TAGS = (f"{_HP}footNote", f"{_HP}endNote", f"{_HP}newNum", f"{_HP}autoNum")
 
 
+#: What Hancom gives a caption number: with its ``numberingType``, whether it has a caption or not.
+_NUMBERED_OBJECT_TAGS = tuple(f"{_HP}{name}" for name in (
+    "tbl", "pic", "equation", "chart", "ole", "video", "line", "rect", "ellipse", "arc", "polygon", "curve",
+    "connectLine", "container", "textart", "btn", "radioBtn", "checkBtn", "comboBox", "edit", "listBox", "scrollBar",
+))
+_CAPTION_COUNT_TAGS = (f"{_HP}newNum", f"{_HP}autoNum", *_NUMBERED_OBJECT_TAGS)
+
+
 def _prepare_caption_number(host: ET.Element, number: str) -> tuple[str, str, str]:
     """Validate the numbering kind and split the text on either side of the number."""
     from ..errors import HwpxTypeError, HwpxValueError
@@ -439,27 +447,38 @@ def _numbering_elements(element: ET.Element, tags: tuple[str, ...]) -> Any:
     return (node for node in search() if node.tag in tags)
 
 
-def _caption_paragraph(mark: ET.Element) -> ET.Element | None:
-    """The paragraph of a caption holding this mark directly in one of its runs."""
-    node: Any = mark
-    paragraph = None
-    for name in ("ctrl", "run", "p", "subList", "caption"):
-        node = node.getparent()
-        if node is None or node.tag != f"{_HP}{name}":
-            return None
-        if name == "p":
-            paragraph = node
-    return paragraph
+_XPATH_NAMES = {"hp": _HP.strip("{}")}
 
 
-def _et_caption_paragraphs(root: ET.Element) -> dict[ET.Element, ET.Element]:
-    """Caption marks and their paragraphs for trees without parent pointers."""
+def _caption_marks(root: ET.Element) -> dict[ET.Element, tuple[ET.Element, ET.Element]]:
+    """Each number standing directly in a caption, in document order, with its paragraph and its object."""
+    found: Any
+    if hasattr(root, "getparent"):  # lxml looks the path up itself: this runs for every caption added
+        found = cast(Any, root).xpath(
+            "descendant::hp:caption/hp:subList/hp:p/hp:run/hp:ctrl/hp:autoNum", namespaces=_XPATH_NAMES)
+        marks = {}
+        for mark in found:
+            paragraph = mark.getparent().getparent().getparent()
+            marks[mark] = (paragraph, paragraph.getparent().getparent().getparent())
+        return marks
     return {
-        mark: paragraph
-        for caption in root.iter(f"{_HP}caption")
-        for paragraph in caption.iterfind(f"{_HP}subList/{_HP}p")
+        mark: (paragraph, host)
+        for host in _numbering_elements(root, _NUMBERED_OBJECT_TAGS)
+        for paragraph in host.iterfind(f"{_HP}caption/{_HP}subList/{_HP}p")
         for mark in paragraph.iterfind(f"{_HP}run/{_HP}ctrl/{_HP}autoNum")
     }
+
+
+def _objects_captioned_with_objects(root: ET.Element) -> list[ET.Element]:
+    """The objects whose caption holds another object that takes a number, in document order."""
+    if hasattr(root, "getparent"):
+        held: Any = cast(Any, root).xpath(
+            "descendant::hp:caption/descendant::*[@numberingType]", namespaces=_XPATH_NAMES)
+        hosts = {caption.getparent() for node in held for caption in node.iterancestors(f"{_HP}caption")}
+        return [host for host in _numbering_elements(root, _NUMBERED_OBJECT_TAGS) if host in hosts] if hosts else []
+    return [host for host in _numbering_elements(root, _NUMBERED_OBJECT_TAGS)
+            if (caption := host.find(f"{_HP}caption")) is not None
+            and any(node.get("numberingType") for node in caption.iter())]
 
 
 def _write_caption_num(node: ET.Element, paragraph: ET.Element, number: str) -> bool:
@@ -484,30 +503,75 @@ def _caption_numbering_elements(root: ET.Element, stories: dict[ET.Element, ET.E
     """Walk the saved stories in their logical positions, counting each pair once."""
     from .section_story import _STORY_TAGS
 
-    tags = (f"{_HP}newNum", f"{_HP}autoNum")
+    # Hancom writes a chart twice, as hp:case/hp:chart and as the hp:default/hp:ole older versions read
+    skipped = {node for switch in _numbering_elements(root, (f"{_HP}switch",))
+               if switch.find(f"{_HP}case") is not None
+               for default in switch.iterfind(f"{_HP}default")
+               for node in _numbering_elements(default, _CAPTION_COUNT_TAGS)}
     if not stories:
-        yield from _numbering_elements(root, tags)
+        for node in _numbering_elements(root, _CAPTION_COUNT_TAGS):
+            if node not in skipped:
+                yield node
         return
-    skipped = {node for copy in (*stories, *twins) for node in _numbering_elements(copy, tags)}
-    for node in _numbering_elements(root, tags + _STORY_TAGS):
+    copies = {node for copy in (*stories, *twins) for node in _numbering_elements(copy, _CAPTION_COUNT_TAGS)}
+    for node in _numbering_elements(root, _CAPTION_COUNT_TAGS + _STORY_TAGS):
         if node in stories:
-            yield from _numbering_elements(stories[node], tags)
-        elif node.tag in tags and node not in skipped:
+            for held in _numbering_elements(stories[node], _CAPTION_COUNT_TAGS):
+                if held not in skipped:
+                    yield held
+        elif node.tag not in _STORY_TAGS and node not in copies and node not in skipped:
             yield node
 
 
-def _renumber_caption_tree(owner: "HwpxOxmlSection", start: ET.Element | None, counters: dict[str, int]) -> bool:
+def _caption_objects_last(root: ET.Element, nodes: list[ET.Element]) -> list[ET.Element]:
+    """*nodes* with what a caption holds after the rest of its object, the order Hancom counts in: the
+    tables in the cells come before a table in the caption, though ``hp:caption`` is written first."""
+
+    for host in reversed(_objects_captioned_with_objects(root)):  # inner objects first
+        inside = {node for caption in host.iterfind(f"{_HP}caption")
+                  for node in _numbering_elements(caption, _CAPTION_COUNT_TAGS)}
+        held = set(_numbering_elements(host, _CAPTION_COUNT_TAGS))
+        places = [index for index, node in enumerate(nodes) if node in held]
+        if places:
+            block = nodes[places[0]:places[-1] + 1]
+            nodes[places[0]:places[-1] + 1] = [node for node in block if node not in inside] + [
+                node for node in block if node in inside]
+    return nodes
+
+
+def _count_captions(root: ET.Element, nodes: list[ET.Element], counters: dict[str, int],
+                    ) -> list[tuple[ET.Element, ET.Element, int]]:
+    """Each caption number of *nodes* with its paragraph and the number Hancom gives it.
+
+    Measured on Hancom 2024 (saved again with every stored number wrong): an object takes the next number
+    of its ``numberingType`` where it starts in the document, an outer table before the ones in its cells,
+    and takes it without a caption too. A caption shows the number its object took, and 1 when the object
+    counts as another kind than the number names.
+    """
+
+    taken: dict[ET.Element, int] = {}
+    for node in _caption_objects_last(root, nodes):
+        if node.tag == f"{_HP}newNum":
+            kind = node.get("numType", "")
+            if kind in counters:
+                counters[kind] = _int_or(node.get("num"), 1)
+        elif node.tag != f"{_HP}autoNum" and (kind := node.get("numberingType", "")) in counters:
+            taken[node] = counters[kind]
+            counters[kind] += 1
+    marks = _caption_marks(root)
+    found = []
+    for node in nodes:
+        if node.tag == f"{_HP}autoNum" and node in marks and node.get("numType", "") in counters:
+            paragraph, host = marks[node]
+            own = host.get("numberingType") == node.get("numType")
+            found.append((node, paragraph, taken.get(host, 1) if own else 1))
+    return found
+
+
+def _renumber_caption_tree(owner: "HwpxOxmlSection", counters: dict[str, int]) -> bool:
     from .section_story import _pair_key, _story_pairs, _story_source, _tree_key
 
     root = owner.element
-    if start is not None:
-        for kind in counters:
-            value = _int_or(start.get(CAPTION_START_ATTRS[kind]), 0)
-            if value > 0:
-                counters[kind] = value
-
-    has_parents = hasattr(root, "getparent")
-    caption_paragraphs = {} if has_parents else _et_caption_paragraphs(root)
     pairs = _story_pairs(root)
     marks = owner._story_marks
     stories = {}
@@ -519,17 +583,9 @@ def _renumber_caption_tree(owner: "HwpxOxmlSection", start: ET.Element | None, c
         if agrees:
             equal_pairs[story] = marks.get(key) == _tree_key(story)
     changed = False
-    for node in _caption_numbering_elements(root, stories, [twin for _, twin in pairs]):
-        kind = node.get("numType", "")
-        if kind not in counters:
-            continue
-        if node.tag == f"{_HP}newNum":
-            counters[kind] = _int_or(node.get("num"), 1)
-            continue
-        paragraph = _caption_paragraph(node) if has_parents else caption_paragraphs.get(node)
-        if paragraph is not None:
-            changed |= _write_caption_num(node, paragraph, str(counters[kind]))
-            counters[kind] += 1
+    nodes = list(_caption_numbering_elements(root, stories, [twin for _, twin in pairs]))
+    for node, paragraph, number in _count_captions(root, nodes, counters):
+        changed |= _write_caption_num(node, paragraph, str(number))
 
     # Keep previously equal copies and their baseline in step, so a later edit
     # through either wrapper still wins. Save reconciles already divergent copies.
@@ -537,9 +593,7 @@ def _renumber_caption_tree(owner: "HwpxOxmlSection", start: ET.Element | None, c
         if stories[story] is twin:
             continue
         if story in equal_pairs:
-            logical = _et_caption_paragraphs(story)
-            mirror = _et_caption_paragraphs(twin)
-            for node, (copy, paragraph) in zip(logical, mirror.items()):
+            for node, (copy, (paragraph, _)) in zip(_caption_marks(story), _caption_marks(twin).items()):
                 if node.get("numType", "") in counters:
                     changed |= _write_caption_num(copy, paragraph, node.get("num", "1"))
         key = _pair_key(story)
@@ -550,13 +604,53 @@ def _renumber_caption_tree(owner: "HwpxOxmlSection", start: ET.Element | None, c
     return changed
 
 
+def _master_pages_of(section: "HwpxOxmlSection") -> list[Any]:
+    """The master page parts *section* uses, in the order it names them."""
+    properties = section._section_properties_element()
+    ids = [link.get("idRef") for link in properties.iterfind(f"{_HP}masterPage")] if properties is not None else []
+    pages: Any = getattr(section.document, "master_pages", ()) if ids else ()
+    return [page for wanted in ids for page in pages if page.id == wanted]
+
+
 def _renumber_captions(section: "HwpxOxmlSection", kinds: set[str]) -> None:
     counters = dict.fromkeys(kinds, 1)
+    counted: set[int] = set()
     for owner in _sections_of(section):
         sec_pr = owner._section_properties_element()
         start = sec_pr.find(f"{_HP}startNum") if sec_pr is not None else None
-        if _renumber_caption_tree(owner, start, counters):
+        for kind in counters:
+            value = _int_or(start.get(CAPTION_START_ATTRS[kind]), 0) if start is not None else 0
+            if value > 0:
+                counters[kind] = value
+        for page in _master_pages_of(owner):  # Hancom counts a section's master pages before its text
+            if id(page) in counted:
+                continue
+            counted.add(id(page))
+            root = page.element
+            numbers = _count_captions(root, list(_caption_numbering_elements(root, {}, [])), counters)
+            if [node for node, paragraph, number in numbers if _write_caption_num(node, paragraph, str(number))]:
+                page.mark_dirty()
+        if _renumber_caption_tree(owner, counters):
             owner.mark_dirty()
+
+
+def _holds_caption_number(part: Any) -> bool:
+    return any(mark.get("numType") in CAPTION_START_ATTRS
+               for mark in _numbering_elements(part.element, (f"{_HP}autoNum",)))
+
+
+def refresh_caption_numbers(section: "HwpxOxmlSection") -> None:
+    """Count the caption numbers of the document of *section* again once something in it changed.
+
+    An object without a caption takes a number too, so any object added, removed or moved can change the
+    captions after it. Counting here, before a save writes the parts and when a caption's number is read,
+    spares every such edit a walk over the document. A document nobody changed keeps what its file says.
+    """
+
+    document: Any = section.document
+    parts: list[Any] = [*_sections_of(section), *getattr(document, "master_pages", ())]
+    if any(part.dirty for part in parts) and any(map(_holds_caption_number, parts)):
+        _renumber_captions(section, set(CAPTION_START_ATTRS))
 
 
 def note_numbers(sections: Sequence[ET.Element]) -> dict[ET.Element, int]:

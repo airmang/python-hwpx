@@ -1611,6 +1611,10 @@ class HwpxOxmlDocument:
             if header_shapes is None:
                 header_shapes = section._header_shapes()
             section.remove_stale_layout_caches(_header_shapes=header_shapes)
+        from .note_authoring import refresh_caption_numbers
+
+        if self._sections:
+            refresh_caption_numbers(self._sections[0])  # objects without a caption take a number too
         for section in self._sections:
             if section.dirty:
                 # Header/footer edits land on the secPr story; Hancom reads the control copy.

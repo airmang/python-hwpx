@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+import zipfile
 
 import pytest
 from lxml import etree
@@ -78,8 +79,8 @@ def test_numbered_tables_added_copied_moved_and_removed() -> None:
 
     earlier.remove()
     assert (later_caption.number, copied.caption.number) == (1, 2)
-    assert later.remove_caption()
-    assert copied.caption.number == 1
+    assert later.remove_caption()  # the table itself still takes a number
+    assert copied.caption.number == 2
 
 
 def test_section_starts_and_restarts() -> None:
@@ -159,7 +160,7 @@ def test_plain_caption_replaces_numbered_caption() -> None:
     run = plain.paragraphs[0].element.find(f"{HP}run")
     assert run is not None
     assert [(child.tag, child.text) for child in run] == [(f"{HP}t", "plain")]
-    assert second.number == 1
+    assert second.number == 2
 
 
 def test_hancom_saved_picture_caption_read_is_byte_exact() -> None:
@@ -224,7 +225,7 @@ def test_deleting_caption_number_from_range_renumbers_following_caption() -> Non
 
     first.paragraphs[0].delete_range(0, 2, objects="remove")
     assert first.number is None
-    assert second.number == 1
+    assert second.number == 2
 
 
 def _nested_numbered_grid(doc):
@@ -247,7 +248,7 @@ def test_merging_cells_renumbers_nested_captions() -> None:
     assert [nested.caption.text for nested in doc.tables.with_nested if nested.caption] == [
         "0,0", "1,0", "0,1", "1,1",
     ]
-    assert _caption_marks(table.element) == [1, 2, 3, 4]
+    assert _caption_marks(table.element) == [2, 3, 4, 5]
 
 
 def test_moving_range_renumbers_nested_captions() -> None:
@@ -260,5 +261,227 @@ def test_moving_range_renumbers_nested_captions() -> None:
     destination = table.cell(1, 1).add_paragraph("destination")
 
     source.move_range(0, 2, to=destination)
-    assert _caption_marks(table.element) == [1, 2, 3, 4]
-    assert nested.caption.number == 4
+    assert _caption_marks(table.element) == [2, 3, 4, 5]
+    assert nested.caption.number == 5
+
+
+# --------------------------------------------------------------------------
+# Hancom 2024 (13.0.0.653), 2026-12-31: each document was written with every caption number stored as 7,
+# opened and saved again. The numbers below are the ones Hancom wrote.
+
+
+def _numbered(obj, text="x", **options):
+    return obj.set_caption(text, number="{n}. ", **options)
+
+
+def _saved_numbers(doc) -> list[int]:
+    reopened = HwpxDocument.open(doc.to_bytes())
+    return [int(mark.get("num")) for section in reopened.sections for mark in section.element.iter(f"{HP}autoNum")
+            if mark.get("numType") in ("TABLE", "PICTURE", "EQUATION")]
+
+
+def _between(doc):
+    _numbered(doc.add_table(2, 2))
+    doc.add_table(1, 1)
+    _numbered(doc.add_table(2, 2), side="BOTTOM")
+    _numbered(doc.add_paragraph("eq").add_equation("a over b"))
+    _numbered(doc.add_table(2, 2))
+
+
+def _two_before(doc):
+    doc.add_table(1, 1)
+    doc.add_table(1, 1)
+    _numbered(doc.add_table(1, 1))
+
+
+def _plain_caption_between(doc):
+    _numbered(doc.add_table(1, 1))
+    doc.add_table(1, 1).set_caption("typed")
+    _numbered(doc.add_table(1, 1))
+
+
+def _in_header(doc):
+    doc.page.set_header(text="head").paragraphs[0].add_table(1, 1)
+    _numbered(doc.add_table(1, 1))
+
+
+def _outer_without(doc):
+    _numbered(doc.add_table(1, 1).cell(0, 0).add_table(1, 1))
+    _numbered(doc.add_table(1, 1))
+
+
+def _inner_without(doc):
+    outer = doc.add_table(1, 1)
+    outer.cell(0, 0).add_table(1, 1)
+    _numbered(outer)
+    _numbered(doc.add_table(1, 1))
+
+
+def _equations(doc):
+    doc.add_paragraph("").add_equation("a")
+    _numbered(doc.add_paragraph("").add_equation("b"))
+
+
+def _after_restart(doc):
+    doc.add_paragraph("").add_number_restart(kind="TABLE", number=12)
+    doc.add_table(1, 1)
+    _numbered(doc.add_table(1, 1))
+
+
+def _not_numbered_between(doc):
+    _numbered(doc.add_table(1, 1))
+    doc.add_table(1, 1).numbering_type = "NONE"
+    _numbered(doc.add_table(1, 1))
+
+
+@pytest.mark.parametrize(
+    ("build", "expected"),
+    [
+        (_between, [1, 3, 1, 4]),
+        (_two_before, [3]),
+        (_plain_caption_between, [1, 3]),
+        (_in_header, [2]),
+        (_outer_without, [2, 3]),
+        (_inner_without, [1, 3]),
+        (_equations, [2]),
+        (_after_restart, [13]),
+        (_not_numbered_between, [1, 2]),
+    ],
+)
+def test_objects_without_a_caption_take_a_number_as_in_hancom_2024(build, expected) -> None:
+    doc = HwpxDocument.new()
+    build(doc)
+    assert _saved_numbers(doc) == expected
+
+
+def test_changing_an_uncaptioned_table_counts_again() -> None:
+    doc = HwpxDocument.new()
+    place = doc.add_paragraph("place")
+    caption = _numbered(doc.add_table(1, 1))
+    assert caption.number == 1
+
+    plain = place.add_table(1, 1)
+    assert caption.number == 2
+    assert _saved_numbers(doc) == [2]
+
+    plain.numbering_type = "NONE"
+    assert _saved_numbers(doc) == [1]
+    plain.numbering_type = "TABLE"
+    assert _saved_numbers(doc) == [2]
+    plain.remove()
+    assert _saved_numbers(doc) == [1]
+    assert caption.number == 1
+
+
+def test_a_document_nobody_changed_keeps_its_caption_numbers() -> None:
+    doc = HwpxDocument.new()
+    caption = _numbered(doc.add_table(1, 1))
+    doc.to_bytes()
+    caption.element.find(f".//{HP}autoNum").set("num", "7")
+    data = doc.to_bytes()  # an edit of the tree is an edit: counted again
+    assert _saved_numbers(HwpxDocument.open(data)) == [1]
+
+    stale = BytesIO()
+    with zipfile.ZipFile(BytesIO(data)) as old, zipfile.ZipFile(stale, "w") as new:
+        for item in old.infolist():
+            new.writestr(item, old.read(item).replace(b'num="1" numType="TABLE"', b'num="7" numType="TABLE"'))
+    opened = HwpxDocument.open(stale.getvalue())
+    assert opened.tables.all[0].caption.number == 7
+    assert opened.to_bytes() == stale.getvalue()
+
+
+def test_a_chart_kept_twice_for_older_versions_counts_once() -> None:
+    from hwpx.oxml import note_authoring
+
+    root = etree.fromstring(
+        f'<r xmlns:hp="{NS}"><hp:switch><hp:case><hp:chart numberingType="PICTURE"/></hp:case>'
+        '<hp:default><hp:ole numberingType="PICTURE"/></hp:default></hp:switch><hp:pic numberingType="PICTURE"/></r>'
+    )
+    nodes = note_authoring._caption_numbering_elements(root, {}, [])
+    assert [etree.QName(node).localname for node in nodes] == ["chart", "pic"]
+
+
+def _png() -> bytes:
+    image = BytesIO()
+    Image.new("RGB", (1, 1)).save(image, format="PNG")
+    return image.getvalue()
+
+
+def _pictures(doc):
+    for captioned in (True, False, True):
+        picture = doc.add_picture(_png(), "png", width=1000, height=1000)
+        if captioned:
+            _numbered(picture)
+
+
+def _rectangle_counted_as(kind):
+    def build(doc):
+        doc.add_paragraph("").add_rectangle(1000, 1000).numbering_type = kind
+        _numbered(doc.add_picture(_png(), "png", width=1000, height=1000))
+    return build
+
+
+def _counted_as_another_kind(kind):
+    def build(doc):
+        _numbered(doc.add_table(1, 1))
+        _numbered(doc.add_table(1, 1))
+        changed = doc.add_table(1, 1)
+        _numbered(changed)
+        changed.numbering_type = kind
+        _numbered(doc.add_table(1, 1))
+    return build
+
+
+def _in_footnote(doc):
+    doc.add_paragraph("note").add_footnote("x").paragraphs[0].add_table(1, 1)
+    _numbered(doc.add_table(1, 1))
+
+
+def _table_in_the_caption(doc):
+    outer = doc.add_table(1, 1)
+    caption = _numbered(outer, side="BOTTOM")
+    _numbered(caption.paragraphs[0].add_table(1, 1), "in the caption")
+    _numbered(outer.cell(0, 0).add_table(1, 1), "in the cell")
+    _numbered(doc.add_table(1, 1), "after")
+
+
+@pytest.mark.parametrize(
+    ("build", "expected"),
+    [
+        (_pictures, [1, 3]),
+        (_rectangle_counted_as("PICTURE"), [2]),
+        (_rectangle_counted_as("NONE"), [1]),
+        (_counted_as_another_kind("PICTURE"), [1, 2, 1, 3]),
+        (_counted_as_another_kind("NONE"), [1, 2, 1, 3]),
+        (_in_footnote, [2]),
+        (_table_in_the_caption, [1, 3, 2, 4]),  # in file order: hp:caption is written before the cells
+    ],
+)
+def test_other_objects_take_a_number_as_in_hancom_2024(build, expected) -> None:
+    doc = HwpxDocument.new()
+    build(doc)
+    assert _saved_numbers(doc) == expected
+
+
+def test_a_sections_master_pages_count_before_its_text_as_in_hancom_2024() -> None:
+    doc = HwpxDocument.new()
+    doc.add_section()
+    captions = []
+    for index in range(2):
+        page = doc.parts.add_master_page(text="", page_type="BOTH", section=index)
+        page.add_paragraph("").add_table(1, 1)
+        captions.append(_numbered(doc.sections[index].add_paragraph(f"section {index}").add_table(1, 1)))
+    assert [caption.number for caption in captions] == [2, 4]
+    assert _saved_numbers(doc) == [2, 4]
+
+
+def test_a_numbered_caption_on_a_master_page() -> None:
+    doc = HwpxDocument.new()
+    doc.page.set_start_numbers(table=5)
+    page = doc.parts.add_master_page(text="", page_type="BOTH", section=0)
+    on_page = _numbered(page.add_paragraph("").add_table(1, 1))
+    in_header = _numbered(doc.page.set_header(text="head").paragraphs[0].add_table(1, 1))
+    in_body = _numbered(doc.add_table(1, 1))
+    assert [on_page.number, in_header.number, in_body.number] == [5, 6, 7]
+    reopened = HwpxDocument.open(doc.to_bytes())
+    assert [int(mark.get("num")) for mark in reopened.parts.master_pages[0].element.iter(f"{HP}autoNum")] == [5]

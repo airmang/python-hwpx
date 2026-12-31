@@ -1466,8 +1466,13 @@ class Caption:
 
     @property
     def number(self) -> int | None:
-        """The first automatic caption number stored in the caption, or ``None``."""
+        """The caption's first automatic number, as Hancom counts it, or ``None``.
 
+        Every object of the kind takes a number, with or without a caption: the table after an uncaptioned
+        one is 2. A document not changed since it was opened or saved gives the number its file holds.
+        """
+
+        note_authoring.refresh_caption_numbers(self.section)
         return note_authoring._caption_number(self.element)
 
     def add_paragraph(
