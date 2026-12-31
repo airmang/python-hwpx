@@ -796,12 +796,14 @@ class _Measurer:
 # * A fraction's rule is 0.361 of the size above the baseline, with 0.15 of the size between it and each part.
 # * A root sign reaches 0.15 of the size above what it covers; a bar, arrow, hat or dot adds a fifth of a line
 #   above (``underline`` below), an arc a little below as well.
-# * ``lim``, ``sum``, ``prod`` and the integral signs have boxes of their own (``_TALL_SIGNS``). Limits stand
-#   whole over and under ``sum`` and ``lim`` and half out of an integral sign.
+# * ``lim``, ``sum``, ``prod`` and the integral signs have boxes of their own (``_TALL_SIGNS``, and
+#   ``_SCRIPT_SUMS`` for ``sum``/``prod`` in an integral's limit). Limits stand whole over and under ``sum``
+#   and ``lim`` and half out of an integral sign.
 # * ``LEFT``...``RIGHT`` is as high as what it holds.
 #
 # Left to the estimate: an empty base (``{} ^{2}``), ``x ^{2} ^{3}``, a script on ``liminf``, the tall signs
-# inside a script, and the signs HYhwpEQ borrows (``_BORROWED_SIGNS``).
+# inside a script (other than ``sum``/``prod`` in an integral's limit), and the signs HYhwpEQ borrows
+# (``_BORROWED_SIGNS``).
 #
 # ``_stored_width`` returns ``None`` for whatever was not checked against Hangul -- another size or font,
 # matrices, ``cases``, line breaks, a root with an index longer than one digit, a ``LEFT`` without its
@@ -1848,6 +1850,15 @@ _TALL_SIGNS = {
     1200: (1424.0, 1631.25, 2264.0, 0.0),
     1600: (1950.0, 2137.5, 3043.0, 2.0),
 }
+#: By script size: the height of the box of ``sum`` and ``prod`` in an integral's limit, worked out from
+#: the heights Hangul 2024 saved for ``int _{sum _{1} ^{2} x} ^{3} x`` (#1077). Like the base sizes in
+#: ``_TALL_SIGNS``, each is a whole multiple of 56.25 (11, 16, 18 and 26); no rule was found across sizes.
+_SCRIPT_SUMS = {
+    476: 618.75,
+    680: 900.0,
+    748: 1012.5,
+    1088: 1462.5,
+}
 #: Signs Hangul 2024 on Windows saved in a box higher than a line when the font is HYhwpEQ (1200, 1350 and
 #: 1500 at 1000, 1100 and 1200), while a document saved elsewhere has them one line high
 #: (``equation_prime_keyword.hwpx``): they seem to come from another font. Their height is left alone.
@@ -1983,6 +1994,8 @@ class _SavedBox:
         self._tokens, self._pos = tokens, 0
         self._upright = False
         self._fractions = 0
+        #: The kind of the base-size item whose scripts are being read, "" outside them.
+        self._script_base = ""
         #: Whether the row has a space or an upright letter by a font switch: a one-line box is then at
         #: least as high as the base size.
         self.full_line = False
@@ -2071,9 +2084,17 @@ class _SavedBox:
         return top, bottom
 
     def _tall_sign(self, kind: str, level: int) -> tuple[float, float] | None:
-        """The box of ``lim``, a ``sum`` or an integral sign: higher than a line."""
+        """The box of ``lim``, a ``sum`` (also at script size in an integral's limit) or an integral sign:
+        higher than a line."""
+        if level:
+            if level == 1 and kind == "bigop" and self._script_base == "int":
+                height = _SCRIPT_SUMS.get(self._box_size(level))
+                if height is not None:
+                    above = self._middle(level) + height / 2
+                    return above, height - above
+            return self._unknown()
         sizes = _TALL_SIGNS.get(self._bu)
-        if sizes is None or level:
+        if sizes is None:
             return self._unknown()
         if kind == "lim":
             above = sizes[0] / 2 + _AXIS * self._bu
@@ -2258,6 +2279,8 @@ class _SavedBox:
         return item if item is not None else _SavedItem("row", 0.0)
 
     def _scripts(self, base: _SavedItem, operator: str, level: int, depth: int) -> _SavedItem:
+        if level == 0:
+            self._script_base = base.kind
         rows = {operator: self._script_argument(level + 1, depth)}
         widths = {operator: rows[operator].width}
         following = self._peek()
@@ -2265,6 +2288,8 @@ class _SavedBox:
             self._next()
             rows[following] = self._script_argument(level + 1, depth)
             widths[following] = rows[following].width
+        if level == 0:
+            self._script_base = ""
         while self._peek() == operator:  # ``x ^{2} ^{3}``: the second one scripts the first
             self._next()
             widths[operator] += self._script_argument(level + 2, depth).width
