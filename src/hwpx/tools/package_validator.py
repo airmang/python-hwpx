@@ -1385,6 +1385,7 @@ _CODES_BY_WORDS: tuple[tuple[str, str], ...] = (
     ("manifest href missing from archive", "manifest-part-missing"),
     ("missing Hancom-required hp:sz", "table-size-missing"),
     ("a master page the package does not have", "master-page-missing"),
+    ("a master page part linked to before", "master-page-shared"),
 )
 
 
@@ -1865,19 +1866,38 @@ def _check_section_master_page_refs(
     name_set: set[str],
     issues: list[PackageValidationIssue],
 ) -> None:
-    present = {item.item_id for item in relationships.items if item.item_id and item.resolved_path in name_set}
+    present = {
+        item.item_id: item.resolved_path
+        for item in relationships.items if item.item_id and item.resolved_path in name_set
+    }
+    # Hancom 2024 crashes on a second link to one part, whichever section, hp:secPr or manifest id
+    # it comes from (all four measured), so links are compared by the part they reach.
+    users: dict[str, str] = {}
     for path in section_paths:
         root = xml_roots.get(path)
         if root is None:
             continue
         for element in root.iter():
-            if _local_name(element) == "masterPage" and element.get("idRef") not in present:
+            if _local_name(element) != "masterPage":
+                continue
+            id_ref = element.get("idRef") or ""
+            if id_ref not in present:
                 _error(
                     issues,
                     path,
                     f"hp:masterPage refers to {element.get('idRef')!r}, a master page the package does not have; "
                     "Hancom refuses to open the document",
                 )
+            elif (part := present[id_ref]) in users:
+                _error(
+                    issues,
+                    path,
+                    f"hp:masterPage refers to {id_ref!r}, a master page part linked to before "
+                    f"({part}, from {users[part]}); Hancom 2024 crashes opening the document. Opening it with "
+                    "HwpxDocument and saving gives each section its own copy",
+                )
+            else:
+                users[part] = path
 
 
 def _check_history_parts(
