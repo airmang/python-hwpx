@@ -1404,6 +1404,10 @@ class HwpxOxmlDocument:
         self._sync_header_section_count()
 
         new_section.mark_dirty()
+        if spine_index < len(self._sections) - 1:
+            from .note_authoring import _caption_start_kinds, renumber_note_kinds
+
+            renumber_note_kinds(new_section, _caption_start_kinds(section_properties))
         return new_section
 
     def remove_section(
@@ -1464,10 +1468,11 @@ class HwpxOxmlDocument:
         self._sync_header_section_count()
         # The notes of the sections left count on without the ones that went (and without a restart
         # that went with them): they kept the numbers they had, so the file said 3 for the second note.
-        from .note_authoring import renumber_note_kinds
+        from .note_authoring import _caption_start_kinds, note_kinds_in, renumber_note_kinds
 
         # both kinds, whatever the section held: one without a note may have started the count again
-        renumber_note_kinds(self._sections[0], {"footNote", "endNote"})
+        kinds = note_kinds_in((removed.element,)) | _caption_start_kinds(removed._section_properties_element())
+        renumber_note_kinds(self._sections[0], kinds | {"footNote", "endNote"})
 
     # ------------------------------------------------------------------
     # Manifest helpers (private)

@@ -119,7 +119,7 @@
 - **XML을 고쳤으면 `doc.save()`나 `doc.to_bytes()`로 저장한다.** `doc.package.save()`는 문서 모델에서 고친 것을
   쓰지 않는다. 공개 이름으로 고친 것은 경고로 알려 주지만 `.element`로 고친 것은 경고도 없다.
 - **아직 공개 이름이 없는 것:** 각주 번호를 가리키는 상호 참조(`document.refs.add_cross_reference`는 개요 문단·책갈피·표만
-  받는다), 캡션의 표·그림 자동 번호(`hp:autoNum`). 이런 것은 XML로 쓰고 이슈로 알려 달라.
+  받는다). 이런 것은 XML로 쓰고 이슈로 알려 달라.
 - 표에 없는 것을 XML로 고쳐야 한다면 고친 뒤 `paragraph.clear_layout_cache()`로 그 문단의 줄 배치 캐시를 지운다.
 
 ## 고정 폭 표를 만들기 전에

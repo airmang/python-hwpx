@@ -278,6 +278,14 @@ def _copy_into(target: ET.Element, source: ET.Element) -> None:
         target.append(deepcopy(child))
 
 
+def _story_source(story: ET.Element, mirror: ET.Element, mark: tuple | None) -> tuple[ET.Element, bool]:
+    """The copy a save keeps and whether the copies already agree."""
+
+    logical = _tree_key(story)
+    agrees = logical == _tree_key(mirror)
+    return (mirror if not agrees and mark == logical else story), agrees
+
+
 def sync_story_mirrors(section: Any) -> int:
     """Bring the two copies of each header/footer back in step before a save.
 
@@ -299,12 +307,9 @@ def sync_story_mirrors(section: Any) -> int:
     changed = 0
     for story, mirror in _story_pairs(section.element):
         key = _pair_key(story)
-        logical = _tree_key(story)
-        if logical != _tree_key(mirror):
-            if marks.get(key) == logical:  # only the control copy changed
-                _copy_into(story, mirror)
-            else:
-                _copy_into(mirror, story)
+        source, agrees = _story_source(story, mirror, marks.get(key))
+        if not agrees:
+            _copy_into(mirror if source is story else story, source)
             changed += 1
         fresh[key] = _tree_key(story)
     section._story_marks = fresh

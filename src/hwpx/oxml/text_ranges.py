@@ -33,6 +33,7 @@ from ._document_primitives import (
     _require_text,
 )
 from ._paragraph_text_edit import is_section_setting
+from .note_authoring import note_kinds_in, note_kinds_in_all, renumber_note_kinds
 
 if TYPE_CHECKING:
     from .paragraph import HwpxOxmlParagraph
@@ -698,7 +699,9 @@ def delete_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, objects: 
     _move_pens(units, held.pens, start, end, dry=True)
     runs = _runs(paragraph.element)
     first_attrib = dict(runs[0].attrib) if runs else {}
+    kinds: set[str] = set()
     if held.items:
+        kinds = note_kinds_in_all(paragraph.section, [unit.element for unit in held.items])
         _remove_items(paragraph, held.items)
         units = list(_units(paragraph.element))
         held = _held(units, start, end)
@@ -707,6 +710,8 @@ def delete_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, objects: 
     touched_text, touched_runs = _cut_units(paragraph.element, start, end, gone)
     _tidy(paragraph.element, touched_text, touched_runs, first_attrib)
     _changed(paragraph)
+    if kinds:
+        renumber_note_kinds(paragraph.section, kinds)
 
 
 # --------------------------------------------------------------------------
@@ -991,7 +996,7 @@ def _copy_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, to: Any, o
         return (offset, offset)
     runs = _copy_runs(paragraph, start, end, to)
     size = _fragment_length(runs)
-    notes = _note_kinds(runs)
+    kinds = note_kinds_in(runs)
     _fit_pasted_objects(runs, to)
     from .shape_position import _object_nodes, stack_new_object
 
@@ -1002,7 +1007,7 @@ def _copy_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, to: Any, o
     for node in copied:
         stack_new_object(node, to.section)
     _changed(to)
-    _renumber_kinds(notes, to.section)
+    _renumber_kinds(kinds, to.section)
     return (offset, offset + size)
 
 
@@ -1050,12 +1055,12 @@ def move_range(paragraph: "HwpxOxmlParagraph", start: int, end: int, to: Any, of
         runs = [child for child in stage if _local(child) == "run"]
         for run in runs:
             stage.remove(run)
-    notes = _note_kinds(runs)
+    kinds = note_kinds_in(runs)
     _fit_pasted_objects(runs, to)
     _splice_runs(to, offset, runs)
     _changed(paragraph)
     _changed(to)
-    _renumber_kinds(notes, paragraph.section, to.section)
+    _renumber_kinds(kinds, paragraph.section, to.section)
     return (offset, offset + size)
 
 
@@ -1417,29 +1422,12 @@ def _fit_pasted_objects(runs: list[Any], to: "HwpxOxmlParagraph") -> None:
                     position.set(name, value)
 
 
-def _note_kinds(runs: list[Any]) -> set[str]:
-    """The kinds of note (``footNote``, ``endNote``) the runs *runs* hold."""
-
-    return {_local(node) for run in runs for node in run.iter() if _local(node) in ("footNote", "endNote")}
-
-
 def _renumber_kinds(kinds: set[str], *sections: Any) -> None:
-    """Write the numbers of the notes of *kinds* again, in document order, as a single note moved or copied
-    gets them: a range holding notes left the stored numbers repeated or out of order."""
+    """Refresh note and caption numbers after a range or note changes places."""
 
-    from .note_authoring import renumber_notes
-
-    for tag in sorted(kinds):
+    if kinds:
         for section in {id(section): section for section in sections}.values():
-            renumber_notes(section, tag)
-
-
-def _renumber_after(note_element: Any, *sections: Any) -> None:
-    from .note_authoring import renumber_notes
-
-    tag = _local(note_element)
-    for section in {id(section): section for section in sections}.values():
-        renumber_notes(section, tag)
+            renumber_note_kinds(section, kinds)
 
 
 def move_note(note: Any, paragraph: Any, offset: Any) -> None:
@@ -1465,7 +1453,7 @@ def move_note(note: Any, paragraph: Any, offset: Any) -> None:
     _changed(old_paragraph)
     _changed(paragraph)
     note.paragraph = paragraph
-    _renumber_after(note.element, old_paragraph.section, paragraph.section)
+    _renumber_kinds(note_kinds_in((note.element,)), old_paragraph.section, paragraph.section)
 
 
 def copy_note(note: Any, paragraph: Any, offset: Any) -> Any:

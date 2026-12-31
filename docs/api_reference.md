@@ -573,7 +573,7 @@
 
 ```{eval-rst}
 .. autoclass:: hwpx.oxml.objects.Caption
-   :members: add_paragraph, full_size, gap, paragraphs, side, text, width
+   :members: add_paragraph, full_size, gap, number, paragraphs, side, text, width
    :undoc-members:
 ```
 
