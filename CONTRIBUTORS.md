@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- Lenin Mookiah ([@leninworld](https://github.com/leninworld)) — 수식을 넣을 때 기준선을 직접 정하는 `add_equation(base_line=)` 인자와 회귀 테스트 (#1076, #1078).
 - wndi1130-dot ([@wndi1130-dot](https://github.com/wndi1130-dot)) — 표를 만들기 전에 열 너비와 가로 병합을 확인하는 `doc.tables.check_column_widths` (#1030, #1067), 표가 많은 문서의 저장 검사 시간 단축 (#1048, #1068).
 - jay23606 ([@jay23606](https://github.com/jay23606)) — 여러 스레드에서 새 문서를 동시에 만들면 캐시한 `ZipInfo`를 나눠 써 파일이 깨지던 문제의 수정과 회귀 테스트 (#1061, #1063).
 - searchformyusername ([@searchformyusername](https://github.com/searchformyusername)) — 하이퍼링크 표시 문자열의 탭이 사라지고 줄바꿈이 잘못 저장되던 문제의 수정과 회귀 테스트 (#1029, #1056).
