@@ -223,7 +223,10 @@ def _refuse_unlinked_master_pages(doc: "HwpxDocument") -> None:
     created = [page for page in master_pages if getattr(page, "_created_in_session", False)]
     if not created:
         return
-    linked = {ref for section in doc.oxml.sections for ref in section.properties.master_page_refs}
+    from ..oxml.namespaces import HP
+
+    # Every hp:secPr of the section part: one read from a file may hold several.
+    linked = {link.get("idRef") for section in doc.oxml.sections for link in section.element.iter(f"{HP}masterPage")}
     unlinked = [page for page in created if (page.element.get("id") or "") not in linked]
     if not unlinked:
         return

@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import re
-from typing import TYPE_CHECKING, Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Callable, Sequence, cast
 
 from lxml import etree as _etree  # type: ignore[reportAttributeAccessIssue]  # lxml has no complete bundled typing
 
@@ -171,53 +171,91 @@ def _register_master_page(document: "HwpxOxmlDocument", master_page_id: str, roo
     document._master_pages.append(new_master_page)
 
 
-def give_each_section_its_master_pages(document: "HwpxOxmlDocument") -> None:
-    """Before a save, copy a master page several sections link to, one part for each section after the first.
+def _linked_page(document: "HwpxOxmlDocument", id_ref: str) -> HwpxOxmlMasterPage | None:
+    """The master page *id_ref* links to: by its manifest item, two of which may name one part."""
 
-    Hancom 2024 (13.0.0.653) crashes opening a file whose sections name the same master page, even one
-    holding only text; the same pages as separate parts open. Until the save the sections share the page,
-    so an edit of it reaches all of them. A document nobody changed is written as it was read.
-    :func:`share_master_pages_again` takes the copies back.
+    items = document._manifest.iter(f"{{{_OPF_NS}}}item") if document._manifest is not None else ()
+    href = next((item.get("href", "") for item in items if item.get("id") == id_ref), "")
+    names = {href.lstrip("/"), f"Contents/{href}"}
+    pages = document._master_pages
+    return next((page for page in pages if page.part_name in names), None) or next(
+        (page for page in pages if page.id == id_ref), None)
+
+
+def give_each_section_its_master_pages(document: "HwpxOxmlDocument") -> None:
+    """Before a save, copy a master page linked to more than once, one part for each link after the first.
+
+    Hancom 2024 (13.0.0.653) crashes opening a file that links to one master page part twice, even one
+    holding only text: from two sections, from two ``hp:secPr`` of one section part, by two manifest ids,
+    or twice from one ``hp:secPr`` (there the second link adds nothing and is dropped). The same pages as
+    separate parts open. Until the save the sections share the page, so an edit of it reaches all of
+    them. A file read with a shared page is put right too, edited or not.
+    :func:`share_master_pages_again` takes it back.
     """
 
-    copies: list[tuple[_etree._Element, str, str]] = []
-    document._master_page_copies = copies  # type: ignore[attr-defined]
+    undo: list[Callable[[], None]] = []
+    document._master_page_copies = undo  # type: ignore[attr-defined]
 
-    changed = any(section.dirty for section in document._sections) or any(
-        page.dirty for page in document._master_pages)
-    if not changed or not document._master_pages:
+    if not document._master_pages:
         return
     seen: set[str] = set()
     for section in document._sections:
-        properties = section._section_properties_element()
-        for link in properties.findall(f"{_HP}masterPage") if properties is not None else ():
-            id_ref = link.get("idRef", "")
-            page = next((page for page in document._master_pages if page.id == id_ref), None)
-            if page is None or id_ref not in seen:
-                seen.add(id_ref)
-                continue
-            copy_id = _next_master_page_id(document)
-            root = deepcopy(cast(Any, page.element))
-            root.set("id", copy_id)
-            _register_master_page(document, copy_id, root)
-            link.set("idRef", copy_id)
-            copies.append((cast(Any, link), id_ref, copy_id))
-            seen.add(copy_id)
-            section.mark_dirty()
+        for properties in list(section.element.iter(f"{_HP}secPr")):
+            here: set[str] = set()
+            for link in properties.findall(f"{_HP}masterPage"):
+                page = _linked_page(document, link.get("idRef", ""))
+                if page is None:
+                    continue
+                name = page.part_name
+                if name in here:
+                    undo.append(_drop_link(properties, link))
+                    section.mark_dirty()
+                elif name in seen:
+                    undo.append(_copy_for_link(document, page, link))
+                    section.mark_dirty()
+                here.add(name)
+            seen |= here
+
+
+def _drop_link(properties: Any, link: Any) -> Callable[[], None]:
+    index, count = properties.index(link), properties.get("masterPageCnt")
+    properties.remove(link)
+    if count is not None:
+        properties.set("masterPageCnt", str(len(properties.findall(f"{_HP}masterPage"))))
+
+    def undo() -> None:
+        properties.insert(index, link)
+        if count is not None:
+            properties.set("masterPageCnt", count)
+
+    return undo
+
+
+def _copy_for_link(document: "HwpxOxmlDocument", page: HwpxOxmlMasterPage, link: Any) -> Callable[[], None]:
+    id_ref, copy_id = link.get("idRef"), _next_master_page_id(document)
+    root = deepcopy(cast(Any, page.element))
+    root.set("id", copy_id)
+    _register_master_page(document, copy_id, root)
+    link.set("idRef", copy_id)
+
+    def undo() -> None:
+        link.set("idRef", id_ref)
+        document._master_pages[:] = [page for page in document._master_pages if page.id != copy_id]
+        manifest_el = _manifest_element(document)
+        for item in [item for item in manifest_el if item.get("id") == copy_id]:
+            manifest_el.remove(item)
+
+    return undo
 
 
 def share_master_pages_again(document: "HwpxOxmlDocument") -> None:
     """Undo the last :func:`give_each_section_its_master_pages`: a validation, or a save that
     fails, leaves the document as it was."""
 
-    copies: list[tuple[_etree._Element, str, str]] = getattr(document, "_master_page_copies", [])
+    steps: list[Callable[[], None]] = getattr(document, "_master_page_copies", [])
     document._master_page_copies = []  # type: ignore[attr-defined]
-    for link, id_ref, copy_id in copies:
-        link.set("idRef", id_ref)
-        document._master_pages[:] = [page for page in document._master_pages if page.id != copy_id]
-        manifest_el = _manifest_element(document)
-        for item in [item for item in manifest_el if item.get("id") == copy_id]:
-            manifest_el.remove(item)
+    for step in reversed(steps):
+        step()
 
 
 def settle_before_save(document: "HwpxOxmlDocument") -> None:
