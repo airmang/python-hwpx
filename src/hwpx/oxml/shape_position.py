@@ -2893,24 +2893,34 @@ def _top_z_order(section: Any, *, skip: Any = None) -> str:
     sections a later section's numbers go on from the earlier ones' (hwpxlib_corpus ``error__20251107__test``:
     0-4 then 5-30; ``error__20250808__…``: 0-554 then 557)."""
 
+    inside = set(_object_nodes(skip, include_root=True)) if skip is not None else set()
+    return str(_object_inventory(section, inside, stack=True) + 1)
+
+
+def _object_inventory(
+    section: Any, inside: set[Any], *, taken: set[str] | None = None, stack: bool = False
+) -> int:
+    """Read existing object ids into *taken* and/or return the highest existing stacking order."""
+
     document = getattr(section, "document", None)
     parts = list(document.sections) if document is not None else [section]
     if not any(part is section or part.element is section.element for part in parts):
         parts.append(section)
     highest = -1
-    # it and its members; the set holds them, so lxml hands out the same proxies below
-    inside = set(skip.iter()) if skip is not None else set()
     for part in parts:
         root = part.element
-        nodes = root.iter(*_Z_ORDERED) if hasattr(root, "getparent") else (
-            node for node in root.iter() if node.tag in _Z_ORDERED_SET)  # a stdlib tree's iter takes one tag
-        for node in nodes:
+        for node in _object_nodes(root, include_root=stack):
             if node in inside:
                 continue
-            order = _number(node.get("zOrder"))
-            if order is not None and order > highest:
-                highest = order
-    return str(highest + 1)
+            if taken is not None and node is not root:
+                value = node.get("id")
+                if value not in (None, "", "0"):
+                    taken.add(str(value))
+            if stack:
+                order = _number(node.get("zOrder"))
+                if order is not None and order > highest:
+                    highest = order
+    return highest
 
 
 #: The elements that carry a ``zOrder`` (OWPML AbstractShapeObjectType and its kinds).
@@ -2929,11 +2939,15 @@ def stack_new_object(element: Any, section: Any) -> None:
     (and those of the objects inside it) is one no other object of the document has
     (:func:`unique_object_ids`)."""
 
-    unique_object_ids(section, (element,))
     parent = element.getparent() if hasattr(element, "getparent") else None
-    if parent is not None and _local(parent) == "container":
-        return
-    element.set("zOrder", _top_z_order(section, skip=element))
+    stack = parent is None or _local(parent) != "container"
+    nodes = list(_object_nodes(element, include_root=True))
+    taken: set[str] = set()
+    # Both checks need the same live objects, including direct XML edits since the last call.
+    highest = _object_inventory(section, set(nodes), taken=taken, stack=stack)
+    _repair_object_ids(section, nodes, taken)
+    if stack:
+        element.set("zOrder", str(highest + 1))
 
 
 def unique_object_ids(section: Any, roots: "Iterable[Any]") -> int:
@@ -2944,35 +2958,30 @@ def unique_object_ids(section: Any, roots: "Iterable[Any]") -> int:
     ``instid`` equal to the old id follows it. The fresh ids come from the source of *section*'s document
     (``HwpxDocument.new(seed=)`` stays repeatable; another document's seed is never used)."""
 
+    nodes = [node for root in roots for node in _object_nodes(root, include_root=True)]
+    taken: set[str] = set()
+    _object_inventory(section, set(nodes), taken=taken)
+    return _repair_object_ids(section, nodes, taken)
+
+
+def _repair_object_ids(section: Any, nodes: "Iterable[Any]", taken: set[str]) -> int:
     from ._document_primitives import _object_id
 
-    roots = tuple(roots)
-    inside = {node for root in roots for node in root.iter()}
-    document = getattr(section, "document", None)
-    parts = list(document.sections) if document is not None else [section]
-    if not any(part is section or part.element is section.element for part in parts):
-        parts.append(section)
-    taken: set[str] = set()
-    for part in parts:
-        for node in _object_nodes(part.element):
-            if node not in inside and node.get("id") not in (None, "", "0"):
-                taken.add(str(node.get("id")))
     changed = 0
-    for root in roots:
-        for node in _object_nodes(root, include_root=True):
-            old = node.get("id")
-            if old in (None, "", "0"):
-                continue
-            if old in taken:
-                ids = section._ids  # the source of the document the objects are in
+    for node in nodes:
+        old = node.get("id")
+        if old in (None, "", "0"):
+            continue
+        if old in taken:
+            ids = section._ids  # the source of the document the objects are in
+            fresh = _object_id(ids)
+            while fresh in taken:
                 fresh = _object_id(ids)
-                while fresh in taken:
-                    fresh = _object_id(ids)
-                node.set("id", fresh)
-                if node.get("instid") == old:
-                    node.set("instid", fresh)
-                changed += 1
-            taken.add(str(node.get("id")))
+            node.set("id", fresh)
+            if node.get("instid") == old:
+                node.set("instid", fresh)
+            changed += 1
+        taken.add(str(node.get("id")))
     return changed
 
 
