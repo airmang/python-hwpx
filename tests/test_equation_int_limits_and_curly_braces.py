@@ -136,22 +136,27 @@ def test_heights_match_hangul_2024(row: dict, font: str) -> None:
         ("sum _{sum _{1} ^{2} x} ^{3} x", 1100),
         ("int _{x ^{sum _{1} ^{2} y}} x", 1100),
         ("int _{1} ^{2} x ^{sum _{1} ^{2} y}", 1100),
-        ("int _{sum _{1} ^{2} x} ^{3} x", 1200),
     ],
 )
 def test_unmeasured_script_sums_keep_estimate(font: str, script: str, base_unit: int) -> None:
-    """Only a ``sum``/``prod`` at level 1 in an integral's limit at a measured size uses ``_SCRIPT_SUMS``."""
+    """Only a ``sum``/``prod`` at level 1 in an integral's limit uses ``_SCRIPT_SUMS``."""
     saved = _stored_box(script, base_unit, font)
     assert saved is not None
     assert saved[2] is None
 
 
+_SUMS_IN_LIMITS = json.loads(
+    (Path(__file__).parent / "data" / "equation_hancom_2024_issue_1077.json").read_text(encoding="utf-8")
+)["equations"]
+
+
 @pytest.mark.parametrize("font", FONTS)
-@pytest.mark.parametrize("base_unit", [700, 1000, 1100, 1600])
-def test_sum_in_the_upper_limit_is_worked_out_too(font: str, base_unit: int) -> None:
-    """Derived from the box of the sum in the lower limit; Hangul was not measured for this script."""
-    upper = "int _{3} ^{sum _{1} ^{2} x} x"
-    saved = _stored_box(upper, base_unit, font)
-    assert saved is not None and saved[2] is not None
-    lower = _measure("int _{sum _{1} ^{2} x} ^{3} x", base_unit, font)
-    assert _measure(upper, base_unit, font).height >= lower.height - 1
+@pytest.mark.parametrize("row", _SUMS_IN_LIMITS, ids=lambda row: row["script"])
+def test_sums_in_integral_limits_match_hangul_2024(row: dict, font: str) -> None:
+    """Either limit or both, ``prod``, with or without limits of its own, in a fraction, root or bracket."""
+    for base_unit, (height, base_line) in row["boxes"].items():
+        saved = _stored_box(row["script"], int(base_unit), font)
+        assert saved is not None and saved[2] is not None, base_unit
+        got = _measure(row["script"], int(base_unit), font)
+        assert abs(got.height - height) <= 7, (base_unit, got)
+        assert abs(got.base_line - base_line) <= 1, (base_unit, got)
