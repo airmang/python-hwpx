@@ -623,11 +623,11 @@ def _renumber_captions(section: "HwpxOxmlSection", kinds: set[str]) -> None:
             if value > 0:
                 counters[kind] = value
         for page in _master_pages_of(owner):  # Hancom counts a section's master pages before its text
-            if id(page) in counted:
-                continue
-            counted.add(id(page))
             root = page.element
             numbers = _count_captions(root, list(_caption_numbering_elements(root, {}, [])), counters)
+            if id(page) in counted:  # a save gives this section its own copy: it takes numbers again
+                continue
+            counted.add(id(page))
             if [node for node, paragraph, number in numbers if _write_caption_num(node, paragraph, str(number))]:
                 page.mark_dirty()
         if _renumber_caption_tree(owner, counters):

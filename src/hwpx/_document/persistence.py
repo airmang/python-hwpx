@@ -1035,11 +1035,15 @@ def _package_state(doc: "HwpxDocument") -> Any:
     """What a save or a validation may change in the document's package (``None`` for a package
     without :meth:`~hwpx.opc.package.HwpxPackage._snapshot_state`)."""
 
+    setattr(doc._root, "_master_page_copies", [])  # what this save copies, for _restore_package_state to take back
     snapshot = getattr(doc._package, "_snapshot_state", None)
     return None if snapshot is None else snapshot()
 
 
 def _restore_package_state(doc: "HwpxDocument", state: Any) -> None:
+    from ..oxml.master_page_authoring import share_master_pages_again
+
+    share_master_pages_again(doc._root)
     if state is not None:
         doc._package._restore_state(state)
 

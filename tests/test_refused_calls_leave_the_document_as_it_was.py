@@ -257,7 +257,9 @@ def test_a_master_page_goes_on_every_section_that_can_take_it() -> None:
     document.page.set_master_page(page, section="all")
 
     reopened = _saved(document)
-    assert reopened.page.master_page_refs(section=0) == reopened.page.master_page_refs(section=1) != ()
+    # one part for each section: Hancom 2024 crashes on a part two sections share (#1084)
+    assert [reopened.page.master_page_refs(section=index) for index in (0, 1)] == [("masterpage0",), ("masterpage1",)]
+    assert [part.text for part in reopened.parts.master_pages] == ["A", "A"]
 
 
 # -- page setup ------------------------------------------------------------------------------------
