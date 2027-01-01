@@ -60,6 +60,47 @@ PY
 - 캐시는 `~/.cache/python-hwpx/update-check.json`(Windows는 `%LOCALAPPDATA%\python-hwpx`)에 있고,
   `HWPX_UPDATE_CHECK_CACHE_DIR`로 옮길 수 있습니다.
 
+### 웹 서버·봇·MCP 서버·배치 작업에서 끄기
+
+프로세스에서 처음으로 `hwpx`를 가져오기 전에 환경 변수를 설정하세요.
+
+```python
+import os
+
+os.environ["HWPX_NO_UPDATE_CHECK"] = "1"
+import hwpx
+
+print(hwpx.__version__)
+```
+
+CLI를 자식 프로세스로 실행할 때는 기존 환경을 복사하고 이 변수를 더합니다.
+`PYTHONIOENCODING`은 Windows에서도 한글 출력을 UTF-8로 받으려고 함께 넣습니다.
+예를 들어 아래 함수에 `.hwpx` 파일 경로를 넘기면 `hwpx-text-extract`를 실행합니다.
+이 명령은 성공하면 0, 입력 파일을 읽지 못하면 1을 반환합니다.
+함수는 표준 오류 전체를 로그에 남기고, 종료 코드가 0이 아니면 사용자에게 짧은 오류 메시지를 반환합니다.
+
+```python
+import logging
+import os
+import subprocess
+import sys
+
+
+def extract_text(path):
+    result = subprocess.run(
+        [sys.executable, "-m", "hwpx.tools.text_extract_cli", "--", str(path)],
+        env={**os.environ, "HWPX_NO_UPDATE_CHECK": "1", "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if result.stderr:
+        logging.warning("%s", result.stderr)
+    if result.returncode != 0:
+        return "문서에서 글을 읽지 못했습니다."
+    return result.stdout
+```
+
 ## PyPI 없이 wheel 파일로 설치
 
 ChatGPT 채팅처럼 PyPI 접근이 막힌 파이썬 환경에서는 GitHub Release에 첨부된
