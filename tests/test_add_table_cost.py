@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import pytest
@@ -122,3 +123,20 @@ def test_a_refusal_restores_seeded_table_creation(monkeypatch: pytest.MonkeyPatc
         doc.add_table(1, 3)
         expected.add_table(1, 3)
         assert doc.to_bytes() == expected.to_bytes()
+
+
+def test_a_new_table_does_not_serialize_an_intermediate_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    with HwpxDocument.new() as doc:
+        serializations = 0
+        tostring = ElementTree.tostring
+
+        def count_table_serialization(element, *args, **kwargs):
+            nonlocal serializations
+            if element.tag == f"{HP}tbl":
+                serializations += 1
+            return tostring(element, *args, **kwargs)
+
+        monkeypatch.setattr(ElementTree, "tostring", count_table_serialization)
+        doc.add_table(65, 4)
+
+        assert serializations == 0
