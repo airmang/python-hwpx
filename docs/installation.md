@@ -77,7 +77,8 @@ CLI를 자식 프로세스로 실행할 때는 기존 환경을 복사하고 이
 `PYTHONIOENCODING`은 Windows에서도 한글 출력을 UTF-8로 받으려고 함께 넣습니다.
 예를 들어 아래 함수에 `.hwpx` 파일 경로를 넘기면 `hwpx-text-extract`를 실행합니다.
 이 명령은 성공하면 0, 입력 파일을 읽지 못하면 1을 반환합니다.
-함수는 표준 오류 전체를 로그에 남기고, 종료 코드가 0이 아니면 사용자에게 짧은 오류 메시지를 반환합니다.
+함수는 표준 오류 전체를 로그에 남기고, 종료 코드가 0이 아니면 `RuntimeError`를 냅니다.
+사용자에게는 표준 오류 대신 이 예외의 짧은 문구를 보여 주세요.
 
 ```python
 import logging
@@ -97,7 +98,7 @@ def extract_text(path):
     if result.stderr:
         logging.warning("%s", result.stderr)
     if result.returncode != 0:
-        return "문서에서 글을 읽지 못했습니다."
+        raise RuntimeError("문서에서 글을 읽지 못했습니다.")
     return result.stdout
 ```
 
