@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterator, NoReturn, Sequence, cast
 import xml.etree.ElementTree as ET
 
+from lxml import etree as LET  # type: ignore[reportAttributeAccessIssue]
+
 from ._document_primitives import (
     _require_text,
     _run_text_mark,
@@ -956,6 +958,21 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
         ids: "IdSource | None",
     ) -> ET.Element:
         """A new ``hp:tbl`` element; *ids* is the id source of the document it is made for."""
+        return cls._create_element(rows, cols, width=width, height=height,
+                                   border_fill_id_ref=border_fill_id_ref, ids=ids)
+
+    @staticmethod
+    def _create_element(
+        rows: int,
+        cols: int,
+        *,
+        width: int | None,
+        height: int | None,
+        border_fill_id_ref: str | int | None,
+        ids: "IdSource | None",
+        like: ET.Element | None = None,
+    ) -> ET.Element:
+        """Build in the destination's XML implementation, without serializing a temporary tree."""
         if rows <= 0 or cols <= 0:
             raise ValueError("rows and cols must be positive integers")
 
@@ -982,8 +999,10 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
             "noAdjust": "0",
         }
 
-        table = ET.Element(f"{_HP}tbl", table_attrs)
-        ET.SubElement(
+        make_element = ET.Element if like is None else like.makeelement
+        sub_element = LET.SubElement if isinstance(like, LET._Element) else ET.SubElement
+        table = make_element(f"{_HP}tbl", table_attrs)
+        sub_element(
             table,
             f"{_HP}sz",
             {
@@ -994,7 +1013,7 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
                 "protect": "0",
             },
         )
-        ET.SubElement(
+        sub_element(
             table,
             f"{_HP}pos",
             {
@@ -1011,27 +1030,27 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
                 "horzOffset": "0",
             },
         )
-        ET.SubElement(table, f"{_HP}outMargin", _default_cell_margin_attributes())
-        ET.SubElement(table, f"{_HP}inMargin", _default_cell_inner_margin_attributes())
+        sub_element(table, f"{_HP}outMargin", _default_cell_margin_attributes())
+        sub_element(table, f"{_HP}inMargin", _default_cell_inner_margin_attributes())
 
         column_widths = _distribute_size(max(table_width, 0), cols)
         row_heights = _distribute_size(max(table_height, 0), rows)
 
         for row_index in range(rows):
-            row = ET.SubElement(table, f"{_HP}tr")
+            row = sub_element(table, f"{_HP}tr")
             for col_index in range(cols):
-                cell = ET.SubElement(row, f"{_HP}tc", _default_cell_attributes(border_fill))
-                sublist = ET.SubElement(cell, f"{_HP}subList", _default_sublist_attributes())
-                paragraph = ET.SubElement(sublist, f"{_HP}p", _default_cell_paragraph_attributes(ids))
-                run = ET.SubElement(paragraph, f"{_HP}run", {"charPrIDRef": "0"})
-                ET.SubElement(run, f"{_HP}t")
-                ET.SubElement(
+                cell = sub_element(row, f"{_HP}tc", _default_cell_attributes(border_fill))
+                sublist = sub_element(cell, f"{_HP}subList", _default_sublist_attributes())
+                paragraph = sub_element(sublist, f"{_HP}p", _default_cell_paragraph_attributes(ids))
+                run = sub_element(paragraph, f"{_HP}run", {"charPrIDRef": "0"})
+                sub_element(run, f"{_HP}t")
+                sub_element(
                     cell,
                     f"{_HP}cellAddr",
                     {"colAddr": str(col_index), "rowAddr": str(row_index)},
                 )
-                ET.SubElement(cell, f"{_HP}cellSpan", {"colSpan": "1", "rowSpan": "1"})
-                ET.SubElement(
+                sub_element(cell, f"{_HP}cellSpan", {"colSpan": "1", "rowSpan": "1"})
+                sub_element(
                     cell,
                     f"{_HP}cellSz",
                     {
@@ -1039,7 +1058,7 @@ class HwpxOxmlTable(SameElement, TableStructureEdits, TableFormat):
                         "height": str(row_heights[row_index] if row_heights else 0),
                     },
                 )
-                ET.SubElement(cell, f"{_HP}cellMargin", _default_cell_inner_margin_attributes())
+                sub_element(cell, f"{_HP}cellMargin", _default_cell_inner_margin_attributes())
         return table
 
     def mark_dirty(self) -> None:
