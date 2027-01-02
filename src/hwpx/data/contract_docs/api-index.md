@@ -2076,6 +2076,10 @@ A document that is only added to and saved (see `hwpx.write_only`).
 
 - `hwpx.capabilities.find_names(query, *, limit=...)` → `list[str]` — Search the public names for *query* and return the matching lines, best first.
 
+- `hwpx.capabilities.task_example(task)` → `dict[str, str]` — The example for one task: its complete `code` and what it needs and does not do.
+
+- `hwpx.capabilities.task_examples(query=...)` → `list[str]` — Names of the common tasks this install has an example for, e.g. `"edit-table-cell"`.
+
 ### 모듈 `hwpx.form_fit.apply`
 
 - `hwpx.form_fit.apply.fit_cell_text(cell, value, policy, *, document=..., ledger=..., part_name=..., field_id=..., preserve_format=...)` → `FitResult` — Measure, decide, and apply *value* to *cell* under *policy*.

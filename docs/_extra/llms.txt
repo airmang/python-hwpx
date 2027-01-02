@@ -13,8 +13,9 @@
 > one-line notice `[python-hwpx] 새 버전이 있습니다: X (설치된 버전 Y)` on
 > `import hwpx`. In a sandbox without PyPI access (e.g. a ChatGPT chat),
 > install the wheel the user uploaded from GitHub Releases instead:
-> `pip install /mnt/data/python_hwpx-*.whl` (adjust the upload path to the
-> runtime; if `import lxml` fails, ask for an lxml wheel too). If nothing was
+> `python -m pip install --no-index /mnt/data/python_hwpx-*.whl` (adjust the
+> upload path to the runtime; if pip finds no lxml in the range >=4.9,<7, ask
+> for an lxml wheel too). If nothing was
 > uploaded but you can fetch GitHub Actions artifacts, the artifact
 > `python-hwpx-wheel` on airmang/python-hwpx (workflow "Wheel artifact") holds
 > the latest released wheel plus SHA256SUMS. License: Apache-2.0.
@@ -31,7 +32,9 @@ print(contract_document("api-index"))`). `contract_document("known-traps")`
 lists the mistakes that run without an error. To look one thing up instead
 of reading the index: `python -m hwpx.capabilities --find "column width"` or
 `hwpx.capabilities.find_names("numberingType")` (a word, part of a name, an
-XML attribute name or Korean). Assigning to a name an object does not have
+XML attribute name or Korean). Releases newer than 7.5 also print one complete
+example per task, which saves a copy and checks it: `python -m hwpx help`
+lists the tasks, `python -m hwpx help edit-table-cell` prints one. Assigning to a name an object does not have
 (`table.numberingType = "NONE"`) changes nothing in the file and gives an
 `UnknownNameWarning` naming the public name: treat that warning as an error.
 
@@ -68,9 +71,11 @@ XML attribute name or Korean). Assigning to a name an object does not have
   `document.notes.set_memo_shape(shape_id, section=0)`) (returns a
   Memo with `paragraph` and `field_id` attributes, not a tuple),
   `document.text.replace(search, replacement)` (returns count; empty search
-  raises `ValueError`). Replacement is within individual body runs, not across
-  run boundaries or nested table paragraphs: pass `everywhere=True` to replace
-  in table cells and other nested text too. Check the expected replacement
+  raises `ValueError`). Without `everywhere=True` it replaces within individual
+  runs of body paragraphs only. With it, table cells, headers and footnotes are
+  covered too, and text split across differently formatted runs is replaced;
+  memo text, and text with a tab, line break or control (a bookmark, a field)
+  in the middle, is still left alone. Check the expected replacement
   count before saving; zero replacements are not task completion, and a count
   above zero does not mean every occurrence was replaced.
 - Read: `document.paragraphs`, `paragraph.text`, `document.sections`,

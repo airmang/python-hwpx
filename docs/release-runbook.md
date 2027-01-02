@@ -112,6 +112,26 @@ for the preserved-failed-tag record of trains that skipped one).
     closest local proxy to the actual PyPI artifact users will get, and has
     caught issues neither the source-tree test suite nor `twine check` alone
     would.
+12. **Time the first use** against the last public version, from wheels already
+    on disk (the script's docstring has the commands that gather them):
+    `python scripts/measure_first_use.py --wheels last=wheels/old --wheels
+    new=wheels/new --runs 7 --out first-use.json`. It is not a gate: compare the
+    two columns on the same machine, and if a phase clearly grew, find out why
+    and say so in the release notes. Times from different machines do not
+    compare. Baseline, medians of 7 new environments each (Linux x86_64, CPython
+    3.13.18, lxml 6.2.1, 2027-01-02):
+
+    | phase | 7.5.0 from PyPI | `main` after it |
+    |---|---|---|
+    | install from local wheels | 1.134 s | 1.138 s |
+    | whole first process | 0.288 s | 0.290 s |
+    | `import hwpx` | 0.158 s | 0.160 s |
+    | create, fill a 2×2 table | 0.014 s | 0.014 s |
+    | save | 0.052 s | 0.053 s |
+    | reopen and check | 0.003 s | 0.003 s |
+
+    The wheel was 1,926,430 and 1,938,872 bytes; with lxml 7,187,678 and
+    7,200,120. Windows and macOS have no baseline yet.
 
 ## Cross-repo coordinate propagation (when this train touches automation/skill)
 

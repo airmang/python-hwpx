@@ -22,7 +22,7 @@ def test_core_downstream_calls_pass(tmp_path: Path) -> None:
 def test_every_core_check_names_the_calls_it_stands_for() -> None:
     names = [name for name, _function in smoke.CHECKS]
 
-    assert len(names) == 5
+    assert len(names) == 6
     assert all(":" in name or "6.x" in name for name in names)
 
 

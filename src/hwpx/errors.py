@@ -408,6 +408,7 @@ ERROR_CODES: dict[str, str] = {
     "contract-document-missing": "동봉돼야 할 계약 문서가 휠에 없다.",
     "contract-document-unknown": "그런 이름의 계약 문서가 없다(6.x 의 unknown-contract-document).",
     "contract-schema-unknown": "그런 이름의 계약 스키마가 없다(6.x 의 unknown-contract-schema).",
+    "contract-task-example-unknown": "task_example() 에 준 이름의 작업 예제가 패키지에 없다.",
     # -- 문서·섹션·문단 --------------------------------------------------
     "document-header-missing": "문서에 header.xml 파트가 없다.",
     "document-settings-root-invalid": "settings.xml 루트가 ha:HWPApplicationSetting이 아니다.",

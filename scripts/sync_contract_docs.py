@@ -29,6 +29,7 @@ CONTRACT_DOCS: dict[str, str] = {
     "mutation-semantics.md": "mutation-semantics.md",
     "known-traps.md": "known-traps.md",
     "api-index.md": "api-index.md",
+    "task-examples.md": "task-examples.md",
 }
 
 

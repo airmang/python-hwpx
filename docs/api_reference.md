@@ -1774,6 +1774,18 @@
 .. autofunction:: hwpx.capabilities.find_names
 ```
 
+#### `hwpx.capabilities.task_example`
+
+```{eval-rst}
+.. autofunction:: hwpx.capabilities.task_example
+```
+
+#### `hwpx.capabilities.task_examples`
+
+```{eval-rst}
+.. autofunction:: hwpx.capabilities.task_examples
+```
+
 ### 모듈 `hwpx.form_fit.apply`
 
 #### `hwpx.form_fit.apply.fit_cell_text`

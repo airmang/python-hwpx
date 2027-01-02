@@ -505,6 +505,7 @@ _CONTRACT_DOCS: dict[str, str] = {
     "mutation-semantics": "mutation-semantics.md",
     "known-traps": "known-traps.md",
     "api-index": "api-index.md",
+    "task-examples": "task-examples.md",
 }
 
 _CONTRACT_DOCS_DIR = Path(__file__).resolve().parent / "data" / "contract_docs"
@@ -695,6 +696,65 @@ def find_names(query: str, *, limit: int = 20) -> list[str]:
     if scored and scored[0][0] == -len(forms):
         scored = [row for row in scored if row[0] == -len(forms)]
     return [line for _, _, line in scored[: max(0, limit)]]
+
+
+#: ``task-examples`` 문서의 줄 머리말 → :func:`task_example` 이 돌려주는 키.
+_TASK_FIELDS = {"하는 일": "summary", "찾는 말": "keywords", "입력": "inputs", "공개 이름": "names", "한계": "limits"}
+
+
+def _task_sections() -> dict[str, dict[str, str]]:
+    tasks: dict[str, dict[str, str]] = {}
+    for section in contract_document("task-examples").split("\n## ")[1:]:
+        task, _, body = section.partition("\n")
+        text, _, rest = body.partition("```python\n")
+        entry = {"task": task.strip(), **dict.fromkeys(_TASK_FIELDS.values(), "")}
+        for line in text.splitlines():
+            label, colon, value = line.removeprefix("- ").partition(": ")
+            if colon and label in _TASK_FIELDS:
+                entry[_TASK_FIELDS[label]] = value
+        entry["code"] = rest.partition("```")[0]
+        tasks[entry["task"]] = entry
+    return tasks
+
+
+def task_examples(query: str = "") -> list[str]:
+    """Names of the common tasks this install has an example for, e.g. ``"edit-table-cell"``.
+
+    *query* (Korean or English words) keeps the tasks whose description mentions them, best
+    first. Pass a name to :func:`task_example` for the code.
+    """
+
+    words = query.lower().split()
+    scored: list[tuple[int, int, str]] = []
+    for position, (task, entry) in enumerate(_task_sections().items()):
+        text = " ".join((task, entry["summary"], entry["keywords"])).lower()
+        hits = sum(word in text for word in words)
+        if hits or not words:
+            scored.append((-hits, position, task))
+    return [task for _, _, task in sorted(scored)]
+
+
+def task_example(task: str) -> dict[str, str]:
+    """The example for one task: its complete ``code`` and what it needs and does not do.
+
+    Keys: ``task``, ``summary``, ``keywords``, ``inputs``, ``names`` (the public names used),
+    ``limits`` and ``code``, which saves a copy and reopens it to check. ``code`` is empty for a
+    task another package does; ``names`` and ``limits`` then say which. The text is the bundled
+    ``contract_document("task-examples")``, so it fits the installed version.
+    """
+
+    tasks = _task_sections()
+    found = tasks.get(task)
+    if found is None:  # another name of one task, such as "edit-table"
+        named = [entry for entry in tasks.values() if task in entry["keywords"].split(", ")]
+        found = named[0] if len(named) == 1 else None
+    if found is None:
+        raise HwpxError(
+            f"예제가 없는 작업 '{task}'입니다.",
+            code="contract-task-example-unknown",
+            suggestion=f"가능한 이름: {', '.join(tasks)}",
+        )
+    return found
 
 
 def _mutation_report_json_schema() -> dict[str, Any]:
@@ -1036,6 +1096,54 @@ def _verify_surface_shape() -> list[str]:
     return problems
 
 
+def _safe_output() -> None:
+    """한글을 못 찍는 콘솔에서도 도움말이 오류로 끝나지 않게 한다."""
+
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="backslashreplace")
+
+
+def _print_tasks(query: str = "") -> int:
+    import sys
+
+    _safe_output()
+    found = task_examples(query)
+    if not found:
+        print(f"no task matches {query!r}", file=sys.stderr)
+        return 1
+    print(f"python-hwpx {_package_version()} 작업별 예제")
+    for task in found:
+        print(f"  {task:<18} {task_example(task)['summary']}")
+    print("코드 보기: python -m hwpx help <작업>")
+    print('공개 이름 찾기: python -m hwpx.capabilities --find "column width"')
+    return 0
+
+
+def _print_example(task: str) -> int:
+    import sys
+
+    _safe_output()
+    try:
+        entry = task_example(task)
+    except HwpxError as exc:
+        print(exc, file=sys.stderr)
+        similar = task_examples(task)
+        if similar:
+            print(f"비슷한 작업: {', '.join(similar)}", file=sys.stderr)
+        return 1
+    for label, key in _TASK_FIELDS.items():
+        if key != "keywords":
+            print(f"# {label}: {entry[key]}")
+    if entry["code"]:
+        print()
+        print(entry["code"], end="")
+    return 0
+
+
 def _verify_main(argv: list[str] | None = None) -> int:
     import argparse
     import json as _json
@@ -1055,8 +1163,20 @@ def _verify_main(argv: list[str] | None = None) -> int:
         metavar="WORDS",
         help='search the public names, e.g. --find "column width" or --find numberingType',
     )
+    parser.add_argument(
+        "--tasks",
+        nargs="?",
+        const="",
+        metavar="WORDS",
+        help='list the tasks with an example, or those matching WORDS, e.g. --tasks "table cell"',
+    )
+    parser.add_argument("--example", metavar="TASK", help="print one task's example, e.g. --example edit-table-cell")
     args = parser.parse_args(argv)
 
+    if args.tasks is not None:
+        return _print_tasks(args.tasks)
+    if args.example is not None:
+        return _print_example(args.example)
     if args.find is not None:
         found = find_names(args.find)
         for line in found:
@@ -1092,6 +1212,8 @@ __all__ = [
     "contract_document",
     "contract_json_schema",
     "find_names",
+    "task_example",
+    "task_examples",
     "verify_self_description",
 ]
 

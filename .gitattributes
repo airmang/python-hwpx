@@ -14,6 +14,8 @@
 # Their bundled copies stay byte-identical to the docs/ originals (scripts/sync_contract_docs.py --check).
 /src/hwpx/data/contract_docs/recipes-traversal.md text eol=lf
 /src/hwpx/data/contract_docs/mutation-semantics.md text eol=lf
+/docs/task-examples.md text eol=lf
+/src/hwpx/data/contract_docs/task-examples.md text eol=lf
 # Compressed data: never converted.
 /src/hwpx/form_fit/_glyph_table.json.gz binary
 # The public-surface change ledger only grows by appended lines: a merge keeps the lines of both sides.
