@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Union
 from urllib.parse import unquote, urlparse
@@ -85,6 +86,11 @@ class _LocalSchemaResolver(etree.Resolver):
         return self.resolve_string(data, context, base_url=_plain(target).as_uri())
 
 
+#: libxml2 sets up its table of built-in types while it compiles the first schema, and lxml lets other threads
+#: run meanwhile. Two first compilations at once could refuse a sound schema, and with it the save.
+_COMPILE_LOCK = threading.Lock()
+
+
 def load_schema(path: SchemaPath) -> etree.XMLSchema:
     """Load an XML schema from *path* using :mod:`lxml`.
 
@@ -101,4 +107,5 @@ def load_schema(path: SchemaPath) -> etree.XMLSchema:
     parser = etree.XMLParser(resolve_entities=False, no_network=True)
     parser.resolvers.add(_LocalSchemaResolver(schema_path.parent))
     document = etree.fromstring(data, parser, base_url=schema_path.as_uri()).getroottree()
-    return etree.XMLSchema(document)
+    with _COMPILE_LOCK:
+        return etree.XMLSchema(document)
