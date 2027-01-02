@@ -60,6 +60,15 @@ Install commands and use from AI tools are under [Companion packages](#companion
 > docstrings are). The examples below are the common path, not the whole library. Before editing XML through
 > `.element`, or deciding something is unsupported, look it up there; mistakes that run without an error are in
 > [known traps](https://github.com/airmang/python-hwpx/blob/main/docs/known-traps.md) (Korean).
+>
+> Those links follow the main branch and may differ from the version you installed. The index of the installed version
+> is in the package and needs no network:
+>
+> ```bash
+> python -m hwpx.capabilities --find "column width"   # search the public names (Korean and XML attribute names too)
+> python -m hwpx help                                 # one short example per task (releases newer than 7.5)
+> python -c "from hwpx.capabilities import contract_document as d; print(d('api-index'))"   # the whole index
+> ```
 
 ### Filling a form
 

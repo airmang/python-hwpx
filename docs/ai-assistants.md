@@ -1,7 +1,15 @@
 # AI 채팅 환경에서 쓰기 (ChatGPT · Claude · Codex)
 
-ChatGPT 채팅의 파이썬 실행 환경은 PyPI 접근이 막혀 있어 `pip install python-hwpx`가
-실패합니다. python-hwpx는 순수 파이썬 wheel(`py3-none-any`) 하나로 설치되므로,
+채팅의 파이썬 실행 환경은 서비스와 설정에 따라 PyPI에 접속할 수 있기도 하고 없기도 합니다. 그래서 순서는
+이렇습니다. ① 이미 설치돼 있는지 확인합니다. ② 없거나 오래됐고 인터넷이 되면 `python -m pip install -U python-hwpx`를
+씁니다. ③ 인터넷이 막혀 있으면(ChatGPT 채팅이 대개 그렇습니다) 아래처럼 wheel 파일을 올려 설치합니다.
+
+```bash
+python -m hwpx help          # 7.5보다 새 판: 설치된 판과 작업별 예제가 나온다
+python -m pip show python-hwpx   # 어느 판이든: 설치된 버전
+```
+
+python-hwpx는 순수 파이썬 wheel(`py3-none-any`) 하나로 설치되므로,
 wheel 파일을 문서와 함께 올리면 같은 작업을 오프라인으로 할 수 있습니다.
 Claude나 Codex 같은 다른 샌드박스에서 네트워크가 막혔을 때도 절차는 같습니다.
 
@@ -13,7 +21,7 @@ Claude나 Codex 같은 다른 샌드박스에서 네트워크가 막혔을 때�
 3. 다음처럼 부탁합니다.
 
 ```text
-첨부한 python_hwpx-*.whl 을 pip 로 설치한 다음(pip install /mnt/data/python_hwpx-*.whl),
+첨부한 python_hwpx-*.whl 을 pip 로 설치한 다음(python -m pip install --no-index /mnt/data/python_hwpx-*.whl),
 이 .hwpx 파일을 python-hwpx 라이브러리로 열어서 작업해줘.
 양식과 서식은 그대로 두고, ○○만 바꿔서 새 파일로 돌려줘.
 ```
@@ -27,15 +35,19 @@ Claude나 Codex 같은 다른 샌드박스에서 네트워크가 막혔을 때�
 
 ## 의존성 — lxml
 
-wheel의 유일한 의존성은 `lxml`입니다. 실행 환경에 lxml이 이미 있으면 wheel만으로
-설치가 끝나고, 없으면 `pip install`이 lxml을 찾지 못해 실패합니다. 그 경우
+wheel의 유일한 의존성은 `lxml`이며 4.9 이상 7 미만이어야 합니다. `import lxml`이 된다고 버전까지 맞는 것은
+아닙니다. 범위에 드는 lxml이 이미 있으면 wheel만으로 설치가 끝납니다. 없거나 버전이 맞지 않으면 아래 명령이
+`No matching distribution found for lxml`로 실패합니다. 그 경우
 [PyPI의 lxml 파일 목록](https://pypi.org/project/lxml/#files)에서 실행 환경의
 플랫폼과 파이썬 버전에 맞는 wheel(예: `manylinux` · `cp312`)을 받아 함께 올리고,
 두 파일을 같은 명령으로 설치합니다.
 
 ```bash
-pip install /mnt/data/lxml-*.whl /mnt/data/python_hwpx-*.whl
+python -m pip install --no-index /mnt/data/lxml-*.whl /mnt/data/python_hwpx-*.whl
 ```
+
+`python -m pip`는 지금 쓰는 파이썬에 설치하게 하고, `--no-index`는 닿지 않는 PyPI를 기다리지 않고 올린 파일만 보게
+합니다. 이미 필요한 것이 다 있으면 아무 파일도 더 올리지 않아도 됩니다.
 
 ## 첨부 없이 가져오기 — GitHub Actions artifact (실험)
 
@@ -63,27 +75,36 @@ wheel이 실제로 도달해 설치되는 전 과정은 아직 실측하지 않�
 
 ```text
 Instructions for AI assistants running python-hwpx in a sandboxed Python
-environment where PyPI is unavailable:
+environment:
 
-1. Look for an uploaded file matching python_hwpx-*.whl (ChatGPT places
-   uploads under /mnt/data). Do not try to reach PyPI. If nothing was
-   uploaded and you can fetch GitHub Actions artifacts, take the artifact
+1. Check what is installed first: `python -m pip show python-hwpx`. If it is
+   missing or old and this environment may reach PyPI, run
+   `python -m pip install -U python-hwpx` and go to step 4. Otherwise look for
+   an uploaded file matching python_hwpx-*.whl (ChatGPT places uploads under
+   /mnt/data). If nothing was uploaded and you can fetch GitHub Actions artifacts, take the artifact
    named python-hwpx-wheel from the latest successful run of the
    "Wheel artifact" workflow in airmang/python-hwpx, unzip it, and use the
    .whl inside (SHA256SUMS in the same zip lets you verify it).
-2. Check the only dependency first: `python -c "import lxml"`. If it fails,
-   look for an uploaded lxml-*.whl; if there is none, ask the user to upload
-   an lxml wheel for this platform and Python version before continuing.
-3. Install with the local path: `pip install /mnt/data/python_hwpx-*.whl`
-   (add the lxml wheel path to the same command when needed).
-4. Use the real API from https://airmang.github.io/python-hwpx/llms.txt —
+2. Install with this interpreter and only the local files:
+   `python -m pip install --no-index /mnt/data/python_hwpx-*.whl`
+   (add the lxml wheel path to the same command when one was uploaded).
+3. If pip reports no matching distribution for lxml, lxml is missing or
+   outside the range python-hwpx declares (>=4.9,<7); `import lxml` working
+   does not rule that out. Ask the user for an lxml wheel for this platform
+   and Python version. Ask for no wheel that is not needed.
+4. Use the API of the installed version, not of the main branch:
+   `python -m hwpx help` lists tasks and `python -m hwpx help replace-text`
+   prints one complete example (releases newer than 7.5);
+   `python -m hwpx.capabilities --find "column width"` searches the public
+   names (newer than 7.3). Online: https://airmang.github.io/python-hwpx/llms.txt —
    `from hwpx import HwpxDocument`; open with `HwpxDocument.open(path)`,
    create with `HwpxDocument.new()`, save with `document.save(path)` (a path or a binary stream).
 5. Never overwrite the user's uploaded document. Write results to a new file
    in the runtime's output location (ChatGPT: /mnt/data) and hand that file
    back to the user.
-6. Before returning, reopen the saved file with `HwpxDocument.open()` and
-   confirm the requested change is present.
+6. Know how many changes to expect. If the count differs, do not save or
+   hand over the file. Before returning, reopen the saved file with
+   `HwpxDocument.open()` and confirm the requested change is present.
 ```
 
 ## 작은 모델·로컬 LLM — 짧은 목록으로 읽고 id로 바꾸기
@@ -123,19 +144,41 @@ document.add_paragraph("본문입니다.")
 document.save("/mnt/data/report.hwpx")
 ```
 
-기존 문서를 고칠 때는 열고, 바꾸고, **다른 이름으로** 저장합니다.
+기존 문서를 고칠 때는 열고, 바꾸고, 기대한 수만큼 바뀌었는지 본 뒤 **다른 이름으로** 저장하고 다시 열어 확인합니다.
+설치한 패키지의 `python -m hwpx help replace-text`와 같은 코드입니다([작업별 최소 예제](task-examples.md)).
 
 ```python
+from pathlib import Path
+
 from hwpx import HwpxDocument
 
-document = HwpxDocument.open("/mnt/data/form.hwpx")
-count = document.text.replace("○○", "새 값", everywhere=True)
-document.save("/mnt/data/form-filled.hwpx")
-print("바꾼 곳 수:", count)
+SOURCE, OUTPUT = "form.hwpx", "form-filled.hwpx"
+OLD, NEW, EXPECTED = "{{담당자}}", "김서현", 1
+
+
+def count(doc, text):
+    return sum((place.paragraph.text or "").count(text) for place in doc.text.iter_paragraphs())
+
+
+original = Path(SOURCE).read_bytes()
+with HwpxDocument.open(SOURCE) as doc:
+    found, already = count(doc, OLD), count(doc, NEW)
+    changed = doc.text.replace(OLD, NEW, everywhere=True)
+    if not found == changed == EXPECTED:  # 0건이나 일부만 바뀐 사본은 만들지 않는다
+        raise RuntimeError(f"기대 {EXPECTED}건, 찾음 {found}건, 바꿈 {changed}건: 저장하지 않았습니다")
+    doc.save(OUTPUT)
+
+with HwpxDocument.open(OUTPUT) as doc:
+    if count(doc, NEW) != already + EXPECTED:
+        raise RuntimeError("저장한 문서에 바꾼 글이 없습니다")
+if Path(SOURCE).read_bytes() != original:
+    raise RuntimeError("원본이 바뀌었습니다")
 ```
 
-양식의 자리 표시는 대개 표 칸에 있어서 `everywhere=True`가 필요합니다. 이 인자가
-없으면 본문 문단만 바꿉니다.
+양식의 자리 표시는 대개 표 칸에 있어서 `everywhere=True`가 필요합니다. 이 인자가 없으면 본문 문단에서 서식이 같은
+한 토막(런) 안의 글만 바꿉니다. 이 인자를 주면 표 칸·머리말·각주까지 보고, 서식이 다른 런에 걸친 말도 바꿉니다. 그래도
+메모 본문, 그리고 탭·줄 바꿈·책갈피 같은 컨트롤이 가운데 낀 말은 바꾸지 않습니다. 그래서 돌려준 횟수를 기대한 횟수와
+꼭 비교해야 합니다.
 
 저장은 원자적입니다. `save(path, mode="patch", fallback="error")`로 저장하면 손대지 않은 파트가 바이트 그대로
 남고, 그 보존 등급을 지킬 수 없으면 아무것도 쓰지 않고 실패합니다. 기본 저장은 필요하면 전체를 다시 씁니다
@@ -147,9 +190,10 @@ print("바꾼 곳 수:", count)
 - 이 절차는 python-hwpx 코어 라이브러리(읽기·편집·생성)에 해당합니다. 라벨로
   양식 채우기, `hwpx` CLI, MCP 서버 같은 상위 워크플로는 companion 패키지
   [`python-hwpx-automation`](https://github.com/airmang/python-hwpx-automation)에
-  있습니다. 그 패키지는 pydantic·cryptography·anyio에도 의존하므로 오프라인
-  설치에는 그 wheel들까지 함께 올려야 하며, 채팅 환경에서는 코어만 쓰는 편이
-  현실적입니다.
+  있습니다. 기본 설치에는 pydantic과 그 의존 패키지가 더 필요합니다. cryptography는 `[workflow]`나 `[mcp]`를,
+  MCP SDK(와 그것이 쓰는 anyio)는 `[mcp]`를 고를 때만 필요합니다. 판마다 다를 수 있으니
+  [PyPI의 배포 정보](https://pypi.org/project/python-hwpx-automation/)나 `python -m pip show python-hwpx-automation`으로
+  확인하세요. 오프라인에서는 그 wheel들까지 올려야 하므로 코어만 쓰는 편이 현실적입니다.
 - 생성된 파일이 실제 한컴오피스에서 열리는지는 코퍼스 실측으로 확인하지만,
   채팅 환경 안에서 화면을 확인할 수는 없습니다. 최종 확인은 한글에서 열어 보세요.
 - 파이썬 실행 가능 여부, 첨부 경로, 파일 반환 방식은 서비스와 플랜에 따라

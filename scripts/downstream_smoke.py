@@ -5,7 +5,7 @@ The release runs this on the built wheel in a clean environment before it publis
 7.x release that breaks what downstream code calls stops there (reliability promise 4, #832).
 
 Core calls (always): a table with a header row, an equation from LaTeX, a picture and a two-column
-page, saved and opened again and read back. A 6.x call that 7.0 removed must fail with an error that
+page, saved and opened again and read back, and the task examples that ship in the package. A 6.x call that 7.0 removed must fail with an error that
 names the new call, not succeed silently with another meaning.
 
 Markdown calls (when ``python-hwpx-automation`` is installed, or always with ``--require-automation``):
@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import argparse
 import struct
+import subprocess
 import sys
 import tempfile
 import traceback
 import zlib
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 #: The calls each check stands for, so a failure names what downstream code would hit.
 CHECKS: list[tuple[str, Callable[[Path], None]]] = []
@@ -50,22 +52,37 @@ def _png(width: int = 2, height: int = 2) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
-@check("table with a header row: doc.add_table / table.cell().text, save, open, read")
-def _table(work: Path) -> None:
+def make_table() -> Any:
+    """The small synthetic table document (also timed by ``measure_first_use.py``)."""
+
     from hwpx import HwpxDocument
 
-    target = work / "table.hwpx"
-    with HwpxDocument.new() as doc:
-        doc.add_paragraph("합성 표")
-        table = doc.add_table(2, 2)
-        for (row, col), text in {(0, 0): "항목", (0, 1): "값", (1, 0): "가", (1, 1): "1"}.items():
-            table.cell(row, col).text = text
-        doc.save(target)
+    doc = HwpxDocument.new()
+    doc.add_paragraph("합성 표")
+    table = doc.add_table(2, 2)
+    for (row, col), text in {(0, 0): "항목", (0, 1): "값", (1, 0): "가", (1, 1): "1"}.items():
+        table.cell(row, col).text = text
+    return doc
+
+
+def check_table(target: Path) -> None:
+    """Open what ``make_table`` saved and compare the values."""
+
+    from hwpx import HwpxDocument
+
     with HwpxDocument.open(target) as doc:
         tables = list(doc.tables)
         assert len(tables) == 1, f"expected 1 table, read {len(tables)}"
         texts = [[tables[0].cell(r, c).text for c in range(2)] for r in range(2)]
         assert texts == [["항목", "값"], ["가", "1"]], texts
+
+
+@check("table with a header row: doc.add_table / table.cell().text, save, open, read")
+def _table(work: Path) -> None:
+    target = work / "table.hwpx"
+    with make_table() as doc:
+        doc.save(target)
+    check_table(target)
 
 
 @check("equation from LaTeX: hwpx.equation.latex_to_eqedit + doc.shapes.add_equation")
@@ -111,6 +128,28 @@ def _columns(work: Path) -> None:
     with HwpxDocument.open(target) as doc:
         counts = [column.count for column in doc.page.columns()]
         assert 2 in counts, counts
+
+
+@check("bundled task examples: hwpx.capabilities.task_example, each run as written without a network")
+def _task_examples(work: Path) -> None:
+    from hwpx.capabilities import task_example, task_examples
+
+    offline = "import socket\ndef _refuse(*a, **k): raise OSError('no network here')\nsocket.socket.connect = _refuse\n"
+    folder = work / "examples"
+    folder.mkdir()
+    with make_table() as doc:
+        doc.add_paragraph("{{담당자}}")
+        doc.save(folder / "form.hwpx")
+    (folder / "photo.png").write_bytes(_png())
+    codes = {task: task_example(task)["code"] for task in task_examples()}
+    assert sum(map(bool, codes.values())) >= 5, sorted(codes)
+    for task, code in codes.items():
+        if code:
+            done = subprocess.run(
+                [sys.executable, "-I", "-X", "utf8", "-c", offline + code],
+                cwd=folder, capture_output=True, text=True, encoding="utf-8",
+            )
+            assert done.returncode == 0, f"{task}: {done.stderr[-400:]}"
 
 
 @check("a 6.x save call removed in 7.0 names the 7.x call")

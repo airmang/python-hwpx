@@ -980,3 +980,5 @@
 {"date": "2026-12-30", "version": "7.5.0", "kind": "additive", "change": "doc.shapes.add_equation: 인자 생김 base_line", "reason": "한/글에서 잰 수식 기준선을 생성할 때 지정할 수 있도록 base_line 인자를 더한다(#1076)."}
 {"date": "2026-12-30", "version": "7.5.0", "kind": "additive", "change": "model.Paragraph.add_equation: 인자 생김 base_line", "reason": "한/글에서 잰 수식 기준선을 생성할 때 지정할 수 있도록 base_line 인자를 더한다(#1076)."}
 {"date": "2026-12-30", "version": "7.5.0", "kind": "additive", "change": "objects.Caption.number: 생김", "reason": "표·그림·수식 캡션의 자동 번호를 쓰고 읽을 수 있게 한다"}
+{"date": "2027-01-02", "version": "7.5.0", "kind": "additive", "change": "hwpx.capabilities.task_example: 생김", "reason": "설치본에서 작업별 예제를 찾는 task_examples·task_example (#1093)"}
+{"date": "2027-01-02", "version": "7.5.0", "kind": "additive", "change": "hwpx.capabilities.task_examples: 생김", "reason": "설치본에서 작업별 예제를 찾는 task_examples·task_example (#1093)"}

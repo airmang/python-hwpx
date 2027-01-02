@@ -232,6 +232,12 @@
   ],
   "exceptions": [
     {
+      "path": "src/hwpx/__main__.py",
+      "disposition": "core",
+      "approvedBy": "issue #1095 (additive 7.x feature)",
+      "rationale": "`python -m hwpx help [task]`: prints the task examples and limits that ship inside the package, through the public hwpx.capabilities functions. It opens, edits and saves no document and holds no workflow, genre or agent policy."
+    },
+    {
       "path": "src/hwpx/_document/_legacy.py",
       "disposition": "core",
       "approvedBy": "062-engine-surface/WP-A",

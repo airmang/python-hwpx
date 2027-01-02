@@ -14,6 +14,7 @@
 quickstart
 installation
 ai-assistants
+task-examples
 recipes-traversal
 mutation-semantics
 usage

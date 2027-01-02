@@ -2735,7 +2735,9 @@
   "hwpx.capabilities": {
    "contract_document": {"kind": "function", "params": [["name", "P", false]], "returns": "str"},
    "contract_json_schema": {"kind": "function", "params": [["name", "P", false]], "returns": "dict[str, Any]"},
-   "find_names": {"kind": "function", "params": [["query", "P", false], ["limit", "K", true]], "returns": "list[str]"}
+   "find_names": {"kind": "function", "params": [["query", "P", false], ["limit", "K", true]], "returns": "list[str]"},
+   "task_example": {"kind": "function", "params": [["task", "P", false]], "returns": "dict[str, str]"},
+   "task_examples": {"kind": "function", "params": [["query", "P", true]], "returns": "list[str]"}
   },
   "hwpx.form_fit.apply": {
    "fit_cell_text": {"kind": "function", "params": [["cell", "P", false], ["value", "P", false], ["policy", "P", false], ["document", "K", true], ["ledger", "K", true], ["part_name", "K", true], ["field_id", "K", true], ["preserve_format", "K", true]], "returns": "FitResult"}

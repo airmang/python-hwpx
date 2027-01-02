@@ -58,6 +58,14 @@ pip install -U python-hwpx      # Python 3.10+
 > 공개 이름 전부가 한 줄씩(인자, 돌려주는 것, 하는 일) 적혀 있습니다. 아래 예제는 자주 쓰는 길일 뿐 전부가 아닙니다.
 > `.element`로 XML을 직접 고치거나 "지원하지 않는다"고 판단하기 전에 색인에서 찾아보고, 오류 없이 틀리는 실수는
 > [알려진 함정](https://github.com/airmang/python-hwpx/blob/main/docs/known-traps.md)에서 확인하세요.
+>
+> 위 링크는 main 브랜치의 것이라 설치한 판과 다를 수 있습니다. 설치한 판의 색인은 패키지 안에 있고 인터넷 없이 찾습니다.
+>
+> ```bash
+> python -m hwpx.capabilities --find "column width"   # 공개 이름 찾기(한글, XML 속성 이름도 됨)
+> python -m hwpx help                                 # 작업별 최소 예제(7.5보다 새 판)
+> python -c "from hwpx.capabilities import contract_document as d; print(d('api-index'))"   # 색인 전체
+> ```
 
 ### 양식에 값만 채우기
 

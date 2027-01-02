@@ -16,15 +16,15 @@
   "fenceCount": 133,
   "sourceSha256": "c2d46842434fd0e088da1ed1d841eb191431c6e310eb509de651c2b78e06851f",
   "manualSha256": {
-    "README.md": "21739d4ee6973c14bcbec2f3c8c29d245647c82263c1b683d818b422d752ac90",
-    "README_EN.md": "d1e70fc477618883659b92918c3cf946cad42063bc09d2b39795cd77746592a6",
+    "README.md": "f1d6858f770bed5d413731ab575e45ceaf3e5a46ed3bb9a6d2ba725eaf443864",
+    "README_EN.md": "663b4244c79be2823300b4a7d4f4c2a547e03bf1d8899236b703ce3c80986307",
     "docs/quickstart.md": "2c7e292a511296e223a92715c73d7cc3d81ea019bc2605a4c217a7c3f2712b32",
     "docs/recipes-traversal.md": "ff39992ff94788eaf3351ee64611bd9c2519052bb63f1e38d7c0ba65f5fd1626",
     "docs/mutation-semantics.md": "56b92c0058d69497e28dec50ad0b40ed163430bc14ac63e98e31c98e8788fe8a",
     "docs/usage.md": "e62dc89623234e984ca604f347c41cb279ceefaea15636d9ad89a91831bd042e",
     "docs/examples.md": "3dfced5622fb0aab8e5152f2f43ea5e68ec43287dac00eb6c9eda64a87a07025",
     "docs/faq.md": "cfe4565c26288014eaae94eff1e832d6e957d3eb3ed57f49d4f983a63ac382af",
-    "docs/index.md": "060478dcc6f9c6414b339a4bbefa4a40a337fba4fd7d49c7b210fba45ad8ea26",
+    "docs/index.md": "af3c95b4a20596852c5935cc59ccb31c2edd58df85e78daa8136f16eb123c5c1",
     "docs/safe-write-contract.md": "0e99f414c1824e9b63bbdcc1907c885ca3897fcae046130937fa4ce14981dad9",
     "docs/golden-api.md": "ce02659e4db0b968365bc6ccdb2d927c29a249b2a65973f239e4e526ddf25e49"
   },
