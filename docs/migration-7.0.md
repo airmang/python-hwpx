@@ -542,6 +542,27 @@ old_tables = MarkdownStyle(table_fit_columns=False, table_header_align=None, lis
 | `META-INF/container.xml` 이 가리키는 미리보기(`Preview/PrvText.txt` 등)가 없는 문서를 열고 저장한다. 6.x 는 `HwpxStructureError` 로 거부했다 | 없음 |
 | HWP 3.x 이하 `.hwp` 를 열면 "File is not a zip file" 대신 지원하지 않는 형식이라고 알린다. 오류 형(`HwpxArchiveError`)은 같다 | 오류 문구를 비교하던 코드는 형이나 `code` 로 비교한다 |
 
+## 의존성 자동 갱신 PR 에서 HWPX 시험 확인하기
+
+`python-hwpx>=6.6,<7` 을 `>=6.6,<8` 로 넓히면 7.x 도 설치할 수 있다. 잠금 파일에서 갱신 전후의 판을 비교한다.
+`6.11.0` 에서 `7.4.0` 으로 바뀌었다면 주요 버전이 달라진다. `save_to_path` 호출을 찾아 `HwpxDocument` 의
+메서드인지, 돌려받은 경로를 쓰는지 [저장](#저장) 표와 대조한다. 6.x 용 분기까지 일괄 치환하지 않는다.
+
+`pytest.importorskip("hwpx")` 로 시험을 건너뛰어도 작업은 통과할 수 있다. HWPX 필수 검증 작업에서는 깨끗한 환경에
+PR 의 잠금 파일대로 시험 의존성과 HWPX 선택 의존성을 설치한다. 앱으로 보고서를 만들고 다시 열어 본문을 대조하는
+시험 하나를 고른다. 아래 `7.4.0` 과 `node` 를 잠금 파일의 판과 실제 시험 이름으로 바꿔 프로젝트 루트에서 Bash 로 실행한다.
+
+```bash
+set -eo pipefail
+python -c 'import sys, hwpx; print(sys.executable, hwpx.__version__); sys.exit(hwpx.__version__ != "7.4.0")'
+node=tests/test_report.py::test_hwpx_roundtrip
+python -m pytest --color=no -rps "$node" | tee hwpx.log
+grep -Fqx "PASSED $node" hwpx.log
+```
+
+`-rps` 는 통과한 시험과 건너뛴 까닭을 보여 준다. pytest 기본 출력에서 해당 시험의 `PASSED` 줄이 없으면 마지막 명령이
+실패한다. 출력 형식을 바꾼 경우에는 그 형식에서 같은 시험의 통과 여부를 확인한다.
+
 ## 앱에 넣어 배포할 때 — 검증한 판 고정과 저장 확인
 
 7.x 이름으로 고친 앱이 python-hwpx 6.x 가 깔린 환경에서 묶이면, 6.x 에는 `doc.save` 가 없어(저장은 `save_to_path` 였다)
