@@ -16,6 +16,7 @@ from zipfile import ZipFile
 import pytest
 
 from hwpx import HwpxDocument, _checkpoint
+from hwpx.oxml import schema
 from hwpx.templates import blank_document_bytes
 from hwpx.tools import validator
 
@@ -60,6 +61,23 @@ def test_schema_violations_of_one_document_are_not_given_to_another() -> None:
     with ThreadPoolExecutor(_THREADS) as pool:
         together = list(pool.map(lambda i: validator._owpml_violations(payloads[i % 2], "section"), range(400)))
     assert [i for i, found in enumerate(together) if found != alone[i % 2]] == []
+
+
+def test_two_schemas_are_not_compiled_at_once() -> None:
+    """The first saves of a process, in several threads, could fail with ``XMLSchemaParseError``."""
+
+    loaded = threading.Event()
+
+    def load() -> None:
+        schema.load_schema(validator._DEFAULT_SCHEMA_DIR / validator._OWPML_SCHEMAS["section"])
+        loaded.set()
+
+    with schema._COMPILE_LOCK:
+        worker = threading.Thread(target=load)
+        worker.start()
+        assert not loaded.wait(0.5)
+    worker.join(30)
+    assert loaded.is_set()
 
 
 def test_documents_made_edited_saved_and_reopened_together_hold_their_own_content() -> None:
